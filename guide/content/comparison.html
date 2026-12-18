@@ -1,0 +1,68 @@
+<section id="comparison">
+<h2>Comparison</h2>
+<p>How zec_direct relates to other libraries that move data through shared memory. One of them, iceoryx2, is the
+closest in design and was measured on the same machine; the others are compared from their documentation and
+source code as of {{CMP_DATE}}, release by release, with links to every source. Commercial products are named only
+where their vendors publish the facts.</p>
+
+<h3 id="cmp-measured">Measured: zec_direct and iceoryx2</h3>
+<p>Ping-pong between two processes pinned to two cores: one side publishes, the other answers on a second topic, and
+the time of a round trip is halved. On this machine iceoryx2 needs {{M_ICE}} ns per hop at 64 bytes
+(<code>ipc</code>, {{M_ICE_TS}} ns with <code>ipc_threadsafe</code>), zec_direct {{M_ZEC}} ns: {{M_X}}× less. The
+floor is passing one cache line between the same two cores: {{M_FLOOR}} ns. The payload size makes no difference to
+either, because neither copies.</p>
+{{MEASURED}}
+<details class="method"><summary>How this was measured</summary>
+<ul class="tight">
+<li>Machine: {{M_MACHINE}}; measured {{M_DATE}}.</li>
+<li>Command: <code>{{M_CMD}}</code>: {{M_ITERS}} round trips per run, the median of {{M_REPS}} runs per size; the
+order of the contenders alternates from run to run, after a warm-up.</li>
+<li>Loop: {{M_LOOP}}</li>
+<li>Builds: zec_direct {{M_BUILD_ZEC}}; iceoryx2 {{M_BUILD_ICE}}; floor {{M_BUILD_FLOOR}}.</li>
+<li>The script builds iceoryx2 from source on the same machine. Numbers from other machines are not comparable: the
+cost of moving a cache line between two cores varies by a factor of several between processors.</li>
+</ul></details>
+
+<h3 id="cmp-why">Where the difference comes from</h3>
+<p>Two causes, measured separately on the same cores ({{W_REPS}} rotated repetitions: zec_direct {{W_ZC}} ns,
+iceoryx2 {{W_ICE}} ns, floor {{W_FLOOR}} ns in that run; the experiments are in <code>analysis/iceoryx2/</code>).</p>
+<div class="scrollx"><table class="compact">
+<tr><th>Per sample</th><th class="num">zec_direct</th><th class="num">iceoryx2 <code>ipc</code></th><th>Measured with</th></tr>
+<tr><td>One hop</td><td class="num">{{W_ZC}} ns</td><td class="num">{{W_ICE}} ns</td><td>the two benchmarks</td></tr>
+<tr><td>Only the protocol's shared-memory accesses</td><td class="num">{{W_RZC}} ns</td><td class="num">{{W_RICE}} ns</td><td><code>replay_protocols.cpp</code>: the same loads, stores and atomics on the same cache lines, nothing else</td></tr>
+<tr><td>All the code of a sample on one core</td><td class="num">{{W_I_ZC}} instructions</td><td class="num">{{W_I_ICE}} instructions</td><td>loan, send, receive and release in one thread, counted with callgrind</td></tr>
+</table></div>
+<p><b>Cache lines: {{W_PROTO}} of the {{W_GAP}} ns.</b> In zec_direct every shared cache line has a single writer,
+and a sample moves information one way: the publisher writes a descriptor and the avail index, the subscriber writes
+only its own used ring, and the publisher reads that ring in batches, off the critical path. In iceoryx2 each of
+the three cache lines a connection uses on the data path is written by both cores for every sample, and every
+<code>send()</code> first drains the completion queue, reading lines the other core has just written.</p>
+<p><b>Code: {{W_CODE}} ns.</b> iceoryx2 executes {{W_I_X}}× as many instructions per sample: a heap allocation and
+free for every loan ({{W_ALLOC}} instructions), reference counts so that any number of subscribers can hold a sample,
+a check for new or departed ports on every send and receive, and bookkeeping for crash recovery and safe overflow.
+That work buys features zec_direct does not have: any number of publishers and subscribers per service, found at run
+time; history for late joiners; payloads that grow; many operating systems. zec_direct has one publisher per topic,
+at most 32 subscribers and a fixed pool, and runs only on Linux.</p>
+
+<h3 id="cmp-matrix">Feature matrix</h3>
+<p>As of {{CMP_DATE}}. Green: the property as zec_direct aims for it; amber: partly, or with conditions; red: not
+provided; grey: not documented, or not applicable. The colours compare against zec_direct's goals (zero copy and
+isolation on one host), not overall quality: most of these libraries do far more than zec_direct.</p>
+{{MATRIX}}
+
+<h3 id="cmp-libraries">Library by library</h3>
+<div class="libs">
+{{LIBRARY_CARDS}}
+</div>
+
+<h3 id="cmp-choose">When zec_direct is the right choice, and when not</h3>
+<ul>
+<li><b>Choose it</b> for large or frequent samples between threads or processes of one Linux host, where a faulty,
+slow or crashed consumer must not affect the producer or other consumers, and where you can fix sizes at compile
+time.</li>
+<li><b>Choose something else</b> when you need communication across hosts, request/response, discovery at run
+time, many publishers per topic, other operating systems or languages, or a certified product today.</li>
+<li><b>Combine</b> it with a network middleware: zec_direct for the large data on the host, the middleware for
+everything that crosses the network.</li>
+</ul>
+</section>

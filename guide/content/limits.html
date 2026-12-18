@@ -1,0 +1,72 @@
+<section id="limits">
+<h2>Limits</h2>
+<p>What zec_direct does not do, or does at a price. Some limits are deliberate parts of the design; others are open
+work.</p>
+
+<h3>By design</h3>
+<ul>
+<li><b>One host, Linux.</b> Processes meet through memfds, futexes, pidfds and an abstract UNIX socket. There is no
+network transport; pair zec_direct with a network middleware.</li>
+<li><b>One publisher per topic, at most 32 subscribers.</b> A slot mask is one 32-bit word.</li>
+<li><b>Fixed sizes.</b> Pool, buffer, ring and grant sizes are compile-time constants; a sample cannot grow beyond
+<code>kBufferSize</code>.</li>
+<li><b>Publish/subscribe only.</b> No request/response, no history for late joiners, no discovery at run time: a
+subscriber must know the topic's name and Config.</li>
+<li><b>A hung subscriber keeps its grant until it is proven dead.</b> Taking buffers from a subscriber that might
+still read them would harm it, so the pool is sized for every grant instead (use cases 9 and 10).</li>
+<li><b>Polling or futex.</b> A subscriber either polls or sleeps in <code>wait_for()</code>; there is no
+callback executor.</li>
+</ul>
+
+<h3>Isolation has edges</h3>
+<ul>
+<li><b>The objects are sealed against resizing, not against writing.</b> A subscriber process maps the publisher's
+block and the pool from read-only descriptors, and <code>mprotect</code> cannot make those mappings writable: that
+stops faults. But a deliberately malicious process can open a received object anew through
+<code>/proc/self/fd</code>, writable, and change the pool under every other subscriber. Write seals
+(<code>F_SEAL_FUTURE_WRITE</code>, Linux 5.1, added after the owner has mapped the object and checked by every
+receiver) would close this; the library does not apply them yet.</li>
+<li><b>No confidentiality between subscribers of a topic.</b> Every subscriber maps the whole pool, so addressing
+(use case 5) is routing, not access control.</li>
+<li><b>The rendezvous trusts the abstract socket name.</b> Any local process can bind a topic's name before the
+publisher does and pose as it. A connection flood is served from <code>collect()</code> and <code>loan()</code>, so
+it costs the publisher time. A process of the same user can take free slots. Use an access rule (use case 13),
+and keep untrusted processes in another network namespace.</li>
+<li><b>A subscriber that breaks the protocol is cut off at once</b>, with everything it held: samples it is still
+reading can then be reused under it. Only subscribers that keep to the protocol are never harmed.</li>
+<li><b>A publisher that dies without destroying its <code>Publisher</code></b> leaves its channels serving.
+Subscribers learn of it from <code>TopicClient::publisher_alive()</code>, not from <code>state()</code>, and one
+asleep in <code>wait_for()</code> wakes only at its timeout.</li>
+<li><b>Restarting a publisher on the same memory</b> (a <code>LocalDomain</code>, or a rendezvous of your own)
+starts with every buffer free. Destroy the old subscriptions first: samples they still hold could otherwise be
+overwritten.</li>
+<li><b>The pidfd is certain only when <code>SO_PEERPIDFD</code> works</b> (Linux 6.5, with C library headers that
+define it). Otherwise the server opens the pidfd by the peer's pid, so a client that dies during its handshake could
+be confused with a new process that got its pid: at worst its slot is reset late, never wrongly.</li>
+<li><b>The integrity a publisher declares is a claim.</b> It decides whether zero copy is allowed (use case 8); it
+is not verified.</li>
+<li><b>Threads share an address space.</b> Between threads of one process, read-only mappings cannot be enforced;
+the guarantees against faulty subscribers are those of the protocol (checked descriptors and returns), not of the
+MMU.</li>
+</ul>
+
+<h3>Costs</h3>
+<ul>
+<li><code>kSealPublished</code> costs two <code>mprotect</code> calls per sample, and the TLB invalidation they
+bring. Their results are not checked yet: should the kernel refuse one (for example at the limit on memory
+mappings), a published buffer stays writable, or a loaned one stays read-only and the application's write
+faults.</li>
+<li>Memory: the pool holds <code>kSubscribers × kGrant + kWorking</code> buffers at least.</li>
+<li>A strict subscriber reading a lower-integrity publisher copies every sample once.</li>
+<li>Serving the rendezvous between processes (accepting connections, handshakes) happens inside
+<code>loan()</code> and <code>collect()</code> and may allocate; delivering samples does not.</li>
+</ul>
+
+<h3>Status</h3>
+<ul>
+<li>Version 0.1.0. The API may still change; the layout fingerprint makes parties of different versions refuse
+each other rather than misread each other.</li>
+<li>Not assessed against any safety standard.</li>
+<li>No license file yet.</li>
+</ul>
+</section>

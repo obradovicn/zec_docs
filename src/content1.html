@@ -1,0 +1,114 @@
+<header>
+  <h1>zc::direct — zero-copy publish/subscribe without a broker, free from interference</h1>
+  <p>The design of zec_direct: the library <code>include/zc/direct/</code>, the IDL tool <code>tools/zidl</code>, their tests, examples and benchmarks.</p>
+  <p>Every claim names the test, example or benchmark behind it.</p>
+</header>
+<nav>
+ <a href="#summary">Summary</a><a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#bookkeeping">Bookkeeping</a><a href="#slow">Slow subscribers</a><a href="#api">API</a><a href="#typed">Typed samples</a><a href="#idl">IDL &amp; naming</a><a href="#ffi">Interference</a><a href="#performance">Performance</a><a href="#files">Files</a>
+</nav>
+<main>
+<section id="summary">
+<h2>1 · Summary</h2>
+<p>One publisher and up to 32 subscribers share a topic. The publisher writes each sample into a buffer of its own pool, and every subscriber reads that very buffer in place. There is no broker on the data path, no copy, no lock and no system call. All of that holds when a subscriber is faulty too: when it crashes, hangs, scribbles over its own memory or misuses the API. Slow subscribers can choose <b>latest delivery</b>, and <b>typed samples</b> are generated from an IDL.</p>
+<div class="grid g3k">
+ <div class="kpi"><b>{{FFI_COUNT}}</b>interference hazards, each handled and covered by tests. <a href="#ffi">Traceability</a></div>
+ <div class="kpi"><b>{{PP_ZC}} ns</b>request/response between two processes, half round trip: {{ICE_X}}× faster than iceoryx2 ({{PP_ICE}} ns) on the same cores, {{FLOOR_X}}× the cost of moving one cache line between them. <a href="#iceoryx2">Comparison</a></div>
+ <div class="kpi"><b>{{LATEST_AGE}}</b>age of the sample a slow subscriber takes with latest delivery. With a queue: {{QUEUE_AGE}}. <a href="#slow">Slow subscribers</a></div>
+ <div class="kpi"><b>{{SAT}} M/s</b>64-byte samples received between two processes at saturation. <a href="#performance">Performance</a></div>
+ <div class="kpi"><b>{{DIRECT_TESTS}} tests</b>for direct communication, plus 3 example programs that check themselves and {{ZIDL_TESTS}} IDL tool tests. The full suite is clean under ASan and TSan.</div>
+ <div class="kpi"><b>0</b>copies, locks or system calls on the data path. Latest delivery adds one atomic exchange per sample.</div>
+</div>
+<h3>Rating</h3>
+<p>Scores out of 10. Freedom from interference is rated on its own and weighs most.</p>
+<table>
+<tr><th>Criterion</th><th class="num">Score</th><th>Why</th></tr>
+<tr><td>Design</td><td class="num score">9</td><td>One writer per shared word; the mailbox word is the only exception, and both sides only exchange it. Membership runs on epochs, every incarnation gets fresh objects, and a slot is recovered only on proof of death. A faulty subscriber can harm only itself, and every interference hazard on this path is handled by construction (<a href="#ffi">table</a>). Not 10: the process rendezvous trusts a socket name that nobody owns, and accepts connections before it checks them (<a href="#limits">limits</a>).</td></tr>
+<tr><td>Freedom from interference</td><td class="num score">6</td><td>The data path holds: a subscriber process can write nothing that another party reads, and a faulty one is cut off alone. The process rendezvous does not hold yet. When the publisher is not running, any local process can take its topic name and feed returning subscribers forged samples. Connections a process never uses stall <code>loan()</code> for milliseconds (<a href="#limits">limits</a>). Fixing these three points would bring this to 9.</td></tr>
+<tr><td>Usability</td><td class="num score">9</td><td>RAII loans and samples; misuse is refused and counted instead of being undefined behaviour; states and refusals are explicit. Two rendezvous cover threads and processes, typed topics come from IDL with checked views, and three example programs check their own claims. Not 10, for two reasons: a publisher that publishes rarely must call <code>collect()</code> now and then to serve joins and leaves, and the process rendezvous is Linux-only (memfd, seals, pidfd, SCM_RIGHTS).</td></tr>
+<tr><td>Performance</td><td class="num score">9</td><td>Request/response is {{ICE_X}}× faster than iceoryx2 on the same machine, at {{FLOOR_X}}× the cost of moving one cache line between the two cores. The payload size makes no difference, and latest delivery gives slow subscribers sub-microsecond freshness. Not 10: freedom from interference costs CPU time. Loan, publish, take and release take {{COST_Q}} ns on one core ({{COST_L}} ns with latest delivery), which pays for sample numbering, RAII samples and the checks of every descriptor. Between cores this hides behind the cache transfers. <a href="#performance">Details</a></td></tr>
+<tr class="hl"><td><b>Overall</b></td><td class="num score">8</td><td>Held back by the first of the <a href="#limits">limits</a>: three open points in the process rendezvous, found by probing it from another local process. The data path is not affected, and none of the other limits weakens freedom from interference.</td></tr>
+</table>
+<h3>What it is made of</h3>
+<div class="grid g3">
+ <div class="card"><b>Memory split by writer.</b> The publisher's block and pool, each subscriber incarnation's block, and each pair's mailbox are separate sealed memfds. A party gets write access only to what it writes; everything else it receives through a read-only file description.</div>
+ <div class="card"><b>Membership by epochs.</b> A rendezvous attaches fresh objects to a free slot and hands out an epoch. The subscriber quotes that epoch to join and to leave, so nothing a former incarnation does can reach its successor.</div>
+ <div class="card"><b>Recovery on proof only.</b> A subscriber that leaves or breaks the protocol is cut off, and its buffers come back at once. One that merely stops is left alone until a pidfd proves it is gone; the isolation rule makes sure nobody runs short meanwhile.</div>
+ <div class="card"><b>Misuse is refused, never executed.</b> Loans and samples are move-only RAII types. A stale, foreign or double use is refused and counted, or trapped in debug builds.</div>
+ <div class="card"><b>Loss is visible.</b> Every sample carries its number on the channel. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
+ <div class="card"><b>Queue or latest, per subscriber.</b> Queue delivery gives every sample in order. Latest delivery gives a slow subscriber the newest sample at every take, still zero copy, and the publisher never waits.</div>
+ <div class="card"><b>Typed samples from an IDL.</b> <code>zidl</code> generates the types, proofs of their layout, validators and topic descriptions. An arena lays out variable parts; checked views read them.</div>
+ <div class="card"><b>Integrity gate.</b> A publisher declares the integrity level it is developed to. A subscriber that needs more reads only checked private copies.</div>
+ <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a channel's lifecycle is one word, and returns are collected one cache line at a time.</div>
+</div>
+</section>
+
+<section id="architecture">
+<h2>2 · Architecture</h2>
+<p>Click any block or arrow to see its role and the code behind it. Green badges name the interference hazards a block handles; they lead to the <a href="#ffi">hazard table</a>.</p>
+<div class="legend" id="lg-arch"></div>
+<div class="diagram" id="d-arch"></div>
+<h3 id="access">Access matrix</h3>
+<table class="matrix">
+<tr><th>Object (one memfd each)</th><th>Created and written by</th><th>Publisher</th><th>Subscriber <i>i</i></th><th>Any other subscriber</th><th>Lives for</th></tr>
+<tr><td><code>PublisherBlock</code>: header, channel status words, descriptor tables, avail rings, wake words, loss counters</td><td>the publisher</td><td class="rw">RW</td><td class="ro">RO</td><td class="ro">RO</td><td>the topic</td></tr>
+<tr><td><code>Pool</code>: the sample buffers</td><td>the publisher, through loans</td><td class="rw">RW</td><td class="ro">RO, read in place</td><td class="ro">RO</td><td>the topic</td></tr>
+<tr><td><code>SubscriberBlock</code> <i>i</i>: join and leave epochs, options, used ring</td><td>subscriber <i>i</i>, this incarnation</td><td class="ro">RO</td><td class="rw">RW</td><td class="no">not mapped</td><td>one incarnation</td></tr>
+<tr><td><code>Mailbox</code> <i>i</i>: one 64-bit word</td><td>created by the publisher; both exchange it</td><td class="rw">RW</td><td class="rw">RW</td><td class="no">not mapped</td><td>one incarnation</td></tr>
+</table>
+<p class="small mute">RO means mapped from a read-only file description (<code>open("/proc/self/fd/N", O_RDONLY)</code>), so not even <code>mprotect()</code> can make the mapping writable. Every object is sealed against shrinking and growing, and a receiver checks the seals and the size before it maps an object, so access can never fault. Tests: <code>posix_a_received_object_can_be_neither_resized_nor_written</code>, <code>posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared</code>.</p>
+<h3>Trust model</h3>
+<table>
+<tr><th>Party</th><th>May fail by</th><th>Effect on the others</th><th>Why</th></tr>
+<tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own channel.</td></tr>
+<tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Views check every offset, sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout.</td></tr>
+<tr><td>Publisher of sufficient integrity</td><td>—</td><td>—</td><td>It is the arbiter of its topic: a topic needs a trusted owner of its buffers. Its bookkeeping is private, and <code>check_invariants()</code> verifies it in every test.</td></tr>
+</table>
+<h3 id="isolation">The isolation rule</h3>
+<p>The pool holds at least <code>kSubscribers × kGrant + kWorking</code> buffers. Even when every subscriber holds its whole grant and the application holds all its loans, one buffer is still free. <code>Traits&lt;Cfg&gt;</code> checks this at compile time (opt out explicitly with <code>kOvercommit</code>), and <code>loan()</code> enforces <code>kWorking</code> at run time, so the rule's premise holds too.</p>
+<div class="snip" data-ref="c-traits"></div>
+</section>
+
+<section id="protocols">
+<h2>3 · Protocols</h2>
+<p>Each tab shows one protocol as a sequence diagram. Click a message to see what happens and why, with the code that does it.</p>
+<div class="tabs" id="ptabs"></div>
+<div id="ppanes"></div>
+<h3>Invariants</h3>
+<ul class="tight">
+<li><b>One writer per word.</b> Every shared word has exactly one writer, except the mailbox word, which both sides only exchange.</li>
+<li><b>Checked before use.</b> Whatever one party writes, the other copies once into private memory and checks before it acts on it.</li>
+<li><b>Contained faults.</b> A broken protocol cuts off exactly one channel and takes back exactly what it held.</li>
+<li><b>Buffer conservation.</b> Every buffer is exactly one of: loaned, free, or held by a set of channels. <code>Publisher::check_invariants()</code> verifies this, and the tests check it after every scenario.</li>
+<li><b>Fresh objects per incarnation.</b> No incarnation ever uses memory that a previous one could still write.</li>
+</ul>
+</section>
+
+<!--BOOKKEEPING-->
+<section id="slow">
+<h2>5 · Slow subscribers: always the newest sample</h2>
+<p>The requirement: a subscriber that is slow but not blocked must get the newest sample every time it takes one. It must not slow down the publisher or anyone else, it must not copy, and a faulty subscriber must not be able to abuse the mechanism.</p>
+<div class="card"><div id="timeline"></div><p class="small mute">One sample is published per period, and the subscriber works 4.3 periods on each one it takes. With a queue (grant 2) it always works on a sample that has already waited a whole work period, and newer samples are dropped meanwhile; a deeper grant makes it older still. With latest delivery it gets the newest sample every time.</p></div>
+<h3>Six ways to do it</h3>
+<table>
+<tr><th>Design</th><th>Zero copy</th><th>Freshness at take</th><th>Publisher cost</th><th>Against a faulty subscriber</th><th>Verdict</th></tr>
+<tr><td><b>Queue, drop newest</b> (<code>Delivery::kQueue</code>)</td><td class="good">yes</td><td class="bad">up to grant × work time old</td><td class="good">nothing extra</td><td class="good">contained</td><td>Right when every sample counts; wrong for "the newest".</td></tr>
+<tr><td><b>Queue, drain to the last</b>: take everything pending, keep the last one</td><td class="good">yes</td><td class="meh">newest <i>posted</i>; newer ones were dropped while the grant was full</td><td class="good">nothing extra</td><td class="good">contained</td><td>Helps only while the grant is not full, and the subscriber pays for every pending sample.</td></tr>
+<tr class="hl"><td><b>Exchange mailbox</b> (<code>Delivery::kLatest</code>, implemented)</td><td class="good">yes</td><td class="good">the newest published</td><td class="good">one exchange on a line shared with that subscriber only</td><td class="good">any foreign value faults that channel</td><td><b>Chosen.</b> Simple to reason about: whoever exchanges the word owns what it names.</td></tr>
+<tr><td><b>Single-writer flags</b>: an offer word in the publisher's block, a claim word in the subscriber's, fences on both sides</td><td class="good">yes</td><td class="good">the newest</td><td class="good">a fence per publish</td><td class="meh">more states to validate</td><td>Shares no writable line, but it is a Dekker-style protocol with more states than one exchanged word, for a gain the measurements do not call for.</td></tr>
+<tr><td><b>Seqlock copy-out</b>: one buffer overwritten in place, a version checked before and after the copy</td><td class="bad">no</td><td class="meh">the newest, unless the copy was torn</td><td class="good">two stores</td><td class="bad">a fast publisher can starve a slow reader forever</td><td>Only for tiny samples; gives up zero copy.</td></tr>
+<tr><td><b>Keep the last K</b>: the publisher overwrites the oldest of K buffers</td><td class="bad">not safely</td><td class="good">the newest</td><td class="good">nothing extra</td><td class="bad">overwrites a buffer a reader may still be reading</td><td>Needs copies or reader epochs (RCU) to be safe: more machinery than the problem.</td></tr>
+</table>
+<h3>How latest delivery works</h3>
+<p>The <a href="#protocols" onclick="document.querySelectorAll('#ptabs button')[2].click()">latest delivery protocol</a> shows the sequence step by step. The publisher keeps a private record of what it has offered. On every publish it first exchanges the mailbox word with 0, and what it gets back decides what happens:</p>
+<ul class="tight">
+<li><b>Its own offer:</b> the subscriber did not take it, so the publisher revokes the descriptor and the buffer is free again (<code>superseded</code>).</li>
+<li><b>0:</b> the subscriber took it, and the buffer comes back through the used ring like any other.</li>
+<li><b>Anything else:</b> the subscriber wrote a value it was never given, and the channel is faulted.</li>
+</ul>
+<p>Then the publisher offers the new sample, if the subscriber has grant left. The subscriber takes by exchanging the word with 0. It checks first that the word is not 0, which keeps an empty mailbox's cache line shared, and then adopts the descriptor like any other: in range and not already held.</p>
+<div class="two"><div class="snip" data-ref="p-offer-latest p-withdraw"></div><div class="snip" data-ref="s-take-raw"></div></div>
+<div class="card warn"><b>Sizing.</b> Latest delivery needs a grant of at least the number of samples the subscriber holds at once, plus one, because the offer waiting in the mailbox counts against the grant. With less, every offer made while the subscriber holds its whole grant is dropped and counted until it releases one. Queue and latest subscribers can share a publisher (<code>latest_and_queue_subscribers_share_one_publisher</code>).</div>
+<h3>Measured</h3>
+{{PERF_SLOW}}
+<p class="small mute"><code>bench_direct</code>, threads of one process on cores 9 and 10, median of 3 runs. The publisher publishes as fast as it can. "Age" is the time from the publisher's timestamp to the subscriber's take.</p>
+</section>

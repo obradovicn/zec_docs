@@ -1,0 +1,48 @@
+<section id="build">
+<h2>Build, test, tools</h2>
+
+<h3>Using the library</h3>
+<p>The library is header-only; the CMake target <code>zc::direct</code> adds the include path, C++17 and threads.
+Building the project itself also builds the tests, the examples and the use-case programs, which ctest runs:</p>
+<pre class="code plain">cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure</pre>
+{{CODE:doc:cmake.options}}
+<p>Every use case of this page is one target and one test:</p>
+{{CODE:doc:cmake.mvps}}
+
+<h3>Sanitizers</h3>
+<pre class="code plain">cmake -S . -B build-asan -DZC_SANITIZE=address &amp;&amp; cmake --build build-asan -j &amp;&amp; ctest --test-dir build-asan
+cmake -S . -B build-tsan -DZC_SANITIZE=thread  &amp;&amp; cmake --build build-tsan -j
+setarch "$(uname -m)" -R ctest --test-dir build-tsan    # TSan needs ASLR off on recent kernels</pre>
+<p>GCC warns (<code>-Wtsan</code>) that ThreadSanitizer does not support <code>std::atomic_thread_fence</code>,
+which <code>wake_protocol.hpp</code> uses; the warning is expected.</p>
+
+<h3>Tests</h3>
+<ul class="tight">
+<li><code>zc_tests</code>: the unit, thread and process tests under <code>tests/direct/</code>, one directory per unit
+of the library. Every guarantee on this page links to the tests that check it.</li>
+<li><code>zc_overcommit_refused</code>: a Config whose pool is below the isolation minimum must not compile.</li>
+<li><code>zidl_generated_header_is_current</code>, <code>zidl_tests</code>: the IDL generator.</li>
+<li><code>mvp_*</code> and the three examples: every program of this page runs and checks its own result.</li>
+<li><code>docs_index_is_current</code>: this page is what <code>docs/guide/gen.py</code> makes of the sources.</li>
+</ul>
+
+<h3>Benchmarks</h3>
+<pre class="code plain">cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release -DZC_BUILD_BENCH=ON &amp;&amp; cmake --build build-bench -j
+CPU_A=9 CPU_B=10 REPS=5 bench/run_pingpong_vs_iceoryx2.sh   # builds iceoryx2 from source, prints the table</pre>
+<p>Pick two quiet cores of one socket that are not hyperthread siblings; on a powersave governor the script warms
+the cores up first.</p>
+
+<h3>This page</h3>
+<p><code>docs/index.html</code> is generated; do not edit it. Change the sources, or the texts in
+<code>docs/guide/</code>, and run:</p>
+<pre class="code plain">python3 docs/guide/gen.py            # writes docs/index.html
+python3 docs/guide/gen.py --check    # exit 1 when docs/index.html is stale (ctest does this)</pre>
+<p>The generator fails when a public declaration of the headers has no entry in the API reference, when an entry
+names something that no longer exists, when a snippet's anchor line is gone, or when a diagram refers to an unknown
+element. Source links point to the repository named in <code>docs/guide/site.json</code>:</p>
+<pre class="code plain">{ "repository": "https://github.com/OWNER/zec_direct", "ref": "main" }</pre>
+<p>With an empty <code>repository</code>, links point into the local checkout. The design internals (protocols,
+bookkeeping, performance experiments) are documented in <a href="zc_direct.html">docs/zc_direct.html</a>.</p>
+</section>

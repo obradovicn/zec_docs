@@ -1,0 +1,57 @@
+<section id="idl">
+<h2>IDL: zidl</h2>
+<p>Sample types and topics are described in <code>.zidl</code> files, a small IDL made for shared memory that a
+faulty party may write: every field type is one for which every byte pattern is a valid value, every size is
+bounded, and the generated layout is pinned by the compiler. <code>tools/zidl/zidl.py</code> (Python 3, no
+dependencies) turns a file into one C++ header.</p>
+{{CODE:doc:zidl.lang}}
+
+<h3>Generating</h3>
+<pre class="code plain">python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp           # write
+python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp --check   # exit 1 when stale</pre>
+<p>ctest runs the <code>--check</code> form (<code>zidl_generated_header_is_current</code>) and the generator's own
+tests (<code>zidl_tests</code>).</p>
+
+<h3>What it generates</h3>
+<p>From the example interface:</p>
+{{CODE:doc:zidl}}
+<p>each struct becomes a plain C++ struct, with <code>static_assert</code>s on its size, alignment and every field
+offset, so that no compiler can lay it out differently without failing the build:</p>
+{{CODE:doc:zidl.struct}}
+<p>a <code>validate()</code> function for every struct with something to check, directly or in a nested struct: an
+enum, a sequence or a string. The typed subscriber runs it before the application sees a sample. It checks enum
+values, and every sequence and string against the sample's size and the field's bound:</p>
+{{CODE:doc:zidl.validate}}
+<p>and per topic a struct that is at once the topic's description and its Config. The type id is a 64-bit FNV-1a hash
+of the type's canonical description: package, type and field names, field types, bounds and enum values. Two programs
+agree on it when they were built from the same definition; a renamed field gives another id, even though the layout
+stays the same:</p>
+{{CODE:doc:zidl.topic}}
+
+<h3>Types</h3>
+<table class="compact">
+<tr><th>zidl</th><th>C++</th><th>Notes</th></tr>
+<tr><td><code>u8 u16 u32 u64</code>, <code>i8 i16 i32 i64</code></td><td><code>std::uint8_t</code> … <code>std::int64_t</code></td><td>aligned to their size</td></tr>
+<tr><td><code>f32 f64</code>, <code>char</code></td><td><code>float</code>, <code>double</code>, <code>char</code></td><td></td></tr>
+<tr><td><code>enum E : u8 { … }</code></td><td><code>enum class E : std::uint8_t</code></td><td>unknown values are rejected by <code>validate()</code></td></tr>
+<tr><td><code>struct S { … }</code></td><td>a plain struct</td><td>trivially copyable, standard layout</td></tr>
+<tr><td><code>T name[N]</code></td><td><code>T name[N]</code></td><td>fixed array</td></tr>
+<tr><td><code>sequence&lt;T, N&gt;</code></td><td>{{API:zd::Seq|zc::direct::Seq&lt;T&gt;}}</td><td>at most N elements, behind the fixed part</td></tr>
+<tr><td><code>string&lt;N&gt;</code></td><td>{{API:zd::Str|zc::direct::Str}}</td><td>at most N bytes of UTF-8, no terminator</td></tr>
+</table>
+<p>Not allowed: <code>bool</code> (not every byte is a valid bool; use <code>u8</code>), pointers, unbounded
+sequences, and sequences or arrays of sequences or strings (wrap them in a struct).</p>
+
+<h3>Topic properties</h3>
+<table class="compact">
+<tr><th>Property</th><th>Meaning</th><th>Default</th></tr>
+<tr><td><code>name</code></td><td>the topic name: a path such as <code>/chassis/wheel_speed</code> (naming rules: {{API:zd::check_topic_name|check_topic_name()}})</td><td>required</td></tr>
+<tr><td><code>subscribers</code>, <code>grant</code>, <code>working</code></td><td><code>kSubscribers</code>, <code>kGrant</code>, <code>kWorking</code> of the Config</td><td>required</td></tr>
+<tr><td><code>ring</code></td><td><code>kRing</code>, a power of two not below the grant</td><td>the smallest such</td></tr>
+<tr><td><code>pool</code></td><td><code>kPool</code>; zidl refuses less than the isolation minimum</td><td>the isolation minimum</td></tr>
+<tr><td><code>integrity</code></td><td><code>kIntegrity</code>: <code>QM</code>, <code>A</code>, <code>B</code>, <code>C</code> or <code>D</code></td><td><code>QM</code></td></tr>
+<tr><td><code>seal</code></td><td><code>kSealPublished</code></td><td><code>false</code></td></tr>
+</table>
+<p>The buffer size is computed: the fixed part plus every sequence and string at its bound, rounded up to the cache
+line (or the page, with <code>seal</code>).</p>
+</section>

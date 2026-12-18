@@ -1,0 +1,165 @@
+<section id="api">
+<h2>6 · API</h2>
+<h3>Threads of one process</h3>
+<p>From <code>examples/thread_pubsub.cpp</code>: a queue subscriber that sleeps while idle, and a slow latest subscriber, on one in-process domain.</p>
+<div class="snip" data-ref="e-thread"></div>
+<h3>Processes</h3>
+<p>From <code>examples/process_pubsub.cpp</code>. The client side connects by topic name and reads in place. The server side owns the objects, and its publisher serves handshakes and watches pidfds from within <code>loan()</code>/<code>collect()</code>.</p>
+<div class="two"><div class="snip" data-ref="e-ipc-client"></div><div class="snip" data-ref="e-ipc-server"></div></div>
+<h3 id="config">Configuration</h3>
+<table>
+<tr><th>Constant</th><th>Meaning</th><th>Rule</th></tr>
+<tr><td><code>kSubscribers</code></td><td>channel slots</td><td>1 to 32</td></tr>
+<tr><td><code>kGrant</code></td><td>buffers one subscriber may hold at once: posted, offered, taken, or returned but not yet collected</td><td>≥ 1; for latest delivery ≥ samples held at once + 1</td></tr>
+<tr><td><code>kWorking</code></td><td>loans the application may hold at once</td><td>≥ 1, enforced by <code>loan()</code></td></tr>
+<tr><td><code>kRing</code></td><td>descriptors per channel</td><td>a power of two, ≥ kGrant, ≤ 32768</td></tr>
+<tr><td><code>kBufferSize</code></td><td>bytes per buffer</td><td>a multiple of 64 (of 4096 with kSealPublished)</td></tr>
+<tr><td><code>kPool</code> <span class="mute">optional</span></td><td>buffers in the pool</td><td>default and minimum: kSubscribers × kGrant + kWorking</td></tr>
+<tr><td><code>kIntegrity</code> <span class="mute">optional</span></td><td>integrity level the publisher process is developed to</td><td>default kQM</td></tr>
+<tr><td><code>kSealPublished</code> <span class="mute">optional</span></td><td>a published buffer is read-only for the publisher too</td><td>default false; costs two <code>mprotect</code> calls per sample</td></tr>
+<tr><td><code>kOvercommit</code> <span class="mute">optional</span></td><td>accept a pool below the isolation minimum</td><td>default false; without it, such a pool is refused at compile time</td></tr>
+</table>
+<h3>Publisher</h3>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>Loan loan()</code></td><td>A writable buffer. The loan is move-only, and goes back to the pool if destroyed unpublished. It is empty when <code>kWorking</code> loans are already out (misuse), or when an overcommitted pool is empty. <code>loan()</code> also serves joins and leaves and collects returns in batches.</td></tr>
+<tr><td><code>PublishResult publish(Loan&amp;&amp;, size, Mask to = kEveryone)</code></td><td>Delivers to every serving subscriber in <code>to</code> that has grant left. Returns <code>kDelivered</code> (with the number of <code>receivers</code>), <code>kNoReceivers</code>, or <code>kRefused</code> on misuse, in which case the loan stays with the caller.</td></tr>
+<tr><td><code>void collect()</code></td><td>Collects all returns, admits joins, notices leaves and serves the rendezvous. Call it now and then when publishing rarely, and before reading <code>stats()</code>, <code>held()</code> or <code>free_buffers()</code>.</td></tr>
+<tr><td><code>serving()</code>, <code>phase(slot)</code>, <code>epoch(slot)</code>, <code>delivery(slot)</code>, <code>held(slot)</code></td><td>Channel state.</td></tr>
+<tr><td><code>const ChannelStats&amp; stats(slot)</code></td><td>For the current incarnation: offered, delivered, dropped, superseded, returned. For every incarnation of the slot: incarnations, faults.</td></tr>
+<tr><td><code>attach(slot, block, mailbox)</code>, <code>reset(ProofOfDeath)</code>, <code>slot_free(slot)</code></td><td>For rendezvous implementations; <code>LocalDomain</code> and <code>TopicServer</code> use them.</td></tr>
+<tr><td><code>check_invariants()</code>, <code>free_buffers()</code>, <code>loans_out()</code>, <code>misuse()</code></td><td>Diagnostics.</td></tr>
+</table>
+<h3>Subscriber</h3>
+<table>
+<tr><th>Call</th><th>What it does</th></tr>
+<tr><td><code>std::optional&lt;Sample&gt; take()</code></td><td>Queue delivery: the next sample in order. Latest delivery: the newest. Zero copy: <code>Sample</code> is move-only and gives the buffer back when destroyed or on <code>release()</code>. Refused as misuse when the integrity gate forbids zero copy.</td></tr>
+<tr><td><code>std::optional&lt;CopyInfo&gt; take_copy(void*, capacity)</code></td><td>Copies the sample into private memory and gives the buffer back at once.</td></tr>
+<tr><td><code>bool wait_for(timeout)</code></td><td>Waits for a sample: sleeps on a futex when joined with <code>Options::wakeups</code>, yields otherwise. Returns false on timeout, or when the channel will never deliver again.</td></tr>
+<tr><td><code>bool has_sample()</code></td><td>True when there is something to take.</td></tr>
+<tr><td><code>void leave()</code></td><td>Leaves, deferred until every Sample is released. The destructor leaves too.</td></tr>
+<tr><td><code>state()</code>, <code>refresh()</code>, <code>refusal()</code></td><td>Lifecycle, below. <code>take()</code> refreshes whenever it finds nothing.</td></tr>
+<tr><td><code>stats()</code>, <code>counters()</code></td><td>The subscriber's own counts (received, skipped, bad descriptors, out of order), and the publisher's loss counters for this channel.</td></tr>
+</table>
+<p><code>Subscriber::Options</code>: <code>delivery</code> (<code>kQueue</code> or <code>kLatest</code>), <code>wakeups</code>, <code>type_id</code> (0 accepts any), <code>zero_copy_integrity</code> (the integrity gate), <code>on_misuse</code>.</p>
+<h3>States, refusals and handshakes</h3>
+<div class="two">
+<table>
+<tr><th>SubscriberState</th><th>Meaning</th></tr>
+<tr><td><code>kJoining</code></td><td>waiting for the publisher to admit this incarnation, or for the publisher to exist</td></tr>
+<tr><td><code>kServing</code></td><td>samples flow</td></tr>
+<tr><td><code>kRevoked</code></td><td>the publisher closed or cut off this incarnation</td></tr>
+<tr><td><code>kPublisherGone</code></td><td>the publisher stopped, and everything it delivered has been taken; or it restarted</td></tr>
+<tr><td><code>kRefused</code></td><td>could not join; <code>refusal()</code> says why (slot busy, bad objects, type mismatch)</td></tr>
+<tr><td><code>kBroken</code></td><td>the publisher posted something impossible</td></tr>
+<tr><td><code>kLeft</code></td><td>left</td></tr>
+</table>
+<table>
+<tr><th>Handshake (<code>TopicClient::status()</code>)</th><th>Meaning</th></tr>
+<tr><td><code>kOk</code></td><td>subscribed</td></tr>
+<tr><td><code>kBadName</code></td><td>the topic name breaks the naming rules</td></tr>
+<tr><td><code>kNoServer</code>, <code>kTimeout</code></td><td>nobody publishes the topic, or no answer in time</td></tr>
+<tr><td><code>kLayoutMismatch</code>, <code>kTypeMismatch</code></td><td>another configuration or library version, or another sample type</td></tr>
+<tr><td><code>kDenied</code></td><td>the server's access rule refused this process (default: same user only)</td></tr>
+<tr><td><code>kNoSlot</code></td><td>no free slot, or the requested slot is taken</td></tr>
+<tr><td><code>kBadObjects</code>, <code>kProtocol</code></td><td>an object was missing, unsealed, too small or untagged, or a message was malformed</td></tr>
+</table>
+</div>
+<h3>Misuse policy</h3>
+<p>Breaking an API rule never reaches the protocol: the call is refused. The policy decides whether it is also trapped (print and abort, the default in debug builds) or only counted (the default under <code>NDEBUG</code>). <code>misuse().count(kind)</code> and <code>misuse().total()</code> report it.</p>
+<table>
+<tr><th>Misuse</th><th>Raised by</th></tr>
+<tr><td><code>kNotALoan</code></td><td><code>publish()</code> of an empty or moved-from loan</td></tr>
+<tr><td><code>kForeignLoan</code></td><td>a loan of another publisher, or a stale one whose generation no longer matches</td></tr>
+<tr><td><code>kInvalidSize</code></td><td>a size of 0 or larger than the buffer</td></tr>
+<tr><td><code>kWorkingExceeded</code></td><td><code>loan()</code> while kWorking loans are already out</td></tr>
+<tr><td><code>kZeroCopyForbidden</code></td><td><code>take()</code> where the integrity gate allows only copies</td></tr>
+</table>
+<h3>Threads, rendezvous and recovery</h3>
+<ul class="tight">
+<li>A <code>Publisher</code> and its loans belong to one thread, and a <code>Subscriber</code> and its samples to one thread. <code>LocalDomain::subscribe()</code> may be called from any thread.</li>
+<li>The two rendezvous are <code>LocalDomain</code> for one process and <code>posix::TopicServer</code>/<code>TopicClient</code> for several. Anything else, such as hypervisor shared memory or another fd broker, implements <code>Rendezvous</code> and calls <code>attach()</code> and <code>reset()</code> with objects it maps itself.</li>
+<li>Recovery is automatic: <code>TopicServer</code> watches each client's pidfd, and <code>LocalDomain</code> treats a destroyed Subscriber as gone. A hung subscriber keeps its slot until then.</li>
+</ul>
+</section>
+
+<section id="typed">
+<h2>7 · Typed samples: blocks, arena, views, integrity</h2>
+<p>The typed layer turns a raw buffer into a sample of type <code>T</code>, with variable parts behind it. Click the blocks.</p>
+<div class="diagram" id="d-sample"></div>
+<h3>Typed publisher and subscriber</h3>
+<p>From <code>examples/typed_pubsub.cpp</code>, with types generated from <code>idl/demo.zidl</code>.</p>
+<div class="snip" data-ref="e-typed-cloud"></div>
+<p>A topic is a struct, generated from IDL or written by hand, holding the type, name, type id and configuration. <code>TypedTopic&lt;Topic&gt;</code> checks once that the type is trivially copyable and standard layout, that it fits the buffer, and that the name follows the rules.</p>
+<div class="snip" data-ref="ty-topic"></div>
+<h3 id="arena">The arena allocator</h3>
+<p>The arena is a bump allocator over the loaned buffer. <code>allocate(field, count)</code> aligns, checks that the part fits, and sets the field's offset and count; <code>assign()</code> copies in a range or a string. Nothing is ever freed: the whole arena goes with the sample, and <code>publish()</code> sends exactly <code>used()</code> bytes. When a part does not fit, <code>allocate()</code> returns nullptr and leaves the field untouched (<code>typed_the_arena_refuses_what_does_not_fit</code>).</p>
+<div class="two"><div class="snip" data-ref="a-seq"></div><div class="snip" data-ref="a-arena"></div></div>
+<h3 id="views">Checked views</h3>
+<p>A reader reaches variable parts only through <code>SampleView::view(field, max)</code>. It reads the field once and checks offset, count, alignment and the IDL bound against the sample's size. A sample from a faulty publisher can be wrong, but it can never make the reader read outside the sample, even if the publisher changes the field afterwards (<code>typed_a_view_never_leaves_the_sample_even_if_the_field_changes_later</code>). <code>TypedSubscriber::take()</code> runs the generated <code>validate()</code> first, and gives back and counts whatever fails (<code>typed_malformed_samples_are_rejected_before_anyone_reads_them</code>).</p>
+<div class="snip" data-ref="a-view"></div>
+<h3 id="integrity">The integrity gate</h3>
+<p>Zero copy means trusting the publisher not to change a sample while it is read: checking a shared buffer proves nothing about the next read. So a publisher declares the integrity level its process is developed to (<code>kIntegrity</code>, stored in its block), and a subscriber states what it needs in order to read in place (<code>Options::zero_copy_integrity</code>).</p>
+<table>
+<tr><th>Publisher declares</th><th>Example</th><th><code>take()</code></th><th><code>take_copy()</code> / <code>take_snapshot()</code></th></tr>
+<tr><td>at least what the subscriber needs</td><td>a B subscriber, a B publisher</td><td class="good">allowed: zero copy</td><td class="good">allowed</td></tr>
+<tr><td>less than the subscriber needs</td><td>a D subscriber, a B publisher</td><td class="bad">refused, counted as misuse</td><td class="good">allowed: the copy is checked, and the publisher can no longer change it</td></tr>
+</table>
+<p>Tests: <code>typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots</code>; section 3 of <code>examples/typed_pubsub.cpp</code>.</p>
+<div class="snip" data-ref="ty-snapshot"></div>
+<h3 id="sealing">Sealed publishing</h3>
+<p>With <code>kSealPublished</code>, the publisher's own mapping of a buffer is <code>mprotect</code>ed read-only while the buffer is published, and becomes writable only when it is loaned out again. A publisher bug that writes into a published sample then faults in the publisher instead of changing data under its readers (<code>posix_sealed_publishing_makes_a_published_buffer_read_only_for_the_publisher</code>). Buffers are page-sized in this mode.</p>
+<div class="snip" data-ref="x-seal"></div>
+</section>
+
+<section id="idl">
+<h2>8 · IDL and topic naming</h2>
+<div class="diagram" id="d-idl"></div>
+<h3>The language</h3>
+<div class="two">
+<div class="snip" data-ref="i-demo"></div>
+<div>
+<table>
+<tr><th>Construct</th><th>Meaning</th></tr>
+<tr><td><code>package a.b;</code></td><td>C++ namespace <code>a::b</code>; part of every type id</td></tr>
+<tr><td><code>u8 u16 u32 u64 i8 … i64 f32 f64 char</code></td><td>primitives; alignment equals size</td></tr>
+<tr><td><code>enum E : u8 { a = 0, … }</code></td><td>fixed underlying type (u8 to i32); values checked by <code>validate()</code></td></tr>
+<tr><td><code>struct S { T field; … }</code></td><td>C++ layout rules; every offset checked against the compiler</td></tr>
+<tr><td><code>T field[N];</code></td><td>fixed-size array</td></tr>
+<tr><td><code>sequence&lt;T, N&gt; field;</code></td><td>up to N elements behind the fixed part: <code>Seq&lt;T&gt;</code> = {offset, count}, 8 bytes, aligned to 4</td></tr>
+<tr><td><code>string&lt;N&gt; field;</code></td><td>up to N bytes of UTF-8: <code>Str</code></td></tr>
+<tr><td><code>topic T : S { … }</code></td><td>a topic of samples of type S, with the properties below</td></tr>
+</table>
+<p class="small"><b>Left out on purpose:</b> <code>bool</code> (not every byte is a valid bool; use u8), pointers, unbounded sequences and strings, and unions. Every type has a bound, so a buffer size can always be computed, and every byte pattern is either a valid value or caught by <code>validate()</code>.</p>
+</div></div>
+<table>
+<tr><th>Topic property</th><th>Meaning</th><th>Default</th></tr>
+<tr><td><code>name</code></td><td>the topic name (rules below)</td><td>required</td></tr>
+<tr><td><code>subscribers</code>, <code>grant</code>, <code>working</code></td><td>kSubscribers, kGrant, kWorking</td><td>required</td></tr>
+<tr><td><code>ring</code></td><td>descriptors per channel</td><td>the smallest power of two ≥ grant</td></tr>
+<tr><td><code>pool</code></td><td>buffers in the pool</td><td>the isolation minimum; less is refused</td></tr>
+<tr><td><code>integrity</code></td><td>QM, A, B, C or D</td><td>QM</td></tr>
+<tr><td><code>seal</code></td><td>sealed publishing</td><td>false</td></tr>
+</table>
+<h3>What the generator derives</h3>
+<ul class="tight">
+<li><b>Layout:</b> its own model of every offset, size and alignment, emitted as <code>static_assert</code>s. If the compiler disagrees, the header does not compile.</li>
+<li><b>Type id:</b> FNV-1a 64 over a canonical form of the type: package, type and field names, field types, array sizes and bounds. A subscriber of another type is refused at join (<code>kTypeMismatch</code>).</li>
+<li><b>Buffer size:</b> the fixed part plus every sequence and string at its bound, rounded up to 64 bytes, or to 4096 with <code>seal = true</code>.</li>
+<li><b>validate():</b> for every type with sequences, strings or enums. It checks that every variable part lies inside the sample and within its bound, and that every enum value is one of its enumerators, recursively.</li>
+</ul>
+<div class="two"><div class="snip" data-ref="i-gen-struct"></div><div class="snip" data-ref="i-gen-validate i-gen-topic"></div></div>
+<p>Command line: <code>python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp</code>. With <code>--check</code> it writes nothing and fails when the output is not current. CMake runs that check (<code>zidl_generated_header_is_current</code>) and the generator's unit tests (<code>zidl_tests</code>).</p>
+<h3 id="naming">Topic names</h3>
+<table>
+<tr><th>Rule</th><th>Violated by</th></tr>
+<tr><td>absolute, with segments separated by <code>/</code></td><td><code>chassis/speed</code></td></tr>
+<tr><td>2 to 8 segments</td><td><code>/speed</code></td></tr>
+<tr><td>a segment matches <code>[a-z][a-z0-9_]*</code> and has at most 32 characters</td><td><code>/Chassis/wheel_speed</code>, <code>/chassis/wheel-speed</code></td></tr>
+<tr><td>no empty segment</td><td><code>/chassis//speed</code></td></tr>
+<tr><td>at most 95 characters in total</td><td></td></tr>
+<tr><td><code>/zc/…</code> is reserved for the library</td><td><code>/zc/internal</code></td></tr>
+</table>
+<p>Names are checked at compile time for typed topics (a <code>static_assert</code> in <code>TypedTopic</code>), at generation time by zidl, and at run time by <code>TopicServer</code>/<code>TopicClient</code> (<code>kBadName</code>). The name also determines the operating-system names: the abstract socket <code>"\0zc" + name</code>, and the memfds <code>"zc" + name</code> followed by <code>#block</code>, <code>#pool</code>, <code>#sub</code> or <code>#mailbox&lt;slot&gt;</code>. That makes every object identifiable in <code>/proc/&lt;pid&gt;/maps</code>.</p>
+<div class="snip" data-ref="n-check"></div>
+</section>

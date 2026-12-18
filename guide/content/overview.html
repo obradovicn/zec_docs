@@ -1,0 +1,79 @@
+<section id="overview">
+<h1>zec_direct <span class="ver">0.1.0</span></h1>
+<p class="lead">Zero-copy publish/subscribe between threads and processes of one Linux host, without a broker, and
+designed for freedom from interference: whatever a subscriber does, it cannot disturb the publisher or another
+subscriber.</p>
+
+<div class="cards">
+  <div class="card"><h4>Zero copy</h4><p>The application writes a sample into a buffer it borrowed from the
+  publisher's pool; subscribers read that very buffer, in place. Nothing is serialized or copied, whatever the
+  size.</p></div>
+  <div class="card"><h4>No broker</h4><p>The publisher serves its topic itself, from its own thread. There is no
+  daemon to start, to trust, or to crash.</p></div>
+  <div class="card"><h4>Freedom from interference</h4><p>Every shared object has a single writer, except one word
+  per channel that both sides change atomically. Subscribers map the publisher's memory read-only and write only their
+  own block, which the publisher checks. A slow, hung, crashed or faulty subscriber harms only itself.</p></div>
+  <div class="card"><h4>Bounded</h4><p>Slots, grants, pool and buffer sizes are fixed at compile time and checked by
+  <code>static_assert</code>. Delivering a sample allocates nothing and never makes the publisher wait.</p></div>
+</div>
+
+<p>Header-only C++17 for Linux (memfd, futex, pidfd, <code>SCM_RIGHTS</code>). This page documents all
+{{API_COUNT}} public declarations and {{MVP_COUNT}} use cases. Each use case comes with a program that ctest builds
+and runs, and is backed by some of the project's {{TEST_COUNT}} tests. Everything here is generated from the sources:
+every snippet links to the lines it was cut from.</p>
+
+<h3>The picture</h3>
+<p>One topic has one publisher and up to 32 subscriber slots. Its memory is four kinds of objects, and the colours
+say who writes each one: the publisher writes the pool and its own block; each subscriber writes only its own block; a
+channel's mailbox word is the one place where both sides write: the publisher stores an offer into it, and whoever
+exchanges it first owns the offer. Click any part of the diagram.</p>
+<div class="diagram-solo" data-diagram="overview">
+  <figure class="diagram block"><figcaption>Who writes what <span class="hint">click a block or an arrow</span></figcaption><div class="svg-host"></div></figure>
+  <aside class="details"><p class="mute">Select an element: its explanation and the code behind it appear here.</p></aside>
+</div>
+
+<h3>The life of a sample</h3>
+<ol class="journey">
+  <li><b>loan</b>: the publisher lends the application a free buffer of its pool ({{API:zd::Publisher::loan|loan()}}).</li>
+  <li><b>write</b>: the application writes the sample straight into it.</li>
+  <li><b>publish</b>: the publisher posts a descriptor (an offset into the pool, not a pointer) to every addressed
+  subscriber that has grant left ({{API:zd::Publisher::publish|publish()}}).</li>
+  <li><b>take</b>: a subscriber checks the descriptor and gets a {{API:zd::Subscriber::Sample|Sample}} pointing
+  into the publisher's buffer ({{API:zd::Subscriber::take|take()}}).</li>
+  <li><b>release</b>: when the <code>Sample</code> is destroyed, its descriptor goes back through the subscriber's
+  own ring.</li>
+  <li><b>reuse</b>: once every receiver gave it back, the buffer is free again.</li>
+</ol>
+</section>
+
+<section id="quickstart">
+<h2>Quick start</h2>
+<p>Add the project to your build and link the header-only target:</p>
+<pre class="code plain">add_subdirectory(zec_direct)
+target_link_libraries(my_app PRIVATE zc::direct)</pre>
+<pre class="code plain">#include "zc/direct/direct.hpp"                    // threads, typed topics
+#include "zc/direct/rendezvous/topic_server.hpp"   // processes: the publisher's side
+#include "zc/direct/rendezvous/topic_client.hpp"   // processes: a subscriber's side</pre>
+<p>The smallest complete program, one publisher thread and one subscriber thread (use case 1):</p>
+{{CODE:mvp:threads}}
+<p>Build everything and run the tests and the use-case programs:</p>
+<pre class="code plain">cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure</pre>
+
+<h3>Where to go next</h3>
+<table class="compact goto">
+<tr><th>You need to…</th><th>Use case</th></tr>
+<tr><td>pass samples between threads of one process</td><td><a href="#uc-threads">1. Threads of one process</a></td></tr>
+<tr><td>block until a sample arrives, instead of polling</td><td><a href="#uc-wait_for">2. Sleep until a sample arrives</a></td></tr>
+<tr><td>pass samples between processes</td><td><a href="#uc-processes">3. Separate processes</a></td></tr>
+<tr><td>always read the newest value, never a stale one</td><td><a href="#uc-latest">4. Always the newest sample</a></td></tr>
+<tr><td>send a sample to some subscribers only</td><td><a href="#uc-addressed">5. Publish to some subscribers only</a></td></tr>
+<tr><td>exchange structs described in an IDL</td><td><a href="#uc-typed">6. Typed samples</a>, <a href="#uc-variable_size">7. Variable-size samples</a></td></tr>
+<tr><td>read data from a producer of lower integrity</td><td><a href="#uc-mixed_integrity">8. A reader of higher integrity</a></td></tr>
+<tr><td>know what happens when something goes wrong</td><td><a href="#uc-slow_subscriber">9</a>, <a href="#uc-crash_recovery">10</a>, <a href="#uc-publisher_restart">11</a></td></tr>
+<tr><td>protect published samples from your own application</td><td><a href="#uc-sealed_publishing">12. Seal what was published</a></td></tr>
+<tr><td>decide which processes may subscribe</td><td><a href="#uc-access_control">13. Who may subscribe, and where</a></td></tr>
+<tr><td>use memory your platform shares (hypervisor, carve-out)</td><td><a href="#uc-custom_rendezvous">14. Your own memory and rendezvous</a></td></tr>
+</table>
+</section>

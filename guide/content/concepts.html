@@ -1,0 +1,101 @@
+<section id="concepts">
+<h2>Concepts</h2>
+
+<h3 id="c-topic">Topic, publisher, slots</h3>
+<p>A <b>topic</b> has exactly one publisher and a fixed number of subscriber <b>slots</b>, at most 32. A subscriber
+occupies one slot; each time a slot is taken anew, by a new subscriber or the same one again, that is a new
+<b>incarnation</b> with a new <b>epoch</b>, so nothing an old incarnation left behind can be mistaken for the new
+one's. A <b>channel</b> joins the publisher to one slot: a ring of descriptors towards the subscriber, a ring of
+returns back, and a mailbox word.</p>
+<p>A <b>rendezvous</b> brings publisher and subscribers together and owns the topic's memory:
+{{API:zd::LocalDomain}} for threads of one process, {{API:zp::TopicServer}} and {{API:zp::TopicClient}} between
+processes, or one of your own ({{API:zd::Rendezvous}}).</p>
+
+<h3 id="c-objects">The four objects, and who writes them</h3>
+<table class="compact">
+<tr><th>Object</th><th>Written by</th><th>Read by</th><th>Contents</th></tr>
+<tr><td><span class="sw k-pubmem"></span>{{API:zd::Layout::Pool|Pool}}</td><td>the publisher's application, through loans</td><td>every subscriber, in place</td><td><code>kPool</code> buffers of <code>kBufferSize</code> bytes</td></tr>
+<tr><td><span class="sw k-pubmem"></span>{{API:zd::Layout::PublisherBlock|PublisherBlock}}</td><td>the publisher</td><td>every subscriber</td><td>header (state, incarnation, integrity, type id, topic); per slot: status word, wake word, loss counters, descriptor table and avail ring</td></tr>
+<tr><td><span class="sw k-submem"></span>{{API:zd::Layout::SubscriberBlock|SubscriberBlock}}</td><td>one subscriber incarnation</td><td>the publisher, which checks it</td><td>join and leave epochs, requested delivery, wakeups, sleeping flag, used ring</td></tr>
+<tr><td><span class="sw k-mail"></span>{{API:zd::Layout::Mailbox|Mailbox}}</td><td>both sides of one channel: the publisher stores an offer into the empty word, either side takes it with an exchange</td><td>both</td><td>the latest-delivery offer: descriptor and sample number, or 0</td></tr>
+</table>
+<p>No object contains a pointer: descriptors carry offsets into the pool, so every party may map every object at a
+different address. Every object starts with a tag (magic, kind, layout version, a fingerprint of the Config, size),
+and every party checks the tag before it uses an object it did not construct.</p>
+{{CODE:lib:layout.objects}}
+
+<h3 id="c-config">The Config</h3>
+<p>Everything about a topic is fixed at compile time, in a struct of <code>static constexpr</code> members:</p>
+{{CODE:doc:config}}
+<p>{{API:zd::Traits}} fills in the defaults and checks the rules once. The most important one sizes the pool so that
+subscribers can never starve the publisher: the pool holds every subscriber's whole grant plus every loan the
+application may hold. When the application asks for a loan it holds fewer than <code>kWorking</code>, so
+<code>loan()</code> finds a free buffer whatever the subscribers hold.</p>
+{{CODE:lib:traits.isolation}}
+{{CODE:lib:traits.overcommit}}
+
+<h3 id="c-buffer">Loans, samples and the life of a buffer</h3>
+<p>The publisher's <code>BufferLedger</code> knows every buffer's state, in its own memory. A
+{{API:zd::Publisher::Loan|Loan}} carries the buffer's id and a <i>generation</i>, so a loan that outlived its buffer,
+or belongs to another publisher, is refused by <code>publish()</code>. A published buffer has a <i>holders</i>
+mask, one bit per channel that got it, and is free again when the last holder gives it back.</p>
+<div class="diagram-solo" data-diagram="buffer">
+  <figure class="diagram block"><figcaption>A buffer, as the publisher sees it <span class="hint">click a state or a transition</span></figcaption><div class="svg-host"></div></figure>
+  <aside class="details"><p class="mute">Select a state or a transition.</p></aside>
+</div>
+
+<h3 id="c-ring">Channels: a split ring with one writer per line</h3>
+<p>Each channel is a ring in the style of virtio's split ring. The publisher writes descriptors
+<code>{offset, length, flags, tag}</code> into a table and their index into the <i>avail</i> ring, both in its own
+block; which buffer a descriptor names stays in the publisher's own memory. The subscriber writes the descriptors it
+is done with into the <i>used</i> ring, in its own block. Every cache line of the ring therefore has one writer, and a
+sample moves information in one direction only. The subscriber checks every descriptor before use
+({{API:zd::Layout::buffer_of|buffer_of()}}: one whole buffer of the pool, nothing else); the publisher checks every
+return against what the channel holds. <code>loan()</code> reads a channel's returns only once it holds
+{{API:zd::Traits::kReapBatch|kReapBatch}} descriptors (unless the pool runs dry, which only an overcommitted pool
+can), so the subscriber's writes stay out of the publishing hot path; <code>collect()</code> reads them all.</p>
+<p>A descriptor's <i>tag</i> carries the number of samples that were not posted to this subscriber since the previous
+one; that is how a subscriber knows exactly what it missed (<code>Sample::skipped()</code>).</p>
+
+<h3 id="c-delivery">Delivery: queue or latest</h3>
+<table class="compact">
+<tr><th></th><th>{{API:zd::Delivery|Delivery::kQueue}}</th><th>Delivery::kLatest</th></tr>
+<tr><td>What arrives</td><td>every sample, in order</td><td>the newest sample at the time of <code>take()</code></td></tr>
+<tr><td>When the subscriber holds its whole grant</td><td>new samples are dropped for it, and counted</td><td>offers stop until it releases one</td></tr>
+<tr><td>Through</td><td>the descriptor ring</td><td>the mailbox word; the ring carries the returns</td></tr>
+<tr><td>Typical grant</td><td>as many samples as it may hold at once</td><td>2: one being read, one on offer</td></tr>
+</table>
+<p>Each subscriber chooses for itself; queue and latest subscribers can share a publisher.</p>
+
+<h3 id="c-join">Joining, leaving, and the two state machines</h3>
+<p>A slot's life, as the publisher keeps it in its own memory and mirrors it in the channel's status word:</p>
+<div class="diagram-solo" data-diagram="phases">
+  <figure class="diagram block"><figcaption>{{API:zd::ChannelPhase|ChannelPhase}}: the publisher's view of a slot <span class="hint">click a state or a transition</span></figcaption><div class="svg-host"></div></figure>
+  <aside class="details"><p class="mute">Select a state or a transition.</p></aside>
+</div>
+<p>And the subscriber's view, {{API:zd::Subscriber::state|state()}}:</p>
+<div class="diagram-solo" data-diagram="states">
+  <figure class="diagram block"><figcaption>{{API:zd::SubscriberState|SubscriberState}} <span class="hint">click a state or a transition</span></figcaption><div class="svg-host"></div></figure>
+  <aside class="details"><p class="mute">Select a state or a transition.</p></aside>
+</div>
+<p>While the publisher runs, a slot closes only when its subscriber leaves, breaks the protocol, or is proven dead
+with a {{API:zd::ProofOfDeath|ProofOfDeath}} for its current epoch; a publisher that stops or restarts closes, or
+stops, all of them. Buffers are never taken from a subscriber that might still be reading them, unless it broke the
+protocol: such a subscriber is cut off at once, with everything it held.</p>
+
+<h3 id="c-misuse">Misuse</h3>
+<p>Calls that break the API's rules (publishing an empty or foreign loan, a wrong size, too many loans, a zero-copy
+<code>take()</code> where only snapshots are allowed) are refused and never executed. What else happens is the
+{{API:zd::OnMisuse|OnMisuse}} policy: print and abort (the default in debug builds), or count in a
+{{API:zd::MisuseLog|MisuseLog}} (the default in release builds).</p>
+{{CODE:lib:misuse.enums}}
+
+<h3 id="c-threads">Threads</h3>
+<ul>
+<li>A {{API:zd::Publisher|Publisher}} and its loans belong to one thread; so do a {{API:zd::Subscriber|Subscriber}}
+and its samples. Different subscribers may run in different threads or processes.</li>
+<li>The rendezvous runs in the publisher's thread, from <code>collect()</code> and <code>loan()</code>; call
+<code>collect()</code> now and then when you publish rarely, so that joins and leaves are served.</li>
+<li>Publishers and subscribers cannot be moved or copied: construct them where they live.</li>
+</ul>
+</section>

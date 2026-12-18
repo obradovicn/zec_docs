@@ -1,0 +1,40 @@
+{
+ "date": "2026-12-15",
+ "command": "CPU_A=9 CPU_B=10 REPS=5 bench/run_pingpong_vs_iceoryx2.sh",
+ "machine": "Intel Xeon Gold 5415+, cores 9 and 10 (one NUMA node, no hyperthread siblings), Linux 7.0, powersave governor",
+ "iterations": 1000000,
+ "repetitions": 5,
+ "metric": "mean half round trip in ns: elapsed / (2 x round trips), payload not written",
+ "loop": "iceoryx2's benchmark-publish-subscribe: each side loans its next sample before it waits for the other's",
+ "builds": {
+  "zec_direct": "bench/bench_ipc.cpp, two processes, g++ 13.3 -O2 -DNDEBUG",
+  "iceoryx2": "v0.10.1 (d49aebe), the latest release, benchmark-publish-subscribe --bench-ipc, cargo build --release",
+  "floor": "bench/bench_floor.cpp: one cache line passed between the same two cores, no protocol"
+ },
+ "runs": {
+  "zec_direct": {
+   "16": [154, 191, 192, 190, 194],
+   "64": [189, 211, 180, 172, 175],
+   "1024": [148, 175, 163, 178, 165],
+   "4096": [188, 199, 170, 174, 208]
+  },
+  "iceoryx2 ipc": {
+   "16": [448, 425, 405, 399, 412],
+   "64": [412, 391, 393, 392, 395],
+   "1024": [395, 392, 422, 399, 401],
+   "4096": [418, 433, 390, 394, 408]
+  },
+  "iceoryx2 ipc_threadsafe": {
+   "16": [365, 373, 347, 342, 339],
+   "64": [369, 375, 361, 383, 394],
+   "1024": [350, 351, 385, 397, 381],
+   "4096": [381, 394, 375, 348, 349]
+  },
+  "hardware floor": {
+   "16": [136, 127, 116, 119, 117],
+   "64": [132, 112, 113, 114, 113],
+   "1024": [113, 128, 117, 118, 115],
+   "4096": [113, 118, 135, 116, 120]
+  }
+ }
+}

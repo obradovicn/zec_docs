@@ -1,0 +1,133 @@
+<section id="ffi">
+<h2>9 · Freedom from interference: traceability</h2>
+<p>Each hazard of interference between the parties is listed with how the library handles it and the tests that fail without that handling. ISO 26262-6 Annex D classes: memory, timing and execution, exchange of information.</p>
+{{FFI_TABLE}}
+<h3>A faulty subscriber, case by case</h3>
+<table>
+<tr><th>The subscriber…</th><th>What the publisher does</th><th>Effect on the others</th><th>Evidence</th></tr>
+<tr><td>writes into the pool or the publisher's block</td><td>nothing: the write faults in the subscriber (read-only mapping)</td><td class="good">none</td><td><code>posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared</code>, the vandal in <code>ipc_direct_pubsub</code></td></tr>
+<tr><td>truncates or grows an object</td><td>nothing: seals forbid it, and every receiver checked them before mapping</td><td class="good">none</td><td><code>posix_a_received_object_can_be_neither_resized_nor_written</code></td></tr>
+<tr><td>forges returns or indices in its used ring</td><td>faults that channel, takes back what it held</td><td class="good">none</td><td><code>direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held</code></td></tr>
+<tr><td>writes a mailbox value it was never given</td><td>faults that channel</td><td class="good">none</td><td><code>direct_a_corrupted_mailbox_cuts_off_only_that_channel</code></td></tr>
+<tr><td>releases a sample twice, or one it never took</td><td>never sees it: the subscriber's ring half refuses and counts it</td><td class="good">none</td><td><code>ring_subscriber_side_drops_double_and_foreign_releases</code></td></tr>
+<tr><td>holds its whole grant forever</td><td>drops further samples for it, and counts them</td><td class="good">none: the pool reserves its grant</td><td><code>direct_a_subscriber_holding_its_grant_costs_nobody_else</code>, slot 2 of <code>thread_direct_pubsub</code></td></tr>
+<tr><td>crashes holding samples</td><td>pidfd readable → reset with proof → buffers back</td><td class="good">none</td><td><code>posix_a_killed_subscriber_process_is_reset_by_a_verified_proof</code>, the crasher in <code>ipc_direct_pubsub</code></td></tr>
+<tr><td>comes back as a zombie after its slot was reused</td><td>nothing to do: it writes only into its own, abandoned objects</td><td class="good">none</td><td><code>direct_a_stale_incarnation_cannot_disturb_its_successor</code></td></tr>
+<tr><td>is slow</td><td>queue: drops for it once its grant is full; latest: replaces the offer</td><td class="good">none</td><td><code>threads_queue_subscribers_get_samples_intact_in_order_and_accounted</code>, <code>bench_direct</code></td></tr>
+<tr><td>asks for a slot that is taken, or uses another layout or type</td><td>refuses at the rendezvous</td><td class="good">none</td><td><code>posix_a_subscriber_of_another_layout_type_or_beyond_the_slots_is_refused</code></td></tr>
+</table>
+<h3 id="limits">Limits and residual risks</h3>
+<ul>
+<li><b>The process rendezvous does not yet hold against other local processes.</b> This was found by probing the rendezvous from another local process. The topic&#39;s socket has an abstract name, which carries no permissions:
+ <ul>
+ <li><i>Takeover.</i> Any process can bind the name while it is free, at boot or while the publisher restarts, and <code>TopicClient</code> does not check who serves it. In the probe, a stranger held the name 0.3 to 0.4 ms after the publisher died. The returning subscriber joined it and read about 1 800 forged samples, and the restarted publisher could not serve its topic.</li>
+ <li><i>Connection flood.</i> Connections are accepted, and kept for up to 1 s, before their credentials are checked, and by default they are polled from <code>loan()</code>. A process that only opened connections made <code>loan()</code> take 6 to 20 ms instead of under 0.08 ms, and 10 to 51 ms when it closed them, and the publisher held up to 10 000 descriptors.</li>
+ <li><i>Slot squatting.</i> A process that may subscribe can take every free slot. Later subscribers are then refused with <code>kNoSlot</code>, cleanly.</li>
+ </ul>
+ What the rendezvous does hold: one byte or a malformed message is refused at once (sequenced packets, non-blocking, time-limited), and nothing waits on a client. Fixes: check <code>SO_PEERCRED</code> right after <code>accept</code>, bound the pending connections and remove them in O(1); let the client check the server&#39;s credentials, or use a path socket in a directory that only the publisher&#39;s user can write; add a slot quota per process, or slots reserved by credential. Until then, keep untrusted processes in another network namespace.</li>
+<li><b>Confidentiality between subscribers.</b> Every subscriber of a topic can read every sample of the topic, because they share the read-only pool. That includes samples addressed only to others with <code>publish(…, to)</code>. Topics with different readerships need different publishers.</li>
+<li><b>The publisher is the arbiter.</b> A publisher bug can corrupt its own bookkeeping; <code>check_invariants()</code> detects that in tests. A publisher of lower integrity than a subscriber needs is handled by the integrity gate.</li>
+<li><b>Hung subscribers keep their grant</b> until they are proven dead. That is deliberate, since taking buffers from a live subscriber would harm it, and it is why the pool is sized for it.</li>
+<li><b>In one process, the proof of death is a destroyed Subscriber.</b> Threads cannot be killed, so a hung thread's slot stays taken until its owner destroys its Subscriber.</li>
+<li><b>Restarting a publisher on the same objects in one process.</b> A second <code>LocalDomain::publisher()</code> or <code>TopicServer::publisher()</code> starts with every buffer free again. Subscribers of the previous publisher must therefore be destroyed first, or the new publisher may lend out buffers they still read. Between processes this cannot happen: a restarted publisher process creates a new <code>TopicServer</code> with new objects, and old subscribers keep their own mappings.</li>
+<li><b>A rarely publishing publisher</b> must call <code>collect()</code> now and then, because joins, leaves and pidfd checks are served from its own thread.</li>
+<li><b>Platform.</b> The process layer needs Linux: memfd seals (3.17), pidfd (5.3), and <code>SO_PEERPIDFD</code> (6.5). On older kernels it falls back to <code>pidfd_open</code> by pid, with the usual pid-reuse window.</li>
+<li><b>Timing interference through shared CPUs and caches</b> is outside what a library can control; isolate CPUs as usual.</li>
+</ul>
+</section>
+
+<section id="performance">
+<h2>10 · Performance</h2>
+<p><b>Setup.</b> Intel Xeon Gold 5415+ (2 sockets), Linux 6.17, GCC 13.3, <code>-O2 -DNDEBUG</code>. Publisher and subscriber are pinned to cores 9 and 10 on the same socket, and samples are 64 bytes. zc is measured with <code>bench/bench_ipc.cpp</code>, and the variants' runs are interleaved. Request/response figures are medians of {{PP_REPS}} runs, the others of 5 to 7, all after a warm-up: on this machine's powersave governor, idle cores take about 3 s to reach full clock.</p>
+<h3>Request/response between two processes</h3>
+{{PERF_PINGPONG}}
+<p class="small mute">Ping-pong on two topics (A→B, B→A), {{PP_ITERS}} round trips, median of {{PP_REPS}} interleaved runs. The loop is that of iceoryx2's benchmark: each side loans its next sample before it waits for the other's. The mean is total time / (2 × round trips); the percentiles come from a second pass that times each round trip (iceoryx2 reports only the mean). Single runs differ by up to 20% here, so the medians above should not be compared to within a few percent.</p>
+<h3 id="iceoryx2">Against iceoryx2</h3>
+<p><code>bench/run_pingpong_vs_iceoryx2.sh</code> clones a release of <a href="https://github.com/eclipse-iceoryx/iceoryx2">iceoryx2</a>, builds its own benchmark <code>benchmark-publish-subscribe</code> (<code>cargo build --release</code>: LTO, one codegen unit, no debug assertions), and builds <code>bench_ipc</code> with <code>-O2 -DNDEBUG</code>. It then runs both on the same two cores, for each payload size, and prints the median of each tool's own mean half round trip.</p>
+<table>
+<tr><th>Aspect</th><th>iceoryx2 <code>benchmark-publish-subscribe</code></th><th>zc <code>bench_ipc --pingpong</code></th></tr>
+<tr><td>Topology</td><td>services a2b and b2a, one publisher and one subscriber each (buffer 1, history 0)</td><td>topics a2b and b2a, one publisher and one subscriber each</td></tr>
+<tr><td>Loop</td><td>A: loan; repeat { send; loan; wait for B's sample }. B: repeat { loan; wait for A's sample; send }</td><td>the same</td></tr>
+<tr><td>Payload</td><td>loaned uninitialised, never written or read</td><td>never written or read (without <code>--touch</code>)</td></tr>
+<tr><td>Received sample</td><td>released at once</td><td>released at once</td></tr>
+<tr><td>Metric</td><td>elapsed / (2 × iterations), no clock inside the loop</td><td>the same, after 20 000 warm-up round trips</td></tr>
+<tr><td>Participants</td><td>two pinned threads of one process, shared memory through <code>ipc::Service</code></td><td>two pinned processes; two threads give the same result (tested)</td></tr>
+</table>
+<p>On this machine, with the cores warmed up, iceoryx2 needs {{PP_ICE}} ns per hop (<code>ipc</code>) and {{PP_ICE_TS}} ns (<code>ipc_threadsafe</code>). zc direct needs {{PP_ZC}} ns: {{ICE_X}}× less. Measured against the hardware floor, one cache line passed between the same two cores in {{FLOOR}} ns (<code>bench/bench_floor.cpp</code>), iceoryx2 costs {{ICE_FLOOR_X}}× and zc {{FLOOR_X}}×. The payload size makes no difference to either, because neither copies. Here is the output of the script itself, median of {{SIZE_REPS}} runs per size, mean half round trip:</p>
+{{PERF_ICE_SIZES}}
+<p>iceoryx2's README charts about 92 ns on an Intel i7-13700H and 168 ns on an AMD Ryzen 9 5950X. Those are desktop and laptop processors, on which a cache line typically moves between two cores in a fraction of the {{FLOOR}} ns it takes on this server's mesh. Only numbers from one machine and the same pair of cores can be compared, which is why the script builds iceoryx2 locally.</p>
+<h3 id="why-faster">Where the difference comes from</h3>
+<p>Two causes, measured separately on the same two cores in a run of {{W_REPS}} rotated repetitions (zc {{W_ZC}} ns, iceoryx2 {{W_ICE}} ns, floor {{W_FLOOR}} ns in this run). The experiments are in <a href="../analysis/iceoryx2/"><code>analysis/iceoryx2/</code></a>.</p>
+<div class="scrollx"><table>
+<tr><th>Per sample</th><th class="num">zc direct</th><th class="num">iceoryx2 <code>ipc</code></th><th>Measured with</th></tr>
+<tr><td>Request/response, one hop</td><td class="num">{{W_ZC}} ns</td><td class="num">{{W_ICE}} ns</td><td>the two benchmarks, as above</td></tr>
+<tr><td>Only the protocol's shared-memory accesses</td><td class="num">{{W_RZC}} ns</td><td class="num">{{W_RICE}} ns</td><td><code>replay_protocols.cpp</code>: the same loads, stores and atomics on the same cache lines, nothing else</td></tr>
+<tr><td>The rest of the code on the critical path</td><td class="num">{{W_SZC}} ns</td><td class="num">{{W_SICE}} ns</td><td>the difference of the two rows above</td></tr>
+<tr><td>All the code of a sample, on one core</td><td class="num">{{W_ST_ZC}} ns, {{W_I_ZC}} instructions</td><td class="num">{{W_ST_ICE}} ns, {{W_I_ICE}} instructions</td><td>loan, send, receive and release in one thread (<code>zc_cost.cpp</code>, <code>iceoryx2_cost.rs</code>); instructions counted with callgrind</td></tr>
+</table></div>
+<p><b>Cache lines: {{W_PROTO}} of the {{W_GAP}} ns.</b> Passing a cache line from one core to the other costs this server about {{W_FLOOR}} ns, more than all the code of a sample. In zc every shared line has a single writer, and a sample moves information one way. The publisher writes a descriptor and the <code>avail</code> index; the subscriber reads them and writes only its own <code>used</code> ring. The publisher reads that ring once every 8 samples, while loaning, off the critical path, and counts credits itself, so sending never waits for the subscriber's position. In iceoryx2 v0.10.1, each of the three cache lines a connection uses on the data path is written by both cores for every sample (addresses printed by an instrumented build):</p>
+<ul>
+<li>the submission queue's line holds the publisher's write index and slots, and the subscriber's read index, which the subscriber advances with a compare-exchange;</li>
+<li>the completion queue's index line is written by the subscriber when it returns a sample, and by the publisher when it takes the sample back;</li>
+<li>the completion slots share their line with <code>sample_size</code>, which every send stores.</li>
+</ul>
+<p>On top of that, every <code>send()</code> first drains the completion queue, so on the critical path it reads lines the other core has just written.</p>
+<p>Two experiments show that this is the protocol and not an accident of the layout. Giving every word of an iceoryx2 connection its own cache line makes it slower ({{W_LAYOUT}} instead of {{W_PROBE}} ns, median of {{W_VREPS}}), because every queue operation needs both indices. And adding one iceoryx2 pattern to zc's protocol, collecting returns on every send, costs {{W_REAP_DELTA}} ns in the replay ({{W_RZC}} → {{W_REAP_ZC}} ns). Removing iceoryx2's locked instructions or its compare-exchange from the replay saves at most {{W_LOCKED_MAX}} ns, and not collecting returns in <code>send()</code> {{W_NORECL_DELTA}} ns.</p>
+<p><b>Code: {{W_CODE}} ns.</b> iceoryx2 executes {{W_I_X}}× as many instructions per sample. They go to a heap allocation and free for every loan ({{W_ALLOC}} instructions), reference counts so that any number of subscribers can hold a sample, a check for new or departed ports in every send and receive, divisions that turn offsets into indices, and bookkeeping for crash recovery and safe overflow.</p>
+<p>That work buys features zc direct does not have: any number of publishers and subscribers per service, found at run time; history for late joiners; safe overflow; payloads that grow; thread-safe ports; and many operating systems. zc direct has one publisher per topic, at most 32 subscribers and a fixed pool, and runs between processes only on Linux.</p>
+<h3>Streaming between two processes</h3>
+{{PERF_RATES}}
+{{PERF_SAT}}
+<h3>Where the time goes, and what the design does about it</h3>
+<p>Between cores, time is dominated by cache lines changing owner (60 to 100 ns each), not by instructions. The bookkeeping that freedom from interference needs is therefore laid out so that it moves as few cache lines as possible:</p>
+<table>
+<tr><th>Decision</th><th>Effect</th></tr>
+<tr><td>Sample numbers ride in the descriptor's 16-bit tag, as the gap before the sample. Only a gap of 65535 or more uses a side table.</td><td>Numbering costs no extra cache line. A separate sequence table, measured as an alternative, cost 55 to 60 ns per hop.</td></tr>
+<tr><td>Returns are collected in batches of <code>kReapBatch</code> = min(8, grant), which is one cache line of used-ring entries.</td><td>The subscriber's used ring stays in its own cache: the publisher reads it once per batch, not on every loan.</td></tr>
+<tr><td>A channel's lifecycle is one 64-bit status word.</td><td>An empty poll costs one load of a line that never changes while the channel serves.</td></tr>
+<tr><td><code>load_once()</code> copies whole aligned words.</td><td>Byte-wise volatile copies defeat store-to-load forwarding (measured: 5 to 10 ns per sample).</td></tr>
+<tr><td>Samples are constructed in place in the <code>optional</code>; rare paths (<code>close</code>, <code>fault</code>, <code>admit</code>) are cold.</td><td>Fewer instructions and register spills in the hot functions.</td></tr>
+<tr><td>Latest delivery looks at the mailbox before exchanging it.</td><td>Polling an empty mailbox keeps its cache line shared.</td></tr>
+</table>
+<div class="two"><div class="snip" data-ref="p-deliver"></div><div class="snip" data-ref="p-tend"></div></div>
+<h3>What it costs</h3>
+<ul>
+<li><b>CPU per sample:</b> loan, publish, take and release in one thread take {{COST_Q}} ns ({{COST_L}} ns with latest delivery). That pays for sample numbering, RAII samples and their intrusive list, generation-checked loans and descriptor checks. Between cores it is hidden behind the cache transfers.</li>
+<li><b>Saturation:</b> when a subscriber is slower than its publisher, the publisher keeps publishing at full speed and the subscriber's queue stays full, with high latency and counted drops. That is freedom from interference at work. A subscriber that wants fresh samples rather than every sample should use latest delivery.</li>
+</ul>
+<p class="small mute">Reproduce with <code>cmake -DCMAKE_BUILD_TYPE=Release -DZC_BUILD_BENCH=ON</code> (the default build type, Debug, compiles the benchmarks without optimisation). Then run <code>bench_ipc --mode direct [--pingpong] [--latest] [--period-ns N] --cpu-pub 9 --cpu-sub 10</code> and <code>bench_direct</code>. <code>bench/run_bench_ipc.py</code> runs the size and rate matrix; <code>CPU_A=9 CPU_B=10 bench/run_pingpong_vs_iceoryx2.sh</code> runs the comparison with iceoryx2, and <code>bench_floor --cpu-a 9 --cpu-b 10</code> measures the hardware floor.</p>
+</section>
+
+<section id="files">
+<h2>11 · Files</h2>
+<h3 id="units">Units and the rule between them</h3>
+<p>The sources are split into <b>eight conceptual units</b>, one folder each under <code>include/zc/direct/</code>. A unit may include only units listed in its row; there is no cycle. Tests and examples mirror the folders (<code>tests/direct/&lt;unit&gt;/</code>).</p>
+<div class="scrollx"><table>
+<tr><th>Unit</th><th>Question it answers</th><th>May include</th><th>Classes</th></tr>
+<tr><td><b>common</b></td><td>What does every other unit need?</td><td>nothing</td><td><code>OnMisuse</code>/<code>MisuseLog</code>, <code>IntrusiveList</code>, hashing, attributes</td></tr>
+<tr><td><b>posix</b></td><td>Which operating-system calls are used?</td><td>common</td><td><code>Fd</code>/<code>Mapping</code> (memfd), futex, <code>PageMemory</code>, unix-socket helpers</td></tr>
+<tr><td><b>config</b></td><td>What is a topic configured with?</td><td>common</td><td><code>Traits</code>, <code>Delivery</code>, <code>Integrity</code>, topic names</td></tr>
+<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>channel_status</code>, mailbox), <code>Arena</code></td></tr>
+<tr><td><b>control</b></td><td>Who is joined, in which state?</td><td>common, config, memory</td><td><code>Membership</code>, <code>Subscription</code>, <code>SubscriberState</code>, <code>Rendezvous</code>, <code>ProofOfDeath</code></td></tr>
+<tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>ChannelTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
+<tr><td><b>rendezvous</b></td><td>How do the two sides find each other?</td><td>communication, control, memory, posix</td><td><code>LocalDomain</code>, <code>TopicServer</code>/<code>TopicClient</code>, <code>Handshake</code></td></tr>
+<tr><td><b>typed</b></td><td>How do samples get a schema?</td><td>communication, rendezvous (local), memory</td><td><code>TypedTopic</code>, <code>TypedPublisher</code>, <code>TypedSubscriber</code></td></tr>
+</table></div>
+
+<h3 id="decomposition">What the two big classes are made of</h3>
+<p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>ChannelTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the channel.</p>
+<table>
+<tr><th>Class</th><th>Unit</th><th>Owns</th><th>Does not know</th></tr>
+<tr><td><code>BufferLedger</code></td><td>communication</td><td>For every buffer: free, loaned or held (<code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code>, <code>generation_</code>, <code>loans_out_</code>); the audit.</td><td>channels, rings, subscribers</td></tr>
+<tr><td><code>ChannelTx</code></td><td>communication</td><td>One channel's ring, grant count (<code>held_</code>), sample numbers, the latest-delivery offer, statistics; <code>deliver</code>, <code>collect_returns</code>, <code>release</code>.</td><td>phases, epochs; it never closes a channel itself</td></tr>
+<tr><td><code>Membership</code></td><td>control</td><td>Per slot: phase, epoch, subscriber block; the status word; the masks <code>serving</code>, <code>joining</code>, <code>wakeups</code>; <code>open</code>, <code>admit</code>, <code>close</code>.</td><td>rings, buffers</td></tr>
+<tr><td><code>WakeProtocol</code></td><td>communication</td><td>The sleeping and waking halves of <code>wait_for()</code> with their paired fences.</td><td>everything else</td></tr>
+<tr><td><code>Subscription</code></td><td>control</td><td>The subscriber's join protocol: meet the publisher, join, refresh from the status word, leave; <code>state_</code>, <code>epoch_</code>, <code>incarnation_</code>.</td><td>rings, samples; "something waits" is passed in as a callable</td></tr>
+<tr><td><code>IntrusiveList</code></td><td>common</td><td>The links of the live <code>Sample</code>s, so a destroyed subscriber can detach them.</td><td>what the elements are</td></tr>
+</table>
+<p>The layout of the shared objects is pinned by a test (fingerprints, sizes, status and mailbox words): a change to these classes that alters shared memory fails it.</p>
+
+<h3>All files</h3>
+{{FILES_TABLE}}
+</section>
+</main>
