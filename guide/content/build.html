@@ -25,7 +25,7 @@ of the library. Every guarantee on this page links to the tests that check it.</
 <li><code>zc_overcommit_refused</code>: a Config whose pool is below the isolation minimum must not compile.</li>
 <li><code>zidl_generated_header_is_current</code>, <code>zidl_tests</code>: the IDL generator.</li>
 <li><code>mvp_*</code> and the three examples: every program of this page runs and checks its own result.</li>
-<li><code>docs_index_is_current</code>: this page is what <code>docs/guide/gen.py</code> makes of the sources.</li>
+<li><code>docs_index_is_current</code>: this page is what <code>guide/gen.py</code> makes of the sources.</li>
 </ul>
 
 <h3>Benchmarks</h3>
@@ -35,13 +35,13 @@ CPU_A=9 CPU_B=10 REPS=5 bench/run_pingpong_vs_iceoryx2.sh   # builds iceoryx2 fr
 the cores up first.</p>
 
 <h3>This page</h3>
-<p><code>docs/index.html</code> is generated; do not edit it. Change the sources, or the texts in
-<code>docs/guide/</code>, and run:</p>
-<pre class="code plain">python3 docs/guide/gen.py            # writes docs/index.html
-python3 docs/guide/gen.py --check    # exit 1 when docs/index.html is stale (ctest does this)</pre>
+<p><code>index.html</code> is generated; do not edit it. Change the sources, or the texts in
+<code>guide/</code>, and run:</p>
+<pre class="code plain">python3 guide/gen.py            # writes index.html
+python3 guide/gen.py --check    # exit 1 when index.html is stale (ctest does this)</pre>
 <p>The generator fails when a public declaration of the headers has no entry in the API reference, when an entry
 names something that no longer exists, when a snippet's anchor line is gone, or when a diagram refers to an unknown
-element. Source links point to the repository named in <code>docs/guide/site.json</code>:</p>
+element. Source links point to the repository named in <code>guide/site.json</code>:</p>
 <pre class="code plain">{ "repository": "https://github.com/OWNER/zec_direct", "ref": "main" }</pre>
 <p>With an empty <code>repository</code>, links point into the local checkout. The design internals (protocols,
 bookkeeping, performance experiments) are documented in <a href="zc_direct.html">docs/zc_direct.html</a>.</p>
