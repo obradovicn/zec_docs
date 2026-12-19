@@ -451,7 +451,7 @@ FILES = [
     ("Documentation", [
         ("README.md", "overview, layout, build"),
         ("docs/zc_direct.html", "design internals: protocols, bookkeeping, performance"),
-        (G + "gen.py", "builds this page: <code>python3 docs/guide/gen.py</code>"),
+        (G + "gen.py", "builds this page: <code>python3 guide/gen.py</code>"),
         (G + "site.json", "the repository that source links point to"),
         (G + "api.py", "the API reference, checked against the headers"),
         (G + "cxxscan.py", "finds the public declarations of the headers"),
