@@ -57,7 +57,7 @@
 {{PERF_ICE_SIZES}}
 <p>iceoryx2's README charts about 92 ns on an Intel i7-13700H and 168 ns on an AMD Ryzen 9 5950X. Those are desktop and laptop processors, on which a cache line typically moves between two cores in a fraction of the {{FLOOR}} ns it takes on this server's mesh. Only numbers from one machine and the same pair of cores can be compared, which is why the script builds iceoryx2 locally.</p>
 <h3 id="why-faster">Where the difference comes from</h3>
-<p>Two causes, measured separately on the same two cores in a run of {{W_REPS}} rotated repetitions (zc {{W_ZC}} ns, iceoryx2 {{W_ICE}} ns, floor {{W_FLOOR}} ns in this run). The experiments are in <a href="../analysis/iceoryx2/"><code>analysis/iceoryx2/</code></a>.</p>
+<p>Two causes, measured separately on the same two cores in a run of {{W_REPS}} rotated repetitions (zc {{W_ZC}} ns, iceoryx2 {{W_ICE}} ns, floor {{W_FLOOR}} ns in this run). The experiments are in <a href="{{HREF:analysis/iceoryx2}}"><code>analysis/iceoryx2/</code></a>.</p>
 <div class="scrollx"><table>
 <tr><th>Per sample</th><th class="num">zc direct</th><th class="num">iceoryx2 <code>ipc</code></th><th>Measured with</th></tr>
 <tr><td>Request/response, one hop</td><td class="num">{{W_ZC}} ns</td><td class="num">{{W_ICE}} ns</td><td>the two benchmarks, as above</td></tr>
