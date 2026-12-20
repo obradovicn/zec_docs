@@ -1,4 +1,4 @@
-/* docs/index.html: styles. Colours of diagram kinds are defined once, as variables, for both themes. */
+/* index.html: styles. Colours of diagram kinds are defined once, as variables, for both themes. */
 :root {
   --bg: #ffffff; --bg2: #f6f8fb; --bg3: #eef2f7; --fg: #1b2330; --mute: #5b6676; --line: #d9dee7;
   --accent: #0b63ce; --accent2: #e11d48; --code-bg: #f6f8fb; --code-fg: #1b2330; --shadow: 0 1px 3px rgba(15,23,42,.08);

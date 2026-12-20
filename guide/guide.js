@@ -1,4 +1,4 @@
-/* docs/index.html: diagrams, code snippets, search. No dependencies; the data comes from gen.py. */
+/* index.html: diagrams, code snippets, search. No dependencies; the data comes from gen.py. */
 (function () {
   "use strict";
 
