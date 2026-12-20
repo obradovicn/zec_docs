@@ -33,19 +33,20 @@ REPO = SITE.get("repository", "").strip().rstrip("/")
 REF = SITE.get("ref", "main").strip() or "main"
 
 # ROOT is the checkout of zec_direct the documentation is cut from. It is not tied to where this
-# generator lives: --source, $ZEC_DIRECT_ROOT, "source" in site.json (relative to site.json), or
-# ../zec_direct next to the documentation repository.
+# generator lives: --source or $ZEC_DIRECT_ROOT (relative to the working directory), "source" in
+# site.json (relative to site.json), or ../zec_direct next to the documentation repository.
 ROOT = DOCS.parent / "zec_direct"
 
 
 def resolve_root(cli=None):
     import os
 
-    cand = cli or os.environ.get("ZEC_DIRECT_ROOT") or SITE.get("source")
-    if not cand:
-        return ROOT
-    p = pathlib.Path(cand).expanduser()
-    return (p if p.is_absolute() else HERE / p).resolve()
+    given = cli or os.environ.get("ZEC_DIRECT_ROOT")
+    if given:
+        return pathlib.Path(given).expanduser().resolve()
+    if SITE.get("source"):
+        return (HERE / pathlib.Path(SITE["source"]).expanduser()).resolve()
+    return ROOT
 
 
 class GenError(Exception):
