@@ -92,8 +92,7 @@ def find(lines, pattern, start=0, path="?"):
     for i in range(start, len(lines)):
         if rx.search(lines[i]):
             return i
-    raise GenError(f"{path}: pattern not found after line {
-                   start + 1}: {pattern!r}")
+    raise GenError(f"{path}: pattern not found after line {start + 1}: {pattern!r}")
 
 
 def block_end(lines, i, path="?"):
@@ -215,9 +214,7 @@ def test_link(name):
     if path is None:
         raise GenError(f"unknown test {name}")
     return (
-        f'<a class="test" href="{
-            esc(href(path, k + 1))
-        }" target="_blank" rel="noopener" '
+        f'<a class="test" href="{esc(href(path, k + 1))}" target="_blank" rel="noopener" '
         f'data-snip="{esc(test_snip(name))}"><code>{esc(name)}</code></a>'
     )
 
@@ -341,8 +338,7 @@ class Api:
         for s in self.symbols:
             if id(s) not in bound:
                 errors.append(
-                    f"undocumented public declaration: {
-                        s.qualname} ({s.kind}) at "
+                    f"undocumented public declaration: {s.qualname} ({s.kind}) at "
                     f"{s.path}:{s.line}"
                 )
         if errors:
@@ -433,8 +429,7 @@ def render_api(A, used_in):
     ]
     out.append(
         '<div class="unit-index">'
-        + "".join(f'<a href="#api-unit-{u}">{esc(t)
-                                             }</a>' for u, t, *_ in api.UNITS)
+        + "".join(f'<a href="#api-unit-{u}">{esc(t)}</a>' for u, t, *_ in api.UNITS)
         + "</div>"
     )
 
@@ -457,15 +452,10 @@ def render_api(A, used_in):
             uses = used_in.get(
                 q + ("#" + e["match"] if e["match"] else ""), [])
             out.append(
-                f'<article class="api-entry" id="{esc(uid)}" data-search="{
-                    esc(search)
-                }">'
-                f'<header><span class="kind k-{s0.kind}">{
-                    KIND_LABEL[s0.kind]}</span>'
+                f'<article class="api-entry" id="{esc(uid)}" data-search="{esc(search)}">'
+                f'<header><span class="kind k-{s0.kind}">{KIND_LABEL[s0.kind]}</span>'
                 f"<h4>{esc(name)}</h4>{links}</header>"
-                f'<pre class="code decl">{esc(decls)}</pre><div class="desc">{
-                    e["desc"]
-                }</div>'
+                f'<pre class="code decl">{esc(decls)}</pre><div class="desc">{e["desc"]}</div>'
             )
             if e["values"]:
                 out.append(
@@ -480,9 +470,7 @@ def render_api(A, used_in):
                     )
                     val = val if "=" in val else v
                     out.append(
-                        f'<tr id="{esc(anchor(q + "::" + v))}"><td><code>{
-                            esc(val)
-                        }</code></td><td>{d}</td></tr>'
+                        f'<tr id="{esc(anchor(q + "::" + v))}"><td><code>{esc(val)}</code></td><td>{d}</td></tr>'
                     )
                 out.append("</table>")
             if e["members"]:
@@ -504,14 +492,9 @@ def render_api(A, used_in):
                         f'data-alias="{esc(anchor(q + "::" + n))}"' for n in names[1:]
                     )
                     out.append(
-                        f'<tr id="{esc(anchor(q + "::" + names[0]))}" {
-                            ids
-                        } data-search="{esc(msearch)}">'
-                        f'<td class="m-sig"><pre class="code sig">{
-                            esc(sig)}</pre></td>'
-                        f'<td class="m-desc">{m[1]} <span class="m-src">{
-                            mlinks
-                        }</span></td></tr>'
+                        f'<tr id="{esc(anchor(q + "::" + names[0]))}" {ids} data-search="{esc(msearch)}">'
+                        f'<td class="m-sig"><pre class="code sig">{esc(sig)}</pre></td>'
+                        f'<td class="m-desc">{m[1]} <span class="m-src">{mlinks}</span></td></tr>'
                     )
                 out.append("</table>")
             if uses:
@@ -532,9 +515,7 @@ def render_api(A, used_in):
     )
     for rel, what in api.INTERNAL_HEADERS:
         out.append(
-            f"<tr><td>{src_link('include/zc/' + rel, label=rel)}</td><td>{
-                esc(what)
-            }</td></tr>"
+            f"<tr><td>{src_link('include/zc/' + rel, label=rel)}</td><td>{esc(what)}</td></tr>"
         )
     out.append("</table></div></section>")
     return "\n".join(out)
@@ -580,8 +561,7 @@ def check_diagram(uc, A):
         for end in (a["from"], a["to"]):
             if end not in ids:
                 raise GenError(
-                    f"use case {uc['id']}: arrow {
-                        a['id']} to unknown block {end}"
+                    f"use case {uc['id']}: arrow {a['id']} to unknown block {end}"
                 )
     for item in blocks["blocks"] + blocks.get("arrows", []) + blocks.get("groups", []):
         item["code"] = [resolve_code(r, uc, A) for r in item.get("code", [])]
@@ -591,14 +571,12 @@ def check_diagram(uc, A):
         for end in [st.get("from"), st.get("to")] + st.get("over", []):
             if end is not None and end not in parts:
                 raise GenError(
-                    f"use case {uc['id']}: step {
-                        k + 1} names unknown participant {end}"
+                    f"use case {uc['id']}: step {k + 1} names unknown participant {end}"
                 )
         for b in st.get("hl", []):
             if b not in ids and b not in arrows:
                 raise GenError(
-                    f"use case {uc['id']}: step {
-                        k + 1} highlights unknown element {b}"
+                    f"use case {uc['id']}: step {k + 1} highlights unknown element {b}"
                 )
         st["code"] = [resolve_code(r, uc, A) for r in st.get("code", [])]
 
@@ -614,9 +592,7 @@ def render_usecases(A):
         out.append(
             f'<div class="uc-group"><h4>{esc(g)}</h4><ul>'
             + "".join(
-                f'<li><a href="#uc-{u["id"]}">{esc(u["title"])}</a> <span class="mute">{
-                    esc(u["lead"])
-                }</span></li>'
+                f'<li><a href="#uc-{u["id"]}">{esc(u["title"])}</a> <span class="mute">{esc(u["lead"])}</span></li>'
                 for u in usecases.USECASES
                 if u["group"] == g
             )
@@ -665,11 +641,8 @@ def render_usecases(A):
         )
         out.append(
             f'<details class="mvp" open><summary>MVP: <code>{esc(mvp)}</code> '
-            f'<span class="mute">build target <code>{
-                target
-            }</code>, run by <code>ctest -R {target}</code></span></summary>'
-            f'<div class="codeblock" data-snip="mvp:{
-                uc["id"]}"></div></details>'
+            f'<span class="mute">build target <code>{target}</code>, run by <code>ctest -R {target}</code></span></summary>'
+            f'<div class="codeblock" data-snip="mvp:{uc["id"]}"></div></details>'
         )
         out.append(
             '<div class="uc-cols"><div><h5>API used</h5><p class="chips">'
@@ -725,8 +698,7 @@ def render_measured():
     ]
     for k, label, hl in rows:
         cells = "".join(
-            f'<td class="num" title="runs: {
-                ", ".join(str(x) for x in runs[k][s])}">'
+            f'<td class="num" title="runs: {", ".join(str(x) for x in runs[k][s])}">'
             f"{median(runs[k][s]):.0f} ns</td>"
             for s in sizes
         )
@@ -741,8 +713,7 @@ def render_measured():
         t.append(
             f"<tr{' class=hl' if hl else ''}><td>{label}</td>{cells}"
             f'<td class="num">{m64 / floor["64"]:.1f}×</td>'
-            f'<td><span class="bar {cls}" style="width:{
-                max(2, 180 * m64 / top):.0f}px"></span></td></tr>'
+            f'<td><span class="bar {cls}" style="width:{max(2, 180 * m64 / top):.0f}px"></span></td></tr>'
         )
     t.append("</table></div>")
     z, i1, i2, f = (
@@ -810,30 +781,23 @@ def render_comparison():
                 cls, cell = cell
             cells.append(f'<td class="{cls}">{cell}</td>')
         rows.append(
-            f'<tr><th title="{esc(note)}">{esc(
-                label)}</th>{"".join(cells)}</tr>'
+            f'<tr><th title="{esc(note)}">{esc(label)}</th>{"".join(cells)}</tr>'
         )
-    matrix = f'<div class="scrollx"><table class="matrix"><tr><th></th>{head}</tr>{
-        "".join(rows)
-    }</table></div>'
+    matrix = f'<div class="scrollx"><table class="matrix"><tr><th></th>{head}</tr>{"".join(rows)}</table></div>'
 
     cards = []
     for l in libs:
         if l.get("self"):
             continue
         sources = "".join(
-            f'<li><a href="{esc(u)}" target="_blank" rel="noopener">{
-                esc(t)}</a></li>'
+            f'<li><a href="{esc(u)}" target="_blank" rel="noopener">{esc(t)}</a></li>'
             for t, u in l["sources"]
         )
         cards.append(
-            f'<article class="lib" id="cmp-{l["id"]
-                                            }"><h4>{esc(l["name"])}</h4>'
+            f'<article class="lib" id="cmp-{l["id"]}"><h4>{esc(l["name"])}</h4>'
             f'<p class="mute">{l["what"]}</p>{l["notes"]}'
             f"<p><b>Choose it when</b> {l['choose']}</p>"
-            f'<details><summary>Sources</summary><ul class="tight">{
-                sources
-            }</ul></details></article>'
+            f'<details><summary>Sources</summary><ul class="tight">{sources}</ul></details></article>'
         )
     return matrix, "\n".join(cards)
 
@@ -862,8 +826,7 @@ def content(name, values):
 
     text = re.sub(
         r"\{\{CODE:([^}]+)\}\}",
-        lambda m: f'<div class="codeblock" data-snip="{
-            esc(m.group(1))}"></div>',
+        lambda m: f'<div class="codeblock" data-snip="{esc(m.group(1))}"></div>',
         text,
     )
     return fill(text, values, name)
@@ -881,9 +844,7 @@ def nav(api_units):
     out.append('<li><a href="#usecases">Use cases</a><ul>')
     for n, uc in enumerate(usecases.USECASES, 1):
         out.append(
-            f'<li><a href="#uc-{uc["id"]}"><span class="num">{n}</span>{
-                esc(uc["title"])
-            }</a></li>'
+            f'<li><a href="#uc-{uc["id"]}"><span class="num">{n}</span>{esc(uc["title"])}</a></li>'
         )
     out.append("</ul></li>")
     out.append('<li><a href="#api">API reference</a><ul>')
@@ -916,9 +877,7 @@ def files_table():
                 cell = src_link(path, label=path)
             n = len(lines) - (1 if lines[-1] == "" else 0)
             rows.append(
-                f'<tr><td>{cell}</td><td class="num">{n}</td><td>{
-                    what
-                }</td></tr>'
+                f'<tr><td>{cell}</td><td class="num">{n}</td><td>{what}</td></tr>'
             )
     return (
         '<table class="files"><tr><th>File</th><th class="num">lines</th><th>Contents</th></tr>'
@@ -1078,9 +1037,7 @@ def main(argv=None):
         return 0
     OUT.write_text(page)
     print(
-        f"wrote {OUT} ({len(page.encode()):,} bytes, {
-            len(SNIPPETS)
-        } snippets)"
+        f"wrote {OUT} ({len(page.encode()):,} bytes, {len(SNIPPETS)} snippets)"
     )
     return 0
 
