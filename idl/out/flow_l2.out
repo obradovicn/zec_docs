@@ -1,0 +1,12 @@
+/lidar_front/points in l2: who writes and who reads each field
+  blocked                health_writer  record_points
+  frame                  scan_writer    record_points
+  points[].intensity     scan_writer    tracker_input, record_points
+  points[].position.x    scan_writer    tracker_input, record_points
+  points[].position.y    scan_writer    tracker_input, record_points
+  points[].position.z    scan_writer    ground_input, tracker_input, record_points
+  points[].ring          scan_writer    health_writer, record_points
+  points[].valid         scan_writer    health_writer, ground_input, tracker_input, record_points
+  quality                health_writer  tracker_input, record_points
+  stamp                  scan_writer    ground_input, tracker_input, record_points
+  read by the algorithms (not the recorder): points, quality, stamp; the representation's hot group: stamp, points, quality

@@ -1,0 +1,7 @@
+deploy two_apps: 1 topics, 2 processes; pools 7.9 MB with a grant per slot (7.9 MB with one grant for all slots)
+
+/lidar_front/points  PointCloud.columns, 1 982 976 B per buffer; event
+  publisher  lidar_driver (QM): scan_writer, then health_writer; working 2
+  slot 0  ground_filter   B   latest hold 1               grant 2   snapshot of 3 fields: 540 800 B per take (27%), 5.4 MB/s at 10Hz
+  Config     kSubscribers 1, kGrant 2, kRing 2, kWorking 2, kBufferSize 1982976, kIntegrity kQM
+  pool       4 buffers, 7.9 MB with one grant for all slots; 4 buffers, 7.9 MB with a grant per slot

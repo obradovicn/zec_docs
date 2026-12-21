@@ -1,0 +1,22 @@
+deploy l2: 3 topics, 5 processes; pools 27.8 MB with a grant per slot (43.6 MB with one grant for all slots)
+
+/chassis/wheel_speeds  WheelSpeeds (natural), 64 B per buffer; event
+  publisher  chassis_gateway (B): wheel_writer; working 1
+  slot 0  object_tracker  QM  queue hold 1 backlog 10     grant 11  in place
+  Config     kSubscribers 1, kGrant 11, kRing 16, kWorking 1, kBufferSize 64, kIntegrity kB
+  pool       12 buffers, 768 B with one grant for all slots; 12 buffers, 768 B with a grant per slot
+
+/lidar_front/points  PointCloud.columns, 1 982 976 B per buffer; event
+  publisher  lidar_driver (QM): scan_writer, then health_writer; working 2
+  slot 0  ground_filter   B   latest hold 1               grant 2   snapshot of 3 fields: 540 800 B per take (27%), 5.4 MB/s at 10Hz
+  slot 1  object_tracker  QM  latest hold 2               grant 3   in place
+  slot 2  recorder        QM  queue hold 1 backlog 4      grant 5   in place
+  slot 3  spare           any latest hold 1               grant 2   in place up to QM, else snapshots
+  Config     kSubscribers 4, kGrant 5, kRing 8, kWorking 2, kBufferSize 1982976, kIntegrity kQM
+  pool       22 buffers, 43.6 MB with one grant for all slots; 14 buffers, 27.8 MB with a grant per slot
+
+/lidar_front/status  LidarStatus (natural), 64 B per buffer; field: the newest value is kept for late joiners
+  publisher  lidar_driver (QM): status_writer; working 1
+  slot 0  object_tracker  QM  latest hold 1               grant 2   in place
+  Config     kSubscribers 1, kGrant 2, kRing 2, kWorking 1, kBufferSize 64, kIntegrity kQM
+  pool       4 buffers, 256 B with one grant for all slots; 4 buffers, 256 B with a grant per slot

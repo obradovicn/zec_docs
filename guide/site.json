@@ -1,5 +1,7 @@
 {
  "repository": "https://github.com/obradovicn/zc",
  "ref": "master",
- "source": "../../zec_direct"
+ "source": "../../zec_direct",
+ "docs_repository": "https://github.com/obradovicn/zec_docs",
+ "docs_ref": "master"
 }

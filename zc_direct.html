@@ -740,7 +740,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <div class='scrollx'><table><tr><th>Payload</th><th class='num'>16 B</th><th class='num'>64 B</th><th class='num'>1024 B</th><th class='num'>4096 B</th><th class='num'>iceoryx2 <code>ipc</code> ÷ this, 64 B</th></tr><tr class=hl><td>zc direct</td><td class='num'>181 ns</td><td class='num'>179 ns</td><td class='num'>191 ns</td><td class='num'>184 ns</td><td class='num'>2.2×</td></tr><tr><td>iceoryx2 v0.10.1, <code>ipc::Service</code></td><td class='num'>396 ns</td><td class='num'>392 ns</td><td class='num'>389 ns</td><td class='num'>403 ns</td><td class='num'>1.0×</td></tr><tr><td>iceoryx2 v0.10.1, <code>ipc_threadsafe::Service</code></td><td class='num'>362 ns</td><td class='num'>363 ns</td><td class='num'>372 ns</td><td class='num'>363 ns</td><td class='num'>1.1×</td></tr></table></div>
 <p>iceoryx2's README charts about 92 ns on an Intel i7-13700H and 168 ns on an AMD Ryzen 9 5950X. Those are desktop and laptop processors, on which a cache line typically moves between two cores in a fraction of the 118 ns it takes on this server's mesh. Only numbers from one machine and the same pair of cores can be compared, which is why the script builds iceoryx2 locally.</p>
 <h3 id="why-faster">Where the difference comes from</h3>
-<p>Two causes, measured separately on the same two cores in a run of 9 rotated repetitions (zc 188 ns, iceoryx2 365 ns, floor 127 ns in this run). The experiments are in <a href="../analysis/iceoryx2/"><code>analysis/iceoryx2/</code></a>.</p>
+<p>Two causes, measured separately on the same two cores in a run of 9 rotated repetitions (zc 188 ns, iceoryx2 365 ns, floor 127 ns in this run). The experiments are in <a href="https://github.com/obradovicn/zc/tree/master/analysis/iceoryx2"><code>analysis/iceoryx2/</code></a>.</p>
 <div class="scrollx"><table>
 <tr><th>Per sample</th><th class="num">zc direct</th><th class="num">iceoryx2 <code>ipc</code></th><th>Measured with</th></tr>
 <tr><td>Request/response, one hop</td><td class="num">188 ns</td><td class="num">365 ns</td><td>the two benchmarks, as above</td></tr>
@@ -811,11 +811,11 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <p>The layout of the shared objects is pinned by a test (fingerprints, sizes, status and mailbox words): a change to these classes that alters shared memory fails it.</p>
 
 <h3>All files</h3>
-<table><tr><th>File (under the project root)</th><th class='num'>lines</th><th>Contents</th></tr><tr><th colspan='3'>zc::direct, by conceptual unit (each unit depends only on the ones before it)</th></tr><tr><td><a href='../include/zc/direct/direct.hpp'><code>include/zc/direct/direct.hpp</code></a></td><td class='num'>27</td><td>umbrella header and unit overview</td></tr><tr><th colspan='3'>common: nothing below it</th></tr><tr><td><a href='../include/zc/direct/common/basics.hpp'><code>include/zc/direct/common/basics.hpp</code></a></td><td class='num'>19</td><td>ZC_COLD, ZC_HOT_INLINE, kPageSize</td></tr><tr><td><a href='../include/zc/direct/common/hash.hpp'><code>include/zc/direct/common/hash.hpp</code></a></td><td class='num'>21</td><td>FNV-1a, for fingerprints and type ids</td></tr><tr><td><a href='../include/zc/direct/common/misuse.hpp'><code>include/zc/direct/common/misuse.hpp</code></a></td><td class='num'>80</td><td>Misuse kinds, the misuse log and its policy</td></tr><tr><td><a href='../include/zc/direct/common/intrusive_list.hpp'><code>include/zc/direct/common/intrusive_list.hpp</code></a></td><td class='num'>67</td><td>IntrusiveList: the live Samples of a subscriber</td></tr><tr><th colspan='3'>posix: the operating-system calls</th></tr><tr><td><a href='../include/zc/direct/posix/memfd.hpp'><code>include/zc/direct/posix/memfd.hpp</code></a></td><td class='num'>132</td><td>sealed memfds, read-only reopening, checked mappings</td></tr><tr><td><a href='../include/zc/direct/posix/futex.hpp'><code>include/zc/direct/posix/futex.hpp</code></a></td><td class='num'>50</td><td>futex wait and wake</td></tr><tr><td><a href='../include/zc/direct/posix/pages.hpp'><code>include/zc/direct/posix/pages.hpp</code></a></td><td class='num'>87</td><td>PageMemory and mprotect for sealed publishing</td></tr><tr><td><a href='../include/zc/direct/posix/unix_socket.hpp'><code>include/zc/direct/posix/unix_socket.hpp</code></a></td><td class='num'>107</td><td>abstract socket names, descriptor passing, pidfd of a peer</td></tr><tr><th colspan='3'>config: what a topic is configured with</th></tr><tr><td><a href='../include/zc/direct/config/config.hpp'><code>include/zc/direct/config/config.hpp</code></a></td><td class='num'>35</td><td>the Config contract, Delivery, Integrity</td></tr><tr><td><a href='../include/zc/direct/config/traits.hpp'><code>include/zc/direct/config/traits.hpp</code></a></td><td class='num'>81</td><td>Traits: the configuration rules, checked once</td></tr><tr><td><a href='../include/zc/direct/config/topic_name.hpp'><code>include/zc/direct/config/topic_name.hpp</code></a></td><td class='num'>124</td><td>topic naming rules</td></tr><tr><th colspan='3'>memory: the shared objects and the words in them</th></tr><tr><td><a href='../include/zc/direct/memory/words.hpp'><code>include/zc/direct/memory/words.hpp</code></a></td><td class='num'>65</td><td>magic, version, phases, the status word and the mailbox word</td></tr><tr><td><a href='../include/zc/direct/memory/checked_load.hpp'><code>include/zc/direct/memory/checked_load.hpp</code></a></td><td class='num'>53</td><td>load_once: copy a shared word once, then check the copy</td></tr><tr><td><a href='../include/zc/direct/memory/layout.hpp'><code>include/zc/direct/memory/layout.hpp</code></a></td><td class='num'>196</td><td>the four shared objects and who writes them; tags, fingerprint, check</td></tr><tr><td><a href='../include/zc/direct/memory/arena.hpp'><code>include/zc/direct/memory/arena.hpp</code></a></td><td class='num'>146</td><td>Seq, Str, Span, SampleView, Arena</td></tr><tr><th colspan='3'>control: who is joined, in which state</th></tr><tr><td><a href='../include/zc/direct/control/membership.hpp'><code>include/zc/direct/control/membership.hpp</code></a></td><td class='num'>153</td><td>Membership: slot phases, epochs, status words, masks (publisher side)</td></tr><tr><td><a href='../include/zc/direct/control/subscription.hpp'><code>include/zc/direct/control/subscription.hpp</code></a></td><td class='num'>164</td><td>Subscription: meet, join, refresh, leave (subscriber side)</td></tr><tr><td><a href='../include/zc/direct/control/subscriber_state.hpp'><code>include/zc/direct/control/subscriber_state.hpp</code></a></td><td class='num'>50</td><td>SubscriberState and Refusal</td></tr><tr><td><a href='../include/zc/direct/control/rendezvous.hpp'><code>include/zc/direct/control/rendezvous.hpp</code></a></td><td class='num'>26</td><td>the Rendezvous interface a publisher is served by</td></tr><tr><td><a href='../include/zc/direct/control/proof_of_death.hpp'><code>include/zc/direct/control/proof_of_death.hpp</code></a></td><td class='num'>44</td><td>ProofOfDeath</td></tr><tr><th colspan='3'>communication: moving samples</th></tr><tr><td><a href='../include/zc/direct/communication/tx_ring.hpp'><code>include/zc/direct/communication/tx_ring.hpp</code></a></td><td class='num'>135</td><td>TxRing: the publisher&#x27;s half of a channel&#x27;s split ring</td></tr><tr><td><a href='../include/zc/direct/communication/rx_ring.hpp'><code>include/zc/direct/communication/rx_ring.hpp</code></a></td><td class='num'>125</td><td>RxRing: the subscriber&#x27;s half</td></tr><tr><td><a href='../include/zc/direct/communication/buffer_ledger.hpp'><code>include/zc/direct/communication/buffer_ledger.hpp</code></a></td><td class='num'>133</td><td>BufferLedger: free, loaned or held, for every buffer</td></tr><tr><td><a href='../include/zc/direct/communication/channel_tx.hpp'><code>include/zc/direct/communication/channel_tx.hpp</code></a></td><td class='num'>235</td><td>ChannelTx: one channel&#x27;s delivery; ChannelStats</td></tr><tr><td><a href='../include/zc/direct/communication/wake_protocol.hpp'><code>include/zc/direct/communication/wake_protocol.hpp</code></a></td><td class='num'>69</td><td>WakeProtocol: the sleep and wake halves of wait_for</td></tr><tr><td><a href='../include/zc/direct/communication/publisher.hpp'><code>include/zc/direct/communication/publisher.hpp</code></a></td><td class='num'>392</td><td>Publisher, Loan, PublishResult</td></tr><tr><td><a href='../include/zc/direct/communication/subscriber.hpp'><code>include/zc/direct/communication/subscriber.hpp</code></a></td><td class='num'>398</td><td>Subscriber, Sample</td></tr><tr><th colspan='3'>rendezvous: how the two sides find each other</th></tr><tr><td><a href='../include/zc/direct/rendezvous/local_domain.hpp'><code>include/zc/direct/rendezvous/local_domain.hpp</code></a></td><td class='num'>275</td><td>LocalDomain: the rendezvous for threads of one process</td></tr><tr><td><a href='../include/zc/direct/rendezvous/handshake.hpp'><code>include/zc/direct/rendezvous/handshake.hpp</code></a></td><td class='num'>74</td><td>Handshake results and the Hello and Welcome messages</td></tr><tr><td><a href='../include/zc/direct/rendezvous/topic_server.hpp'><code>include/zc/direct/rendezvous/topic_server.hpp</code></a></td><td class='num'>302</td><td>TopicServer: the publisher process&#x27;s rendezvous</td></tr><tr><td><a href='../include/zc/direct/rendezvous/topic_client.hpp'><code>include/zc/direct/rendezvous/topic_client.hpp</code></a></td><td class='num'>166</td><td>TopicClient: the subscriber process&#x27;s rendezvous</td></tr><tr><th colspan='3'>typed: samples with a schema</th></tr><tr><td><a href='../include/zc/direct/typed/typed.hpp'><code>include/zc/direct/typed/typed.hpp</code></a></td><td class='num'>219</td><td>TypedTopic, TypedPublisher, TypedSubscriber</td></tr><tr><th colspan='3'>core vocabulary (zc/core)</th></tr><tr><td><a href='../include/zc/core/types.hpp'><code>include/zc/core/types.hpp</code></a></td><td class='num'>29</td><td>Mask, bit, kNone, small shared types</td></tr><tr><td><a href='../include/zc/core/index_ring.hpp'><code>include/zc/core/index_ring.hpp</code></a></td><td class='num'>59</td><td>IndexRing: the FIFO of free buffers</td></tr><tr><td><a href='../include/zc/core/split_ring_layout.hpp'><code>include/zc/core/split_ring_layout.hpp</code></a></td><td class='num'>48</td><td>the split-ring wire structs</td></tr><tr><th colspan='3'>IDL</th></tr><tr><td><a href='../tools/zidl/zidl.py'><code>tools/zidl/zidl.py</code></a></td><td class='num'>593</td><td>the IDL generator</td></tr><tr><td><a href='../tools/zidl/test_zidl.py'><code>tools/zidl/test_zidl.py</code></a></td><td class='num'>105</td><td>its unit tests</td></tr><tr><td><a href='../idl/demo.zidl'><code>idl/demo.zidl</code></a></td><td class='num'>54</td><td>example IDL</td></tr><tr><td><a href='../idl/demo.zidl.hpp'><code>idl/demo.zidl.hpp</code></a></td><td class='num'>137</td><td>the header generated from it (checked by ctest)</td></tr><tr><th colspan='3'>tests and examples, mirroring the units</th></tr><tr><td><a href='../tests/direct/memory/test_layout.cpp'><code>tests/direct/memory/test_layout.cpp</code></a></td><td class='num'>44</td><td>layout, sizes and words pinned: shared memory must not change by accident</td></tr><tr><td><a href='../tests/direct/common/test_intrusive_list.cpp'><code>tests/direct/common/test_intrusive_list.cpp</code></a></td><td class='num'>67</td><td>the live-sample list</td></tr><tr><td><a href='../tests/direct/communication/test_ring.cpp'><code>tests/direct/communication/test_ring.cpp</code></a></td><td class='num'>134</td><td>ring halves against a peer that writes garbage</td></tr><tr><td><a href='../tests/direct/communication/test_ledger.cpp'><code>tests/direct/communication/test_ledger.cpp</code></a></td><td class='num'>119</td><td>buffer ledger: one role per buffer</td></tr><tr><td><a href='../tests/direct/communication/test_publisher.cpp'><code>tests/direct/communication/test_publisher.cpp</code></a></td><td class='num'>355</td><td>delivery, accounting, loans, misuse, membership</td></tr><tr><td><a href='../tests/direct/communication/test_latest.cpp'><code>tests/direct/communication/test_latest.cpp</code></a></td><td class='num'>237</td><td>latest delivery, threads, wake-ups</td></tr><tr><td><a href='../tests/direct/control/test_membership.cpp'><code>tests/direct/control/test_membership.cpp</code></a></td><td class='num'>120</td><td>slot phases, epochs and the join check, driven by hand</td></tr><tr><td><a href='../tests/direct/control/test_lifecycle.cpp'><code>tests/direct/control/test_lifecycle.cpp</code></a></td><td class='num'>149</td><td>faults, stale incarnations, refusals</td></tr><tr><td><a href='../tests/direct/typed/test_typed.cpp'><code>tests/direct/typed/test_typed.cpp</code></a></td><td class='num'>156</td><td>typed topics, arena, views, integrity gate, names</td></tr><tr><td><a href='../tests/direct/posix/test_posix.cpp'><code>tests/direct/posix/test_posix.cpp</code></a></td><td class='num'>268</td><td>processes: read-only mappings, seals, pidfd recovery, sealed publishing</td></tr><tr><td><a href='../examples/thread_pubsub.cpp'><code>examples/thread_pubsub.cpp</code></a></td><td class='num'>205</td><td>threads: queue, latest, a hung subscriber and its successor</td></tr><tr><td><a href='../examples/process_pubsub.cpp'><code>examples/process_pubsub.cpp</code></a></td><td class='num'>244</td><td>processes: a reader, a crasher and its successor, a vandal</td></tr><tr><td><a href='../examples/typed_pubsub.cpp'><code>examples/typed_pubsub.cpp</code></a></td><td class='num'>128</td><td>typed samples, a malformed sample, the integrity gate, names</td></tr><tr><th colspan='3'>benchmarks</th></tr><tr><td><a href='../bench/bench_direct.cpp'><code>bench/bench_direct.cpp</code></a></td><td class='num'>181</td><td>in-process: cost per sample, slow subscribers</td></tr><tr><td><a href='../bench/bench_ipc.cpp'><code>bench/bench_ipc.cpp</code></a></td><td class='num'>532</td><td>processes: streaming and ping-pong over TopicServer / TopicClient</td></tr><tr><td><a href='../bench/run_pingpong_vs_iceoryx2.sh'><code>bench/run_pingpong_vs_iceoryx2.sh</code></a></td><td class='num'>157</td><td>builds iceoryx2&#x27;s benchmark and runs both side by side</td></tr><tr><td><a href='../bench/bench_floor.cpp'><code>bench/bench_floor.cpp</code></a></td><td class='num'>92</td><td>the hardware floor: one cache line passed between two cores</td></tr></table>
+<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr><tr><th colspan='3'>zc::direct, by conceptual unit (each unit depends only on the ones before it)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/direct.hpp'><code>include/zc/direct/direct.hpp</code></a></td><td class='num'>27</td><td>umbrella header and unit overview</td></tr><tr><th colspan='3'>common: nothing below it</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/basics.hpp'><code>include/zc/direct/common/basics.hpp</code></a></td><td class='num'>19</td><td>ZC_COLD, ZC_HOT_INLINE, kPageSize</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/hash.hpp'><code>include/zc/direct/common/hash.hpp</code></a></td><td class='num'>21</td><td>FNV-1a, for fingerprints and type ids</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/misuse.hpp'><code>include/zc/direct/common/misuse.hpp</code></a></td><td class='num'>80</td><td>Misuse kinds, the misuse log and its policy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/intrusive_list.hpp'><code>include/zc/direct/common/intrusive_list.hpp</code></a></td><td class='num'>67</td><td>IntrusiveList: the live Samples of a subscriber</td></tr><tr><th colspan='3'>posix: the operating-system calls</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp'><code>include/zc/direct/posix/memfd.hpp</code></a></td><td class='num'>132</td><td>sealed memfds, read-only reopening, checked mappings</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/futex.hpp'><code>include/zc/direct/posix/futex.hpp</code></a></td><td class='num'>50</td><td>futex wait and wake</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/pages.hpp'><code>include/zc/direct/posix/pages.hpp</code></a></td><td class='num'>87</td><td>PageMemory and mprotect for sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp'><code>include/zc/direct/posix/unix_socket.hpp</code></a></td><td class='num'>107</td><td>abstract socket names, descriptor passing, pidfd of a peer</td></tr><tr><th colspan='3'>config: what a topic is configured with</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/config.hpp'><code>include/zc/direct/config/config.hpp</code></a></td><td class='num'>35</td><td>the Config contract, Delivery, Integrity</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/traits.hpp'><code>include/zc/direct/config/traits.hpp</code></a></td><td class='num'>81</td><td>Traits: the configuration rules, checked once</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp'><code>include/zc/direct/config/topic_name.hpp</code></a></td><td class='num'>124</td><td>topic naming rules</td></tr><tr><th colspan='3'>memory: the shared objects and the words in them</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp'><code>include/zc/direct/memory/words.hpp</code></a></td><td class='num'>65</td><td>magic, version, phases, the status word and the mailbox word</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/checked_load.hpp'><code>include/zc/direct/memory/checked_load.hpp</code></a></td><td class='num'>53</td><td>load_once: copy a shared word once, then check the copy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp'><code>include/zc/direct/memory/layout.hpp</code></a></td><td class='num'>196</td><td>the four shared objects and who writes them; tags, fingerprint, check</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp'><code>include/zc/direct/memory/arena.hpp</code></a></td><td class='num'>146</td><td>Seq, Str, Span, SampleView, Arena</td></tr><tr><th colspan='3'>control: who is joined, in which state</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp'><code>include/zc/direct/control/membership.hpp</code></a></td><td class='num'>153</td><td>Membership: slot phases, epochs, status words, masks (publisher side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp'><code>include/zc/direct/control/subscription.hpp</code></a></td><td class='num'>164</td><td>Subscription: meet, join, refresh, leave (subscriber side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscriber_state.hpp'><code>include/zc/direct/control/subscriber_state.hpp</code></a></td><td class='num'>50</td><td>SubscriberState and Refusal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/rendezvous.hpp'><code>include/zc/direct/control/rendezvous.hpp</code></a></td><td class='num'>26</td><td>the Rendezvous interface a publisher is served by</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/proof_of_death.hpp'><code>include/zc/direct/control/proof_of_death.hpp</code></a></td><td class='num'>44</td><td>ProofOfDeath</td></tr><tr><th colspan='3'>communication: moving samples</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp'><code>include/zc/direct/communication/tx_ring.hpp</code></a></td><td class='num'>135</td><td>TxRing: the publisher&#x27;s half of a channel&#x27;s split ring</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp'><code>include/zc/direct/communication/rx_ring.hpp</code></a></td><td class='num'>125</td><td>RxRing: the subscriber&#x27;s half</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp'><code>include/zc/direct/communication/buffer_ledger.hpp</code></a></td><td class='num'>133</td><td>BufferLedger: free, loaned or held, for every buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp'><code>include/zc/direct/communication/channel_tx.hpp</code></a></td><td class='num'>235</td><td>ChannelTx: one channel&#x27;s delivery; ChannelStats</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/wake_protocol.hpp'><code>include/zc/direct/communication/wake_protocol.hpp</code></a></td><td class='num'>69</td><td>WakeProtocol: the sleep and wake halves of wait_for</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp'><code>include/zc/direct/communication/publisher.hpp</code></a></td><td class='num'>392</td><td>Publisher, Loan, PublishResult</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp'><code>include/zc/direct/communication/subscriber.hpp</code></a></td><td class='num'>398</td><td>Subscriber, Sample</td></tr><tr><th colspan='3'>rendezvous: how the two sides find each other</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp'><code>include/zc/direct/rendezvous/local_domain.hpp</code></a></td><td class='num'>275</td><td>LocalDomain: the rendezvous for threads of one process</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/handshake.hpp'><code>include/zc/direct/rendezvous/handshake.hpp</code></a></td><td class='num'>74</td><td>Handshake results and the Hello and Welcome messages</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp'><code>include/zc/direct/rendezvous/topic_server.hpp</code></a></td><td class='num'>302</td><td>TopicServer: the publisher process&#x27;s rendezvous</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp'><code>include/zc/direct/rendezvous/topic_client.hpp</code></a></td><td class='num'>166</td><td>TopicClient: the subscriber process&#x27;s rendezvous</td></tr><tr><th colspan='3'>typed: samples with a schema</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp'><code>include/zc/direct/typed/typed.hpp</code></a></td><td class='num'>219</td><td>TypedTopic, TypedPublisher, TypedSubscriber</td></tr><tr><th colspan='3'>core vocabulary (zc/core)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/types.hpp'><code>include/zc/core/types.hpp</code></a></td><td class='num'>29</td><td>Mask, bit, kNone, small shared types</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/index_ring.hpp'><code>include/zc/core/index_ring.hpp</code></a></td><td class='num'>59</td><td>IndexRing: the FIFO of free buffers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/split_ring_layout.hpp'><code>include/zc/core/split_ring_layout.hpp</code></a></td><td class='num'>48</td><td>the split-ring wire structs</td></tr><tr><th colspan='3'>IDL</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.py'><code>tools/zidl/zidl.py</code></a></td><td class='num'>593</td><td>the IDL generator</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.py'><code>tools/zidl/test_zidl.py</code></a></td><td class='num'>105</td><td>its unit tests</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl'><code>idl/demo.zidl</code></a></td><td class='num'>54</td><td>example IDL</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp'><code>idl/demo.zidl.hpp</code></a></td><td class='num'>137</td><td>the header generated from it (checked by ctest)</td></tr><tr><th colspan='3'>tests and examples, mirroring the units</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/memory/test_layout.cpp'><code>tests/direct/memory/test_layout.cpp</code></a></td><td class='num'>44</td><td>layout, sizes and words pinned: shared memory must not change by accident</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/common/test_intrusive_list.cpp'><code>tests/direct/common/test_intrusive_list.cpp</code></a></td><td class='num'>67</td><td>the live-sample list</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ring.cpp'><code>tests/direct/communication/test_ring.cpp</code></a></td><td class='num'>134</td><td>ring halves against a peer that writes garbage</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ledger.cpp'><code>tests/direct/communication/test_ledger.cpp</code></a></td><td class='num'>119</td><td>buffer ledger: one role per buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp'><code>tests/direct/communication/test_publisher.cpp</code></a></td><td class='num'>355</td><td>delivery, accounting, loans, misuse, membership</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_latest.cpp'><code>tests/direct/communication/test_latest.cpp</code></a></td><td class='num'>237</td><td>latest delivery, threads, wake-ups</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_membership.cpp'><code>tests/direct/control/test_membership.cpp</code></a></td><td class='num'>120</td><td>slot phases, epochs and the join check, driven by hand</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp'><code>tests/direct/control/test_lifecycle.cpp</code></a></td><td class='num'>149</td><td>faults, stale incarnations, refusals</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/typed/test_typed.cpp'><code>tests/direct/typed/test_typed.cpp</code></a></td><td class='num'>156</td><td>typed topics, arena, views, integrity gate, names</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/posix/test_posix.cpp'><code>tests/direct/posix/test_posix.cpp</code></a></td><td class='num'>268</td><td>processes: read-only mappings, seals, pidfd recovery, sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp'><code>examples/thread_pubsub.cpp</code></a></td><td class='num'>205</td><td>threads: queue, latest, a hung subscriber and its successor</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp'><code>examples/process_pubsub.cpp</code></a></td><td class='num'>244</td><td>processes: a reader, a crasher and its successor, a vandal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/typed_pubsub.cpp'><code>examples/typed_pubsub.cpp</code></a></td><td class='num'>128</td><td>typed samples, a malformed sample, the integrity gate, names</td></tr><tr><th colspan='3'>benchmarks</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_direct.cpp'><code>bench/bench_direct.cpp</code></a></td><td class='num'>181</td><td>in-process: cost per sample, slow subscribers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_ipc.cpp'><code>bench/bench_ipc.cpp</code></a></td><td class='num'>532</td><td>processes: streaming and ping-pong over TopicServer / TopicClient</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/run_pingpong_vs_iceoryx2.sh'><code>bench/run_pingpong_vs_iceoryx2.sh</code></a></td><td class='num'>157</td><td>builds iceoryx2&#x27;s benchmark and runs both side by side</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_floor.cpp'><code>bench/bench_floor.cpp</code></a></td><td class='num'>92</td><td>the hardware floor: one cache line passed between two cores</td></tr></table>
 </section>
 </main>
 
-<script type="text/x-code" id="o-pubblock" data-title="PublisherBlock: written by the publisher only" data-src="include/zc/direct/memory/layout.hpp:46-85" data-href="../include/zc/direct/memory/layout.hpp" data-hl="status|tag|seq\[">
+<script type="text/x-code" id="o-pubblock" data-title="PublisherBlock: written by the publisher only" data-src="include/zc/direct/memory/layout.hpp:46-85" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L46-L85" data-hl="status|tag|seq\[">
   // ---- PublisherBlock: written by the publisher only
   // --------------------------
 
@@ -856,7 +856,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
     Channel channel[Tr::kSubscribers];
   };
 </script>
-<script type="text/x-code" id="o-pool" data-title="Pool: the sample buffers" data-src="include/zc/direct/memory/layout.hpp:87-97" data-href="../include/zc/direct/memory/layout.hpp">
+<script type="text/x-code" id="o-pool" data-title="Pool: the sample buffers" data-src="include/zc/direct/memory/layout.hpp:87-97" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L87-L97">
   // ---- Pool: written by the publisher only
   // -------------------------------------
 
@@ -869,7 +869,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
     Buffer buffers[Tr::kPool];
   };
 </script>
-<script type="text/x-code" id="o-subblock" data-title="SubscriberBlock: written by one subscriber incarnation only" data-src="include/zc/direct/memory/layout.hpp:99-113" data-href="../include/zc/direct/memory/layout.hpp">
+<script type="text/x-code" id="o-subblock" data-title="SubscriberBlock: written by one subscriber incarnation only" data-src="include/zc/direct/memory/layout.hpp:99-113" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L99-L113">
   // ---- SubscriberBlock: written by one subscriber incarnation only
   // ---------------
 
@@ -886,7 +886,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
     alignas(kCacheLine) virtio::Used<kRing> used;
   };
 </script>
-<script type="text/x-code" id="o-mailbox" data-title="Mailbox: one word per pair" data-src="include/zc/direct/memory/layout.hpp:115-121" data-href="../include/zc/direct/memory/layout.hpp">
+<script type="text/x-code" id="o-mailbox" data-title="Mailbox: one word per pair" data-src="include/zc/direct/memory/layout.hpp:115-121" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L115-L121">
   // ---- Mailbox: shared by the publisher and the subscriber of one channel
   // --------
 
@@ -895,7 +895,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
     alignas(kCacheLine) std::atomic<std::uint64_t> slot;
   };
 </script>
-<script type="text/x-code" id="o-offer" data-title="The mailbox word" data-src="include/zc/direct/memory/words.hpp:50-61" data-href="../include/zc/direct/memory/words.hpp">
+<script type="text/x-code" id="o-offer" data-title="The mailbox word" data-src="include/zc/direct/memory/words.hpp:50-61" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp#L50-L61">
 // Latest delivery hands one descriptor over through a 64-bit mailbox word:
 // (sample number << 16) | descriptor id. 0 means empty; sample numbers start
 // at 1, so a full mailbox is never 0.
@@ -909,7 +909,7 @@ constexpr std::uint16_t offer_desc(std::uint64_t v) {
 
 constexpr std::uint64_t offer_seq(std::uint64_t v) {
 </script>
-<script type="text/x-code" id="o-check" data-title="Layout::check: every object is checked before use" data-src="include/zc/direct/memory/layout.hpp:166-172" data-href="../include/zc/direct/memory/layout.hpp">
+<script type="text/x-code" id="o-check" data-title="Layout::check: every object is checked before use" data-src="include/zc/direct/memory/layout.hpp:166-172" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L166-L172">
   // True when `object` (possibly written by another party) is what we expect.
   template <class Object> static bool check(const Object &object) {
     const Tag t = load_once(object.tag);
@@ -918,7 +918,7 @@ constexpr std::uint64_t offer_seq(std::uint64_t v) {
            t.bytes == sizeof(Object);
   }
 </script>
-<script type="text/x-code" id="c-traits" data-title="Traits: the configuration rules, checked once" data-src="include/zc/direct/config/traits.hpp:40-79" data-href="../include/zc/direct/config/traits.hpp" data-hl="kIsolationMinimum|kReapBatch|kIsolated">
+<script type="text/x-code" id="c-traits" data-title="Traits: the configuration rules, checked once" data-src="include/zc/direct/config/traits.hpp:40-79" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/traits.hpp#L40-L79" data-hl="kIsolationMinimum|kReapBatch|kIsolated">
 // The configuration with defaults filled in and every rule checked once.
 template <class Cfg> struct Traits {
   static constexpr unsigned      kSubscribers = Cfg::kSubscribers;
@@ -960,7 +960,7 @@ template <class Cfg> struct Traits {
                 "kWorking, or set kOvercommit = true to accept that.");
 };
 </script>
-<script type="text/x-code" id="p-loan" data-title="Publisher::loan" data-src="include/zc/direct/communication/publisher.hpp:169-195" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="tend|kWorking">
+<script type="text/x-code" id="p-loan" data-title="Publisher::loan" data-src="include/zc/direct/communication/publisher.hpp:169-195" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L169-L195" data-hl="tend|kWorking">
   // A writable buffer, or an empty loan when kWorking loans are already out
   // (API misuse) or the pool is empty (impossible unless overcommitted).
   [[nodiscard]] Loan loan() {
@@ -988,7 +988,7 @@ template <class Cfg> struct Traits {
     return Loan(this, id, generation, buffer(id));
   }
 </script>
-<script type="text/x-code" id="p-publish" data-title="Publisher::publish" data-src="include/zc/direct/communication/publisher.hpp:197-239" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="refuse\(|deliver\(">
+<script type="text/x-code" id="p-publish" data-title="Publisher::publish" data-src="include/zc/direct/communication/publisher.hpp:197-239" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L197-L239" data-hl="refuse\(|deliver\(">
   // Hands `size` bytes of the loan to every joined subscriber in `to` that has
   // grant left. Consumes the loan, unless the call is refused.
   PublishResult publish(Loan &&loan, std::uint32_t size, Mask to = kEveryone) {
@@ -1033,7 +1033,7 @@ template <class Cfg> struct Traits {
     return PublishResult{PublishStatus::kDelivered, receivers};
   }
 </script>
-<script type="text/x-code" id="p-attach" data-title="Publisher::attach: a fresh incarnation on a free slot" data-src="include/zc/direct/communication/publisher.hpp:255-266" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="slot_free|epoch">
+<script type="text/x-code" id="p-attach" data-title="Publisher::attach: a fresh incarnation on a free slot" data-src="include/zc/direct/communication/publisher.hpp:255-266" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L255-L266" data-hl="slot_free|epoch">
   // Attaches a new subscriber incarnation to a free slot: its own block
   // (read-only for us) and the mailbox the two of them share, both freshly
   // constructed. Returns the epoch the subscriber must quote to join, or 0
@@ -1047,7 +1047,7 @@ template <class Cfg> struct Traits {
     return membership_.open(slot, sub);
   }
 </script>
-<script type="text/x-code" id="p-reset" data-title="Publisher::reset: only with a proof for the current epoch" data-src="include/zc/direct/communication/publisher.hpp:268-277" data-href="../include/zc/direct/communication/publisher.hpp">
+<script type="text/x-code" id="p-reset" data-title="Publisher::reset: only with a proof for the current epoch" data-src="include/zc/direct/communication/publisher.hpp:268-277" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L268-L277">
   // Closes a slot whose subscriber incarnation is proven gone, and takes back
   // what it held. A proof for an older incarnation is ignored.
   bool reset(const ProofOfDeath &proof) {
@@ -1059,7 +1059,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="p-tend" data-title="Publisher::tend: membership and batched returns" data-src="include/zc/direct/communication/publisher.hpp:324-344" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="batch">
+<script type="text/x-code" id="p-tend" data-title="Publisher::tend: membership and batched returns" data-src="include/zc/direct/communication/publisher.hpp:324-344" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L324-L344" data-hl="batch">
   // Serves the rendezvous, takes back the returns of every channel holding
   // at least `batch` descriptors, closes channels whose subscriber left and
   // admits those that joined.
@@ -1082,7 +1082,7 @@ template <class Cfg> struct Traits {
       admit(lowest(m));
   }
 </script>
-<script type="text/x-code" id="p-room" data-title="ChannelTx::room" data-src="include/zc/direct/communication/channel_tx.hpp:154-167" data-href="../include/zc/direct/communication/channel_tx.hpp">
+<script type="text/x-code" id="p-room" data-title="ChannelTx::room" data-src="include/zc/direct/communication/channel_tx.hpp:154-167" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L154-L167">
   // Whether the channel may get one more descriptor; takes returns back first
   // when the grant looks full.
   Room room(Ledger &ledger) {
@@ -1098,7 +1098,7 @@ template <class Cfg> struct Traits {
     return Room::kFull;
   }
 </script>
-<script type="text/x-code" id="p-deliver" data-title="ChannelTx::deliver: queue delivery" data-src="include/zc/direct/communication/channel_tx.hpp:95-125" data-href="../include/zc/direct/communication/channel_tx.hpp" data-hl="gap|tag|kLongGap">
+<script type="text/x-code" id="p-deliver" data-title="ChannelTx::deliver: queue delivery" data-src="include/zc/direct/communication/channel_tx.hpp:95-125" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L95-L125" data-hl="gap|tag|kLongGap">
   // Hands the buffer to the subscriber, if it has grant left.
   Outcome deliver(Ledger &ledger, std::uint16_t id, std::uint32_t size) {
     const std::uint64_t seq = next_seq_++;
@@ -1131,7 +1131,7 @@ template <class Cfg> struct Traits {
     return Outcome::kDelivered;
   }
 </script>
-<script type="text/x-code" id="p-offer-latest" data-title="ChannelTx::offer_latest" data-src="include/zc/direct/communication/channel_tx.hpp:169-190" data-href="../include/zc/direct/communication/channel_tx.hpp" data-hl="withdraw_offer|pack_offer">
+<script type="text/x-code" id="p-offer-latest" data-title="ChannelTx::offer_latest" data-src="include/zc/direct/communication/channel_tx.hpp:169-190" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L169-L190" data-hl="withdraw_offer|pack_offer">
   // Latest delivery: replaces what waits in the mailbox by the new sample.
   Outcome offer_latest(Ledger &ledger, std::uint16_t id, std::uint32_t size, std::uint64_t seq) {
     if (!withdraw_offer(ledger))
@@ -1155,7 +1155,7 @@ template <class Cfg> struct Traits {
     return Outcome::kDelivered;
   }
 </script>
-<script type="text/x-code" id="p-withdraw" data-title="ChannelTx::withdraw_offer: whoever exchanges first owns it" data-src="include/zc/direct/communication/channel_tx.hpp:192-213" data-href="../include/zc/direct/communication/channel_tx.hpp" data-hl="exchange|revoke|return false">
+<script type="text/x-code" id="p-withdraw" data-title="ChannelTx::withdraw_offer: whoever exchanges first owns it" data-src="include/zc/direct/communication/channel_tx.hpp:192-213" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L192-L213" data-hl="exchange|revoke|return false">
   // Latest delivery: take the waiting sample out of the mailbox. Whoever
   // exchanges the word first owns its content, so the subscriber either took
   // the sample (it comes back through the used ring) or never will.
@@ -1179,7 +1179,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="p-returns" data-title="ChannelTx::collect_returns" data-src="include/zc/direct/communication/channel_tx.hpp:127-138" data-href="../include/zc/direct/communication/channel_tx.hpp" data-hl="drop_holder|kCorrupt">
+<script type="text/x-code" id="p-returns" data-title="ChannelTx::collect_returns" data-src="include/zc/direct/communication/channel_tx.hpp:127-138" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L127-L138" data-hl="drop_holder|kCorrupt">
   // Takes back what the subscriber returned. False when it returned garbage.
   bool collect_returns(Ledger &ledger) {
     const auto status = ring_.reap([&](const typename TxRing<kRing>::Returned &r) {
@@ -1193,7 +1193,7 @@ template <class Cfg> struct Traits {
     return status != TxRing<kRing>::Reap::kCorrupt;
   }
 </script>
-<script type="text/x-code" id="p-admit" data-title="Publisher::admit: Membership decides, ChannelTx follows" data-src="include/zc/direct/communication/publisher.hpp:346-359" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="membership_|set_delivery|fault">
+<script type="text/x-code" id="p-admit" data-title="Publisher::admit: Membership decides, ChannelTx follows" data-src="include/zc/direct/communication/publisher.hpp:346-359" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L346-L359" data-hl="membership_|set_delivery|fault">
   ZC_COLD void admit(unsigned c) {
     Delivery delivery = Delivery::kQueue;
 
@@ -1209,7 +1209,7 @@ template <class Cfg> struct Traits {
     }
   }
 </script>
-<script type="text/x-code" id="p-membership-admit" data-title="Membership::admit: the join is checked against the epoch" data-src="include/zc/direct/control/membership.hpp:79-101" data-href="../include/zc/direct/control/membership.hpp" data-hl="join_epoch|kBadDelivery">
+<script type="text/x-code" id="p-membership-admit" data-title="Membership::admit: the join is checked against the epoch" data-src="include/zc/direct/control/membership.hpp:79-101" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp#L79-L101" data-hl="join_epoch|kBadDelivery">
   // Serves the slot if its subscriber joined. `delivery` is what it asked for.
   ZC_COLD Admission admit(unsigned slot, Delivery &delivery) {
     Slot &s = slot_[slot];
@@ -1234,7 +1234,7 @@ template <class Cfg> struct Traits {
     return Admission::kAdmitted;
   }
 </script>
-<script type="text/x-code" id="p-close" data-title="Publisher::close: an incarnation ends, its buffers come back" data-src="include/zc/direct/communication/publisher.hpp:361-366" data-href="../include/zc/direct/communication/publisher.hpp">
+<script type="text/x-code" id="p-close" data-title="Publisher::close: an incarnation ends, its buffers come back" data-src="include/zc/direct/communication/publisher.hpp:361-366" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L361-L366">
   // Ends an incarnation and takes back everything it held. Safe for everybody
   // but that incarnation: it left, broke the protocol, or is proven gone.
   ZC_COLD void close(unsigned c, ChannelPhase phase) {
@@ -1242,7 +1242,7 @@ template <class Cfg> struct Traits {
     membership_.close(c, phase);
   }
 </script>
-<script type="text/x-code" id="p-wake" data-title="WakeProtocol::wake" data-src="include/zc/direct/communication/wake_protocol.hpp:49-66" data-href="../include/zc/direct/communication/wake_protocol.hpp" data-hl="fence|sleeping|futex">
+<script type="text/x-code" id="p-wake" data-title="WakeProtocol::wake" data-src="include/zc/direct/communication/wake_protocol.hpp:49-66" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/wake_protocol.hpp#L49-L66" data-hl="fence|sleeping|futex">
   static void wake(typename L::PublisherBlock &block, Mask delivered, Mask wakeups,
                    Sleeping &&sleeping) {
     const Mask m = delivered & wakeups;
@@ -1262,7 +1262,7 @@ template <class Cfg> struct Traits {
     }
   }
 </script>
-<script type="text/x-code" id="p-dtor" data-title="Publisher destructor" data-src="include/zc/direct/communication/publisher.hpp:146-159" data-href="../include/zc/direct/communication/publisher.hpp">
+<script type="text/x-code" id="p-dtor" data-title="Publisher destructor" data-src="include/zc/direct/communication/publisher.hpp:146-159" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L146-L159">
   // Subscribers see kPublisherGone once they have taken what was delivered to
   // them: the header first, then every channel word, which is all a serving
   // subscriber checks. Subscribers asleep in wait_for() are woken to notice.
@@ -1278,7 +1278,7 @@ template <class Cfg> struct Traits {
     wake(membership_.serving());
   }
 </script>
-<script type="text/x-code" id="s-take-raw" data-title="Subscriber::take_raw: queue and latest" data-src="include/zc/direct/communication/subscriber.hpp:317-366" data-href="../include/zc/direct/communication/subscriber.hpp" data-hl="posted_seq_ \+ 1|exchange|relaxed\) == 0|buffer_of">
+<script type="text/x-code" id="s-take-raw" data-title="Subscriber::take_raw: queue and latest" data-src="include/zc/direct/communication/subscriber.hpp:317-366" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L317-L366" data-hl="posted_seq_ \+ 1|exchange|relaxed\) == 0|buffer_of">
   ZC_HOT_INLINE bool take_raw(Raw &out) {
     if (state() != SubscriberState::kServing && refresh() != SubscriberState::kServing)
       return false;
@@ -1330,7 +1330,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="s-release" data-title="Subscriber::release" data-src="include/zc/direct/communication/subscriber.hpp:376-384" data-href="../include/zc/direct/communication/subscriber.hpp">
+<script type="text/x-code" id="s-release" data-title="Subscriber::release" data-src="include/zc/direct/communication/subscriber.hpp:376-384" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L376-L384">
   void release(Sample &s) {
     live_.remove(&s);
 
@@ -1341,7 +1341,7 @@ template <class Cfg> struct Traits {
       subscription_.announce_leave();
   }
 </script>
-<script type="text/x-code" id="s-meet" data-title="Subscription::meet_publisher: type and integrity" data-src="include/zc/direct/control/subscription.hpp:118-138" data-href="../include/zc/direct/control/subscription.hpp" data-hl="zero_copy_|type_id">
+<script type="text/x-code" id="s-meet" data-title="Subscription::meet_publisher: type and integrity" data-src="include/zc/direct/control/subscription.hpp:118-138" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp#L118-L138" data-hl="zero_copy_|type_id">
   // Checks the publisher once it has initialised its block.
   // False while there is no publisher, or when refused.
   bool meet_publisher() {
@@ -1364,7 +1364,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="s-join" data-title="Subscription::join" data-src="include/zc/direct/control/subscription.hpp:140-152" data-href="../include/zc/direct/control/subscription.hpp">
+<script type="text/x-code" id="s-join" data-title="Subscription::join" data-src="include/zc/direct/control/subscription.hpp:140-152" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp#L140-L152">
   void join() {
     if (epoch_ != 0)
       return;
@@ -1379,7 +1379,7 @@ template <class Cfg> struct Traits {
     t_.own->join_epoch.store(e, std::memory_order_release);
   }
 </script>
-<script type="text/x-code" id="s-refresh" data-title="Subscription::refresh: one load while all is well" data-src="include/zc/direct/control/subscription.hpp:67-106" data-href="../include/zc/direct/control/subscription.hpp" data-hl="channel_status">
+<script type="text/x-code" id="s-refresh" data-title="Subscription::refresh: one load while all is well" data-src="include/zc/direct/control/subscription.hpp:67-106" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp#L67-L106" data-hl="channel_status">
   // Re-reads the lifecycle words. `delivered_waiting()` tells whether
   // something delivered to this incarnation still waits to be taken.
   template <class Waiting> SubscriberState refresh(Waiting &&delivered_waiting) {
@@ -1421,7 +1421,7 @@ template <class Cfg> struct Traits {
     return state_ = SubscriberState::kRevoked;
   }
 </script>
-<script type="text/x-code" id="s-wait" data-title="Subscriber::wait_for" data-src="include/zc/direct/communication/subscriber.hpp:221-249" data-href="../include/zc/direct/communication/subscriber.hpp" data-hl="sleeping|fence|futex_wait">
+<script type="text/x-code" id="s-wait" data-title="Subscriber::wait_for" data-src="include/zc/direct/communication/subscriber.hpp:221-249" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L221-L249" data-hl="sleeping|fence|futex_wait">
   // Blocks until a sample is there, at most `timeout`. Sleeps when joined with
   // Options::wakeups; polls otherwise. False when the time ran out or the
   // channel will never deliver again (see state()).
@@ -1452,7 +1452,7 @@ template <class Cfg> struct Traits {
     }
   }
 </script>
-<script type="text/x-code" id="s-leave" data-title="Subscriber::leave" data-src="include/zc/direct/communication/subscriber.hpp:251-258" data-href="../include/zc/direct/communication/subscriber.hpp">
+<script type="text/x-code" id="s-leave" data-title="Subscriber::leave" data-src="include/zc/direct/communication/subscriber.hpp:251-258" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L251-L258">
   // Leaves the channel. Deferred until every Sample is released, so that no
   // sample changes while it is still read.
   void leave() {
@@ -1462,7 +1462,7 @@ template <class Cfg> struct Traits {
       leaving_ = true;
   }
 </script>
-<script type="text/x-code" id="r-prepare" data-title="TxRing::prepare and expose" data-src="include/zc/direct/communication/tx_ring.hpp:59-80" data-href="../include/zc/direct/communication/tx_ring.hpp" data-hl="tag|idx\.store">
+<script type="text/x-code" id="r-prepare" data-title="TxRing::prepare and expose" data-src="include/zc/direct/communication/tx_ring.hpp:59-80" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp#L59-L80" data-hl="tag|idx\.store">
   // Writes a descriptor without showing it to the subscriber. kNone when all N
   // descriptors are in flight. `tag` travels to the subscriber; `cookie` stays here.
   std::uint16_t prepare(std::uint64_t addr, std::uint32_t len, std::uint32_t cookie,
@@ -1486,7 +1486,7 @@ template <class Cfg> struct Traits {
     avail_->idx.store(avail_idx_, std::memory_order_release);
   }
 </script>
-<script type="text/x-code" id="r-reap" data-title="TxRing::reap: every return checked" data-src="include/zc/direct/communication/tx_ring.hpp:90-115" data-href="../include/zc/direct/communication/tx_ring.hpp" data-hl="kCorrupt">
+<script type="text/x-code" id="r-reap" data-title="TxRing::reap: every return checked" data-src="include/zc/direct/communication/tx_ring.hpp:90-115" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp#L90-L115" data-hl="kCorrupt">
   // Takes back every descriptor the subscriber gave back since the last call
   // and hands each to `returned(const Returned &)`. kCorrupt when the used ring
   // claims more than was ever handed out, or names a descriptor that is not
@@ -1514,7 +1514,7 @@ template <class Cfg> struct Traits {
     return Reap::kOk;
   }
 </script>
-<script type="text/x-code" id="r-rx-take" data-title="RxRing::take" data-src="include/zc/direct/communication/rx_ring.hpp:50-67" data-href="../include/zc/direct/communication/rx_ring.hpp" data-hl="pending &gt; N|fail">
+<script type="text/x-code" id="r-rx-take" data-title="RxRing::take" data-src="include/zc/direct/communication/rx_ring.hpp:50-67" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp#L50-L67" data-hl="pending &gt; N|fail">
   // Next descriptor posted through avail. False when there is none, or when
   // the publisher posted something impossible (the ring then stays broken).
   bool take(Taken &out) noexcept {
@@ -1534,7 +1534,7 @@ template <class Cfg> struct Traits {
     return accept(id, out);
   }
 </script>
-<script type="text/x-code" id="r-rx-accept" data-title="RxRing::accept" data-src="include/zc/direct/communication/rx_ring.hpp:95-105" data-href="../include/zc/direct/communication/rx_ring.hpp" data-hl="held_\[id\]|load_once">
+<script type="text/x-code" id="r-rx-accept" data-title="RxRing::accept" data-src="include/zc/direct/communication/rx_ring.hpp:95-105" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp#L95-L105" data-hl="held_\[id\]|load_once">
   bool accept(std::uint16_t id, Taken &out) noexcept {
     if (id >= N || held_[id]) // out of range, or handed out twice
       return fail();
@@ -1547,7 +1547,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="r-give-back" data-title="RxRing::give_back" data-src="include/zc/direct/communication/rx_ring.hpp:72-88" data-href="../include/zc/direct/communication/rx_ring.hpp" data-hl="refused_|held_\[id\]">
+<script type="text/x-code" id="r-give-back" data-title="RxRing::give_back" data-src="include/zc/direct/communication/rx_ring.hpp:72-88" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp#L72-L88" data-hl="refused_|held_\[id\]">
   // Returns a descriptor this side holds. Ids it does not hold are refused and
   // counted, so a double release never reaches the publisher.
   bool give_back(std::uint16_t id, std::uint32_t len) noexcept {
@@ -1566,7 +1566,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="pr-proof" data-title="ProofOfDeath" data-src="include/zc/direct/control/proof_of_death.hpp:16-42" data-href="../include/zc/direct/control/proof_of_death.hpp" data-hl="pidfd">
+<script type="text/x-code" id="pr-proof" data-title="ProofOfDeath" data-src="include/zc/direct/control/proof_of_death.hpp:16-42" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/proof_of_death.hpp#L16-L42" data-hl="pidfd">
 class ProofOfDeath {
 public:
   unsigned      slot() const { return slot_; }
@@ -1595,7 +1595,7 @@ private:
   std::uint32_t epoch_;
 };
 </script>
-<script type="text/x-code" id="w-futex" data-title="futex wait and wake" data-src="include/zc/direct/posix/futex.hpp:25-48" data-href="../include/zc/direct/posix/futex.hpp">
+<script type="text/x-code" id="w-futex" data-title="futex wait and wake" data-src="include/zc/direct/posix/futex.hpp:25-48" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/futex.hpp#L25-L48">
 // Sleeps while `word` still equals `seen`, at most `timeout`. Spurious returns
 // are allowed: callers re-check their condition.
 inline void futex_wait(const std::atomic<std::uint32_t> &word, std::uint32_t seen,
@@ -1621,7 +1621,7 @@ inline void futex_wake_all(std::atomic<std::uint32_t> &word) {
 #endif
 }
 </script>
-<script type="text/x-code" id="l-serve" data-title="LocalDomain::serve" data-src="include/zc/direct/rendezvous/local_domain.hpp:85-136" data-href="../include/zc/direct/rendezvous/local_domain.hpp" data-hl="unverified|attach">
+<script type="text/x-code" id="l-serve" data-title="LocalDomain::serve" data-src="include/zc/direct/rendezvous/local_domain.hpp:85-136" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp#L85-L136" data-hl="unverified|attach">
   void serve(PublisherT &pub) override {
     // Subscribers whose object is destroyed: in-process that is all a proof
     // of death has to establish, since a destroyed Subscriber (its Samples
@@ -1675,7 +1675,7 @@ inline void futex_wake_all(std::atomic<std::uint32_t> &word) {
     }
   }
 </script>
-<script type="text/x-code" id="m-create" data-title="posix::create_sealed" data-src="include/zc/direct/posix/memfd.hpp:53-62" data-href="../include/zc/direct/posix/memfd.hpp" data-hl="F_SEAL">
+<script type="text/x-code" id="m-create" data-title="posix::create_sealed" data-src="include/zc/direct/posix/memfd.hpp:53-62" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp#L53-L62" data-hl="F_SEAL">
 // A new object of `bytes` zero bytes whose size can never change again.
 inline Fd create_sealed(const std::string &name, std::size_t bytes) {
   Fd fd(::memfd_create(name.c_str(), MFD_CLOEXEC | MFD_ALLOW_SEALING));
@@ -1687,7 +1687,7 @@ inline Fd create_sealed(const std::string &name, std::size_t bytes) {
   return fd;
 }
 </script>
-<script type="text/x-code" id="m-reopen" data-title="posix::reopen_read_only" data-src="include/zc/direct/posix/memfd.hpp:64-69" data-href="../include/zc/direct/posix/memfd.hpp" data-hl="O_RDONLY">
+<script type="text/x-code" id="m-reopen" data-title="posix::reopen_read_only" data-src="include/zc/direct/posix/memfd.hpp:64-69" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp#L64-L69" data-hl="O_RDONLY">
 // The same object through a new, read-only file description.
 inline Fd reopen_read_only(const Fd &fd) {
   char path[48];
@@ -1695,7 +1695,7 @@ inline Fd reopen_read_only(const Fd &fd) {
   return Fd(::open(path, O_RDONLY | O_CLOEXEC));
 }
 </script>
-<script type="text/x-code" id="m-map" data-title="posix::Mapping::map: seals and size first" data-src="include/zc/direct/posix/memfd.hpp:92-113" data-href="../include/zc/direct/posix/memfd.hpp" data-hl="F_SEAL_SHRINK|st_size">
+<script type="text/x-code" id="m-map" data-title="posix::Mapping::map: seals and size first" data-src="include/zc/direct/posix/memfd.hpp:92-113" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp#L92-L113" data-hl="F_SEAL_SHRINK|st_size">
   static Mapping map(const Fd &fd, std::size_t bytes, Access access) {
     struct stat st {};
 
@@ -1717,7 +1717,7 @@ inline Fd reopen_read_only(const Fd &fd) {
     return m;
   }
 </script>
-<script type="text/x-code" id="t-handshake" data-title="posix::Handshake" data-src="include/zc/direct/rendezvous/handshake.hpp:15-26" data-href="../include/zc/direct/rendezvous/handshake.hpp">
+<script type="text/x-code" id="t-handshake" data-title="posix::Handshake" data-src="include/zc/direct/rendezvous/handshake.hpp:15-26" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/handshake.hpp#L15-L26">
 enum class Handshake : std::uint32_t {
   kOk = 0,
   kBadName,        // the topic name breaks the naming rules
@@ -1731,7 +1731,7 @@ enum class Handshake : std::uint32_t {
   kBadObjects,     // an object is missing, unsealed, too small or untagged
 };
 </script>
-<script type="text/x-code" id="t-welcome" data-title="TopicServer::welcome" data-src="include/zc/direct/rendezvous/topic_server.hpp:201-263" data-href="../include/zc/direct/rendezvous/topic_server.hpp" data-hl="refuse\(|attach|peer_pidfd|block_ro_">
+<script type="text/x-code" id="t-welcome" data-title="TopicServer::welcome" data-src="include/zc/direct/rendezvous/topic_server.hpp:201-263" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp#L201-L263" data-hl="refuse\(|attach|peer_pidfd|block_ro_">
   // Returns true when the connection is done with (welcomed or refused).
   bool welcome(PublisherT &pub, Waiting &w) {
     detail::Hello   hello{};
@@ -1796,7 +1796,7 @@ enum class Handshake : std::uint32_t {
     return true;
   }
 </script>
-<script type="text/x-code" id="t-watch" data-title="TopicServer::watch: reset on proof of death" data-src="include/zc/direct/rendezvous/topic_server.hpp:181-199" data-href="../include/zc/direct/rendezvous/topic_server.hpp" data-hl="from_pidfd|reset">
+<script type="text/x-code" id="t-watch" data-title="TopicServer::watch: reset on proof of death" data-src="include/zc/direct/rendezvous/topic_server.hpp:181-199" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp#L181-L199" data-hl="from_pidfd|reset">
   // Ends clients whose incarnation is over, and resets slots whose process
   // exited.
   void watch(PublisherT &pub) {
@@ -1817,7 +1817,7 @@ enum class Handshake : std::uint32_t {
     }
   }
 </script>
-<script type="text/x-code" id="t-connect" data-title="TopicClient::connect" data-src="include/zc/direct/rendezvous/topic_client.hpp:74-151" data-href="../include/zc/direct/rendezvous/topic_client.hpp" data-hl="create_sealed|reopen_read_only|kReadOnly">
+<script type="text/x-code" id="t-connect" data-title="TopicClient::connect" data-src="include/zc/direct/rendezvous/topic_client.hpp:74-151" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp#L74-L151" data-hl="create_sealed|reopen_read_only|kReadOnly">
   Handshake connect(const Options &o) {
     if (!is_valid_topic_name(topic_))
       return Handshake::kBadName;
@@ -1897,7 +1897,7 @@ enum class Handshake : std::uint32_t {
     return sub_->state() == SubscriberState::kRefused ? Handshake::kBadObjects : Handshake::kOk;
   }
 </script>
-<script type="text/x-code" id="b-pub-members" data-title="Publisher: every private record" data-src="include/zc/direct/communication/publisher.hpp:379-389" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="membership_|tx_|ledger_">
+<script type="text/x-code" id="b-pub-members" data-title="Publisher: every private record" data-src="include/zc/direct/communication/publisher.hpp:379-389" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L379-L389" data-hl="membership_|tx_|ledger_">
   Block           *block_;
   Pool            *pool_;
   Rendezvous<Cfg> *rendezvous_;
@@ -1910,14 +1910,14 @@ enum class Handshake : std::uint32_t {
   std::array<ChannelTx<Cfg>, kSlots>    tx_{};
   BufferLedger<Tr::kPool, Tr::kWorking> ledger_;
 </script>
-<script type="text/x-code" id="b-offer" data-title="ChannelTx::Offer: what waits in the mailbox" data-src="include/zc/direct/communication/channel_tx.hpp:146-150" data-href="../include/zc/direct/communication/channel_tx.hpp">
+<script type="text/x-code" id="b-offer" data-title="ChannelTx::Offer: what waits in the mailbox" data-src="include/zc/direct/communication/channel_tx.hpp:146-150" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L146-L150">
   struct Offer {
     std::uint16_t desc   = kNone;
     std::uint16_t buffer = kNone;
     std::uint64_t seq    = 0;
   };
 </script>
-<script type="text/x-code" id="b-channel" data-title="ChannelTx: one record per slot" data-src="include/zc/direct/communication/channel_tx.hpp:219-232" data-href="../include/zc/direct/communication/channel_tx.hpp" data-hl="held_|next_seq_|posted_seq_|offer_|delivery_">
+<script type="text/x-code" id="b-channel" data-title="ChannelTx: one record per slot" data-src="include/zc/direct/communication/channel_tx.hpp:219-232" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L219-L232" data-hl="held_|next_seq_|posted_seq_|offer_|delivery_">
   unsigned slot_   = 0;
   Shared  *shared_ = nullptr;
 
@@ -1933,7 +1933,7 @@ enum class Handshake : std::uint32_t {
   Offer         offer_;          // latest delivery: what waits in the mailbox
   ChannelStats  stats_;
 </script>
-<script type="text/x-code" id="b-ledger" data-title="BufferLedger: the only ways a buffer changes role" data-src="include/zc/direct/communication/buffer_ledger.hpp:27-88" data-href="../include/zc/direct/communication/buffer_ledger.hpp" data-hl="in_free_|loaned_|holders_|generation_|loans_out_">
+<script type="text/x-code" id="b-ledger" data-title="BufferLedger: the only ways a buffer changes role" data-src="include/zc/direct/communication/buffer_ledger.hpp:27-88" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp#L27-L88" data-hl="in_free_|loaned_|holders_|generation_|loans_out_">
   // ---- loans: the application writes a buffer
 
   bool working_full() const { return loans_out_ >= kWorking; }
@@ -1997,7 +1997,7 @@ enum class Handshake : std::uint32_t {
     }
   }
 </script>
-<script type="text/x-code" id="b-members-ledger" data-title="BufferLedger: its private records" data-src="include/zc/direct/communication/buffer_ledger.hpp:118-130" data-href="../include/zc/direct/communication/buffer_ledger.hpp" data-hl="in_free_|loaned_|holders_|generation_|free_;|loans_out_">
+<script type="text/x-code" id="b-members-ledger" data-title="BufferLedger: its private records" data-src="include/zc/direct/communication/buffer_ledger.hpp:118-130" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp#L118-L130" data-hl="in_free_|loaned_|holders_|generation_|free_;|loans_out_">
   void push_free(std::uint16_t id) {
     in_free_[id] = true;
     free_.push_back(id);
@@ -2012,7 +2012,7 @@ enum class Handshake : std::uint32_t {
 
   unsigned loans_out_ = 0;
 </script>
-<script type="text/x-code" id="b-check" data-title="Publisher::check_invariants" data-src="include/zc/direct/communication/publisher.hpp:294-310" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="held|audit|in_flight">
+<script type="text/x-code" id="b-check" data-title="Publisher::check_invariants" data-src="include/zc/direct/communication/publisher.hpp:294-310" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L294-L310" data-hl="held|audit|in_flight">
   // Buffer conservation and grant accounting; cheap enough for tests.
   bool check_invariants() const {
     std::array<unsigned, kSlots> per{};
@@ -2031,7 +2031,7 @@ enum class Handshake : std::uint32_t {
     return true;
   }
 </script>
-<script type="text/x-code" id="b-audit" data-title="BufferLedger::audit: exactly one role per buffer" data-src="include/zc/direct/communication/buffer_ledger.hpp:95-115" data-href="../include/zc/direct/communication/buffer_ledger.hpp" data-hl="roles|kPool">
+<script type="text/x-code" id="b-audit" data-title="BufferLedger::audit: exactly one role per buffer" data-src="include/zc/direct/communication/buffer_ledger.hpp:95-115" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp#L95-L115" data-hl="roles|kPool">
   // Buffer conservation: every buffer is exactly one of loaned, free, held,
   // and the counters agree. Adds, per channel, how many buffers it holds to
   // `per_channel`, for the caller to compare with its own count.
@@ -2054,7 +2054,7 @@ enum class Handshake : std::uint32_t {
            free + pinned + loans == kPool;
   }
 </script>
-<script type="text/x-code" id="b-ctor" data-title="Publisher constructor: incarnation and epochs" data-src="include/zc/direct/communication/publisher.hpp:118-144" data-href="../include/zc/direct/communication/publisher.hpp" data-hl="incarnation|restart|fill|kReady">
+<script type="text/x-code" id="b-ctor" data-title="Publisher constructor: incarnation and epochs" data-src="include/zc/direct/communication/publisher.hpp:118-144" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L118-L144" data-hl="incarnation|restart|fill|kReady">
   Publisher(const Wiring &w, const Options &o = Options{})
       : block_(w.block), pool_(w.pool), rendezvous_(o.rendezvous), misuse_(o.on_misuse),
         membership_(w.block) {
@@ -2081,7 +2081,7 @@ enum class Handshake : std::uint32_t {
     h.state.store(static_cast<std::uint32_t>(BlockState::kReady), std::memory_order_release);
   }
 </script>
-<script type="text/x-code" id="b-membership" data-title="Membership: private records of the slots" data-src="include/zc/direct/control/membership.hpp:139-150" data-href="../include/zc/direct/control/membership.hpp" data-hl="phase|epoch|serving_|open_|wakeups_">
+<script type="text/x-code" id="b-membership" data-title="Membership: private records of the slots" data-src="include/zc/direct/control/membership.hpp:139-150" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp#L139-L150" data-hl="phase|epoch|serving_|open_|wakeups_">
   struct Slot {
     const SubscriberBlock *sub   = nullptr;
     ChannelPhase           phase = ChannelPhase::kClosed;
@@ -2095,7 +2095,7 @@ enum class Handshake : std::uint32_t {
   Mask open_    = 0;
   Mask wakeups_ = 0;
 </script>
-<script type="text/x-code" id="b-txring" data-title="TxRing: private arrays, one entry per descriptor" data-src="include/zc/direct/communication/tx_ring.hpp:120-132" data-href="../include/zc/direct/communication/tx_ring.hpp" data-hl="free_\[|state_\[|cookie_\[|free_count_|avail_idx_|last_used_">
+<script type="text/x-code" id="b-txring" data-title="TxRing: private arrays, one entry per descriptor" data-src="include/zc/direct/communication/tx_ring.hpp:120-132" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp#L120-L132" data-hl="free_\[|state_\[|cookie_\[|free_count_|avail_idx_|last_used_">
   enum class State : std::uint8_t { kFree, kPrepared, kExposed };
 
   virtio::Desc          *desc_  = nullptr;
@@ -2110,7 +2110,7 @@ enum class Handshake : std::uint32_t {
   std::uint16_t avail_idx_  = 0;
   std::uint16_t last_used_  = 0;
 </script>
-<script type="text/x-code" id="b-rxring" data-title="RxRing: private records of the subscriber half" data-src="include/zc/direct/communication/rx_ring.hpp:112-122" data-href="../include/zc/direct/communication/rx_ring.hpp" data-hl="held_|in_flight_|last_avail_|used_idx_|broken_">
+<script type="text/x-code" id="b-rxring" data-title="RxRing: private records of the subscriber half" data-src="include/zc/direct/communication/rx_ring.hpp:112-122" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp#L112-L122" data-hl="held_|in_flight_|last_avail_|used_idx_|broken_">
   const virtio::Desc     *desc_  = nullptr;
   const virtio::Avail<N> *avail_ = nullptr;
   virtio::Used<N>        *used_  = nullptr;
@@ -2123,7 +2123,7 @@ enum class Handshake : std::uint32_t {
   bool          broken_     = false;
   std::uint32_t refused_    = 0;
 </script>
-<script type="text/x-code" id="b-state-enum" data-title="SubscriberState and Refusal" data-src="include/zc/direct/control/subscriber_state.hpp:11-20" data-href="../include/zc/direct/control/subscriber_state.hpp">
+<script type="text/x-code" id="b-state-enum" data-title="SubscriberState and Refusal" data-src="include/zc/direct/control/subscriber_state.hpp:11-20" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscriber_state.hpp#L11-L20">
 enum class SubscriberState : std::uint8_t {
   kJoining,       // waiting for the publisher to serve this incarnation
   kServing,       // samples flow
@@ -2135,7 +2135,7 @@ enum class SubscriberState : std::uint8_t {
   kLeft,          // left gracefully
 };
 </script>
-<script type="text/x-code" id="b-sub-members" data-title="Subscriber: every private record" data-src="include/zc/direct/communication/subscriber.hpp:386-395" data-href="../include/zc/direct/communication/subscriber.hpp" data-hl="subscription_|last_seq_|posted_seq_|live_|leaving_">
+<script type="text/x-code" id="b-sub-members" data-title="Subscriber: every private record" data-src="include/zc/direct/communication/subscriber.hpp:386-395" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L386-L395" data-hl="subscription_|last_seq_|posted_seq_|live_|leaving_">
   Wiring                w_;
   Options               opts_;
   MisuseLog             misuse_;
@@ -2147,7 +2147,7 @@ enum class SubscriberState : std::uint8_t {
   IntrusiveList<Sample> live_;
   SubscriberStats       stats_;
 </script>
-<script type="text/x-code" id="b-subscription-members" data-title="Subscription: the join state of one incarnation" data-src="include/zc/direct/control/subscription.hpp:154-161" data-href="../include/zc/direct/control/subscription.hpp" data-hl="epoch_|incarnation_|zero_copy_|publisher_met_|state_">
+<script type="text/x-code" id="b-subscription-members" data-title="Subscription: the join state of one incarnation" data-src="include/zc/direct/control/subscription.hpp:154-161" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp#L154-L161" data-hl="epoch_|incarnation_|zero_copy_|publisher_met_|state_">
   Terms           t_;
   SubscriberState state_               = SubscriberState::kRefused;
   Refusal         refusal_             = Refusal::kNone;
@@ -2157,7 +2157,7 @@ enum class SubscriberState : std::uint8_t {
   std::uint32_t   incarnation_         = 0;
   std::uint32_t   epoch_               = 0;
 </script>
-<script type="text/x-code" id="b-sample-list" data-title="IntrusiveList: the list of live Samples" data-src="include/zc/direct/common/intrusive_list.hpp:14-65" data-href="../include/zc/direct/common/intrusive_list.hpp" data-hl="head_">
+<script type="text/x-code" id="b-sample-list" data-title="IntrusiveList: the list of live Samples" data-src="include/zc/direct/common/intrusive_list.hpp:14-65" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/intrusive_list.hpp#L14-L65" data-hl="head_">
 template <class T> class IntrusiveList {
 public:
   bool empty() const { return head_ == nullptr; }
@@ -2211,7 +2211,7 @@ private:
   T *head_ = nullptr;
 };
 </script>
-<script type="text/x-code" id="o-header" data-title="Layout::Header: the publisher&#x27;s identity" data-src="include/zc/direct/memory/layout.hpp:50-59" data-href="../include/zc/direct/memory/layout.hpp">
+<script type="text/x-code" id="o-header" data-title="Layout::Header: the publisher&#x27;s identity" data-src="include/zc/direct/memory/layout.hpp:50-59" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L50-L59">
   struct Header {
     alignas(kCacheLine) std::atomic<std::uint32_t> state; // BlockState
     std::atomic<std::uint32_t> incarnation;               // bumped by every Publisher on it
@@ -2223,7 +2223,7 @@ private:
     char          topic[kTopicCapacity];
   };
 </script>
-<script type="text/x-code" id="o-channel" data-title="Layout::Channel: the words of one channel" data-src="include/zc/direct/memory/layout.hpp:61-79" data-href="../include/zc/direct/memory/layout.hpp" data-hl="status|wake|dropped|superseded|seq\[">
+<script type="text/x-code" id="o-channel" data-title="Layout::Channel: the words of one channel" data-src="include/zc/direct/memory/layout.hpp:61-79" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L61-L79" data-hl="status|wake|dropped|superseded|seq\[">
   struct Channel {
     // Lifecycle, channel_status(): rarely written, read by the subscriber
     // when it finds nothing. A join quotes the epoch.
@@ -2244,7 +2244,7 @@ private:
     alignas(kCacheLine) std::uint64_t seq[kRing]; // only behind a kLongGap tag
   };
 </script>
-<script type="text/x-code" id="c-indexring" data-title="IndexRing: the FIFO of free buffers" data-src="include/zc/core/index_ring.hpp:13-57" data-href="../include/zc/core/index_ring.hpp">
+<script type="text/x-code" id="c-indexring" data-title="IndexRing: the FIFO of free buffers" data-src="include/zc/core/index_ring.hpp:13-57" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/core/index_ring.hpp#L13-L57">
 template <std::size_t Cap> class IndexRing {
   static_assert(Cap > 0 && Cap < kNone);
 
@@ -2289,7 +2289,7 @@ private:
   std::size_t count_ = 0;
 };
 </script>
-<script type="text/x-code" id="t-socket-addr" data-title="detail::socket_address: an abstract name" data-src="include/zc/direct/posix/unix_socket.hpp:23-33" data-href="../include/zc/direct/posix/unix_socket.hpp" data-hl="sun_path|AF_UNIX">
+<script type="text/x-code" id="t-socket-addr" data-title="detail::socket_address: an abstract name" data-src="include/zc/direct/posix/unix_socket.hpp:23-33" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp#L23-L33" data-hl="sun_path|AF_UNIX">
 inline socklen_t socket_address(std::string_view topic, sockaddr_un &a) {
   std::memset(&a, 0, sizeof a);
   a.sun_family = AF_UNIX;
@@ -2300,7 +2300,7 @@ inline socklen_t socket_address(std::string_view topic, sockaddr_un &a) {
   return static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + name.size());
 }
 </script>
-<script type="text/x-code" id="t-send-fds" data-title="detail::send_with_fds: descriptors travel as ancillary data" data-src="include/zc/direct/posix/unix_socket.hpp:35-56" data-href="../include/zc/direct/posix/unix_socket.hpp" data-hl="SCM_RIGHTS">
+<script type="text/x-code" id="t-send-fds" data-title="detail::send_with_fds: descriptors travel as ancillary data" data-src="include/zc/direct/posix/unix_socket.hpp:35-56" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp#L35-L56" data-hl="SCM_RIGHTS">
 inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const int *fds,
                           std::size_t count) {
   iovec io{const_cast<void *>(data), bytes};
@@ -2324,7 +2324,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
   return ::sendmsg(sock, &m, MSG_NOSIGNAL) == static_cast<ssize_t>(bytes);
 }
 </script>
-<script type="text/x-code" id="t-ctor" data-title="TopicServer constructor: objects and the listening socket" data-src="include/zc/direct/rendezvous/topic_server.hpp:63-99" data-href="../include/zc/direct/rendezvous/topic_server.hpp" data-hl="create_sealed|reopen_read_only|SOCK_|bind|listen">
+<script type="text/x-code" id="t-ctor" data-title="TopicServer constructor: objects and the listening socket" data-src="include/zc/direct/rendezvous/topic_server.hpp:63-99" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp#L63-L99" data-hl="create_sealed|reopen_read_only|SOCK_|bind|listen">
   explicit TopicServer(std::string topic, const Options &o = Options{})
       : topic_(std::move(topic)), opts_(o) {
     if (!is_valid_topic_name(topic_)) {
@@ -2362,7 +2362,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
     }
   }
 </script>
-<script type="text/x-code" id="t-pending" data-title="TopicServer::pending: the countdown" data-src="include/zc/direct/rendezvous/topic_server.hpp:119-128" data-href="../include/zc/direct/rendezvous/topic_server.hpp" data-hl="countdown_">
+<script type="text/x-code" id="t-pending" data-title="TopicServer::pending: the countdown" data-src="include/zc/direct/rendezvous/topic_server.hpp:119-128" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp#L119-L128" data-hl="countdown_">
   // Rendezvous: the real work happens every poll_every-th collect().
   bool pending() const override {
     if (--countdown_ != 0)
@@ -2372,7 +2372,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
     return ok();
   }
 </script>
-<script type="text/x-code" id="t-records" data-title="TopicServer: Client and Waiting records" data-src="include/zc/direct/rendezvous/topic_server.hpp:156-169" data-href="../include/zc/direct/rendezvous/topic_server.hpp">
+<script type="text/x-code" id="t-records" data-title="TopicServer: Client and Waiting records" data-src="include/zc/direct/rendezvous/topic_server.hpp:156-169" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp#L156-L169">
   struct Client {
     Fd      sock;
     Fd      pidfd;
@@ -2388,7 +2388,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
     Clock::time_point since;
   };
 </script>
-<script type="text/x-code" id="t-server-members" data-title="TopicServer: members" data-src="include/zc/direct/rendezvous/topic_server.hpp:287-299" data-href="../include/zc/direct/rendezvous/topic_server.hpp">
+<script type="text/x-code" id="t-server-members" data-title="TopicServer: members" data-src="include/zc/direct/rendezvous/topic_server.hpp:287-299" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp#L287-L299">
   Mapping block_map_;
   Mapping pool_map_;
   Fd      block_ro_;
@@ -2403,7 +2403,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
 
   mutable unsigned countdown_ = 1;
 </script>
-<script type="text/x-code" id="t-client-members" data-title="TopicClient: members" data-src="include/zc/direct/rendezvous/topic_client.hpp:154-163" data-href="../include/zc/direct/rendezvous/topic_client.hpp" data-hl="sub_">
+<script type="text/x-code" id="t-client-members" data-title="TopicClient: members" data-src="include/zc/direct/rendezvous/topic_client.hpp:154-163" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp#L154-L163" data-hl="sub_">
   Handshake   status_ = Handshake::kProtocol;
   unsigned    slot_   = 0;
 
@@ -2415,7 +2415,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
 
   std::optional<SubscriberT> sub_; // last: destroyed first, while still mapped
 </script>
-<script type="text/x-code" id="l-members" data-title="LocalDomain: members" data-src="include/zc/direct/rendezvous/local_domain.hpp:263-272" data-href="../include/zc/direct/rendezvous/local_domain.hpp">
+<script type="text/x-code" id="l-members" data-title="LocalDomain: members" data-src="include/zc/direct/rendezvous/local_domain.hpp:263-272" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp#L263-L272">
   std::array<std::atomic<bool>, kSlots>           claimed_{};
   std::array<std::atomic<Registration *>, kSlots> pending_{};
 
@@ -2427,7 +2427,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
   std::mutex    mutex_; // guards all_ and recycling
   Registration *all_ = nullptr;
 </script>
-<script type="text/x-code" id="l-registration" data-title="LocalDomain::Registration: one subscriber incarnation" data-src="include/zc/direct/rendezvous/local_domain.hpp:179-191" data-href="../include/zc/direct/rendezvous/local_domain.hpp">
+<script type="text/x-code" id="l-registration" data-title="LocalDomain::Registration: one subscriber incarnation" data-src="include/zc/direct/rendezvous/local_domain.hpp:179-191" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp#L179-L191">
     LocalDomain *domain;
     unsigned     slot = 0;
 
@@ -2442,7 +2442,7 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
 
     Registration *next = nullptr;
 </script>
-<script type="text/x-code" id="a-seq" data-title="Seq and Str: offsets, never pointers" data-src="include/zc/direct/memory/arena.hpp:25-31" data-href="../include/zc/direct/memory/arena.hpp">
+<script type="text/x-code" id="a-seq" data-title="Seq and Str: offsets, never pointers" data-src="include/zc/direct/memory/arena.hpp:25-31" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp#L25-L31">
 // A field of a sample: `count` elements of T, `offset` bytes from the start of
 // the sample.
 template <class T> struct Seq {
@@ -2451,7 +2451,7 @@ template <class T> struct Seq {
 };
 using Str = Seq<char>; // UTF-8 bytes, not NUL-terminated
 </script>
-<script type="text/x-code" id="a-view" data-title="SampleView::view" data-src="include/zc/direct/memory/arena.hpp:60-77" data-href="../include/zc/direct/memory/arena.hpp" data-hl="load_once|return std::nullopt">
+<script type="text/x-code" id="a-view" data-title="SampleView::view" data-src="include/zc/direct/memory/arena.hpp:60-77" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp#L60-L77" data-hl="load_once|return std::nullopt">
   // The elements of `field`, or nullopt when they are not entirely inside the
   // sample, misaligned, or more than `max_count`.
   template <class T>
@@ -2471,7 +2471,7 @@ using Str = Seq<char>; // UTF-8 bytes, not NUL-terminated
     return Span<T>(reinterpret_cast<const T *>(base_ + f.offset), f.count);
   }
 </script>
-<script type="text/x-code" id="a-arena" data-title="Arena::allocate" data-src="include/zc/direct/memory/arena.hpp:97-122" data-href="../include/zc/direct/memory/arena.hpp">
+<script type="text/x-code" id="a-arena" data-title="Arena::allocate" data-src="include/zc/direct/memory/arena.hpp:97-122" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp#L97-L122">
 // Bump allocator over one loaned buffer: places variable parts after the fixed
 // part and sets the fields that point at them. Nothing is ever freed; the
 // whole arena goes with the sample.
@@ -2499,7 +2499,7 @@ public:
     return reinterpret_cast<T *>(base_ + start);
   }
 </script>
-<script type="text/x-code" id="ty-topic" data-title="TypedTopic: the rules of a typed topic" data-src="include/zc/direct/typed/typed.hpp:44-66" data-href="../include/zc/direct/typed/typed.hpp">
+<script type="text/x-code" id="ty-topic" data-title="TypedTopic: the rules of a typed topic" data-src="include/zc/direct/typed/typed.hpp:44-66" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L44-L66">
 // The rules a typed topic must satisfy, checked once.
 template <class Topic> struct TypedTopic {
   using Type = typename Topic::Type;
@@ -2524,7 +2524,7 @@ template <class Topic> struct TypedTopic {
   }
 };
 </script>
-<script type="text/x-code" id="ty-loan" data-title="TypedPublisher::Loan" data-src="include/zc/direct/typed/typed.hpp:80-103" data-href="../include/zc/direct/typed/typed.hpp" data-hl="Arena|new \(">
+<script type="text/x-code" id="ty-loan" data-title="TypedPublisher::Loan" data-src="include/zc/direct/typed/typed.hpp:80-103" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L80-L103" data-hl="Arena|new \(">
   // A Type under construction, value-initialised in the loaned buffer, with
   // the arena for its variable parts behind it.
   class Loan {
@@ -2550,7 +2550,7 @@ template <class Topic> struct TypedTopic {
     Arena              arena_;
   };
 </script>
-<script type="text/x-code" id="ty-take" data-title="TypedSubscriber::take" data-src="include/zc/direct/typed/typed.hpp:171-191" data-href="../include/zc/direct/typed/typed.hpp" data-hl="rejected_|validate">
+<script type="text/x-code" id="ty-take" data-title="TypedSubscriber::take" data-src="include/zc/direct/typed/typed.hpp:171-191" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L171-L191" data-hl="rejected_|validate">
   // Zero copy. Samples too small for Type, or whose variable parts are
   // malformed, are given back and counted in rejected().
   std::optional<Sample> take() {
@@ -2573,7 +2573,7 @@ template <class Topic> struct TypedTopic {
     return std::nullopt;
   }
 </script>
-<script type="text/x-code" id="ty-snapshot" data-title="TypedSubscriber::take_snapshot" data-src="include/zc/direct/typed/typed.hpp:193-207" data-href="../include/zc/direct/typed/typed.hpp" data-hl="take_copy|validate">
+<script type="text/x-code" id="ty-snapshot" data-title="TypedSubscriber::take_snapshot" data-src="include/zc/direct/typed/typed.hpp:193-207" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L193-L207" data-hl="take_copy|validate">
   // Copies the next (queue) or newest (latest) sample into `into` and checks
   // the copy. The way to read a publisher of lower integrity.
   bool take_snapshot(Snapshot &into) {
@@ -2590,7 +2590,7 @@ template <class Topic> struct TypedTopic {
     return false;
   }
 </script>
-<script type="text/x-code" id="n-check" data-title="check_topic_name" data-src="include/zc/direct/config/topic_name.hpp:75-118" data-href="../include/zc/direct/config/topic_name.hpp">
+<script type="text/x-code" id="n-check" data-title="check_topic_name" data-src="include/zc/direct/config/topic_name.hpp:75-118" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp#L75-L118">
 constexpr TopicNameCheck check_topic_name(std::string_view name) {
   using E = TopicNameError;
 
@@ -2636,7 +2636,7 @@ constexpr TopicNameCheck check_topic_name(std::string_view name) {
   return {};
 }
 </script>
-<script type="text/x-code" id="x-seal" data-title="posix/pages.hpp" data-src="include/zc/direct/posix/pages.hpp:1-87" data-href="../include/zc/direct/posix/pages.hpp">
+<script type="text/x-code" id="x-seal" data-title="posix/pages.hpp" data-src="include/zc/direct/posix/pages.hpp:1-87" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/pages.hpp#L1-L87">
 // Page-granular memory services.
 //
 //   PageMemory  zeroed, page-aligned memory: page alignment lets kSealPublished protect single buffers.
@@ -2725,8 +2725,8 @@ inline bool protect(void *p, std::size_t bytes, bool writable) {
 
 } // namespace zc::direct::detail
 </script>
-<script type="text/x-code" id="i-demo" data-title="idl/demo.zidl" data-src="idl/demo.zidl:1-54" data-href="../idl/demo.zidl">
-// Example interface for zc::direct; see docs/zc_direct.html, section "IDL".
+<script type="text/x-code" id="i-demo" data-title="idl/demo.zidl" data-src="idl/demo.zidl:1-54" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl#L1-L54">
+// Example interface for zc::direct; see zc_direct.html in zec_docs, section "IDL".
 // Regenerate with:  python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp
 package demo;
 
@@ -2781,7 +2781,7 @@ topic PointCloudTopic : PointCloud {
   working = 2;
 }
 </script>
-<script type="text/x-code" id="i-gen-struct" data-title="Generated: PointCloud and its layout proof" data-src="idl/demo.zidl.hpp:57-70" data-href="../idl/demo.zidl.hpp">
+<script type="text/x-code" id="i-gen-struct" data-title="Generated: PointCloud and its layout proof" data-src="idl/demo.zidl.hpp:57-70" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp#L57-L70">
 struct PointCloud {
   std::uint64_t stamp_ns;
   Vec3 origin;
@@ -2797,7 +2797,7 @@ static_assert(offsetof(PointCloud, points) == 20);
 static_assert(offsetof(PointCloud, detections) == 28);
 static_assert(offsetof(PointCloud, source) == 36);
 </script>
-<script type="text/x-code" id="i-gen-validate" data-title="Generated: validate(PointCloud)" data-src="idl/demo.zidl.hpp:88-105" data-href="../idl/demo.zidl.hpp">
+<script type="text/x-code" id="i-gen-validate" data-title="Generated: validate(PointCloud)" data-src="idl/demo.zidl.hpp:88-105" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp#L88-L105">
 // Checks what a reader cannot trust in a PointCloud: variable parts and enum values.
 inline bool validate(const PointCloud &v, const zc::direct::SampleView &view) {
   (void)view;
@@ -2817,7 +2817,7 @@ inline bool validate(const PointCloud &v, const zc::direct::SampleView &view) {
   return true;
 }
 </script>
-<script type="text/x-code" id="i-gen-topic" data-title="Generated: PointCloudTopic" data-src="idl/demo.zidl.hpp:122-135" data-href="../idl/demo.zidl.hpp">
+<script type="text/x-code" id="i-gen-topic" data-title="Generated: PointCloudTopic" data-src="idl/demo.zidl.hpp:122-135" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp#L122-L135">
 struct PointCloudTopic {
   using Type = PointCloud;
   static constexpr std::string_view kName = "/perception/lidar/points";
@@ -2833,7 +2833,7 @@ struct PointCloudTopic {
   }
 };
 </script>
-<script type="text/x-code" id="z-topic" data-title="zidl.py: buffer size and type id" data-src="tools/zidl/zidl.py:436-444" data-href="../tools/zidl/zidl.py">
+<script type="text/x-code" id="z-topic" data-title="zidl.py: buffer size and type id" data-src="tools/zidl/zidl.py:436-444" data-href="https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.py#L436-L444">
     t = {"kind": "struct", "name": topic["type"]}
     fixed = model.layouts[topic["type"]]["size"]
     need = fixed + model.dynamic_bytes(t)
@@ -2844,7 +2844,7 @@ struct PointCloudTopic {
             "ring": ring, "pool": pool, "integrity": INTEGRITY[integrity], "seal": seal == "true",
             "buffer": buffer, "type_id": fnv1a64(model.canonical(t))}
 </script>
-<script type="text/x-code" id="e-thread" data-title="examples/thread_pubsub.cpp" data-src="examples/thread_pubsub.cpp:74-109" data-href="../examples/thread_pubsub.cpp" data-hl="subscribe|publisher\(\)|wait_for|kLatest">
+<script type="text/x-code" id="e-thread" data-title="examples/thread_pubsub.cpp" data-src="examples/thread_pubsub.cpp:74-109" data-href="https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp#L74-L109" data-hl="subscribe|publisher\(\)|wait_for|kLatest">
   zd::LocalDomain<Cfg>       domain("/demo/readings");
   auto                       pub = domain.publisher();
   std::atomic<std::uint64_t> published{0};
@@ -2882,7 +2882,7 @@ struct PointCloudTopic {
   });
 
 </script>
-<script type="text/x-code" id="e-ipc-client" data-title="examples/process_pubsub.cpp: subscriber process" data-src="examples/process_pubsub.cpp:67-94" data-href="../examples/process_pubsub.cpp" data-hl="Client client|take\(\)|publisher_alive">
+<script type="text/x-code" id="e-ipc-client" data-title="examples/process_pubsub.cpp: subscriber process" data-src="examples/process_pubsub.cpp:67-94" data-href="https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp#L67-L94" data-hl="Client client|take\(\)|publisher_alive">
 // Reads until sample kSamples (or the publisher is gone). Exit code: 0 all
 // intact and in order, 1 damaged or out of order, 2 not subscribed, 3 nothing.
 int read_to_the_end(const std::string &topic, std::uint32_t slot) {
@@ -2912,7 +2912,7 @@ int read_to_the_end(const std::string &topic, std::uint32_t slot) {
   return bad != 0 ? 1 : received == 0 ? 3 : 0;
 }
 </script>
-<script type="text/x-code" id="e-ipc-server" data-title="examples/process_pubsub.cpp: publisher process" data-src="examples/process_pubsub.cpp:166-195" data-href="../examples/process_pubsub.cpp" data-hl="TopicServer|publisher\(\)|loan\(\)|publish\(">
+<script type="text/x-code" id="e-ipc-server" data-title="examples/process_pubsub.cpp: publisher process" data-src="examples/process_pubsub.cpp:166-195" data-href="https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp#L166-L195" data-hl="TopicServer|publisher\(\)|loan\(\)|publish\(">
   zp::TopicServer<Cfg> server(topic);
   if (!server.ok()) {
     std::fprintf(stderr, "%s\n", server.error().c_str());
@@ -2944,7 +2944,7 @@ int read_to_the_end(const std::string &topic, std::uint32_t slot) {
       (void)pub.publish(std::move(loan), sizeof m);
     }
 </script>
-<script type="text/x-code" id="e-typed-cloud" data-title="examples/typed_pubsub.cpp: a PointCloud" data-src="examples/typed_pubsub.cpp:49-76" data-href="../examples/typed_pubsub.cpp" data-hl="allocate|assign|view\(|text\(">
+<script type="text/x-code" id="e-typed-cloud" data-title="examples/typed_pubsub.cpp: a PointCloud" data-src="examples/typed_pubsub.cpp:49-76" data-href="https://github.com/obradovicn/zc/blob/master/examples/typed_pubsub.cpp#L49-L76" data-hl="allocate|assign|view\(|text\(">
     Pair<demo::PointCloudTopic> t;
 
     auto loan      = t.pub.loan();
@@ -2974,7 +2974,7 @@ int read_to_the_end(const std::string &topic, std::uint32_t slot) {
                (*dets)[1].health == demo::Health::degraded && src && *src == "roof",
            "1000 points, 2 detections and the source read in place");
 </script>
-<script type="text/x-code" id="t-forged" data-title="test: direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held" data-src="tests/direct/control/test_lifecycle.cpp:54-76" data-href="../tests/direct/control/test_lifecycle.cpp">
+<script type="text/x-code" id="t-forged" data-title="test: direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held" data-src="tests/direct/control/test_lifecycle.cpp:54-76" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp#L54-L76">
 ZT_TEST(direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held) {
   Manual      m;
   Incarnation bad_objects, good_objects;
@@ -2999,7 +2999,7 @@ ZT_TEST(direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held
   ZT_CHECK(m.pub.check_invariants());
 }
 </script>
-<script type="text/x-code" id="t-mailbox" data-title="test: direct_a_corrupted_mailbox_cuts_off_only_that_channel" data-src="tests/direct/control/test_lifecycle.cpp:78-93" data-href="../tests/direct/control/test_lifecycle.cpp">
+<script type="text/x-code" id="t-mailbox" data-title="test: direct_a_corrupted_mailbox_cuts_off_only_that_channel" data-src="tests/direct/control/test_lifecycle.cpp:78-93" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp#L78-L93">
 ZT_TEST(direct_a_corrupted_mailbox_cuts_off_only_that_channel) {
   Manual      m;
   Incarnation bad_objects, good_objects;
@@ -3017,7 +3017,7 @@ ZT_TEST(direct_a_corrupted_mailbox_cuts_off_only_that_channel) {
   ZT_CHECK(m.pub.check_invariants());
 }
 </script>
-<script type="text/x-code" id="t-stale" data-title="test: direct_a_stale_incarnation_cannot_disturb_its_successor" data-src="tests/direct/control/test_lifecycle.cpp:95-120" data-href="../tests/direct/control/test_lifecycle.cpp">
+<script type="text/x-code" id="t-stale" data-title="test: direct_a_stale_incarnation_cannot_disturb_its_successor" data-src="tests/direct/control/test_lifecycle.cpp:95-120" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp#L95-L120">
 ZT_TEST(direct_a_stale_incarnation_cannot_disturb_its_successor) {
   Manual      m;
   Incarnation old_objects;
@@ -3045,7 +3045,7 @@ ZT_TEST(direct_a_stale_incarnation_cannot_disturb_its_successor) {
   ZT_CHECK(m.pub.check_invariants());
 }
 </script>
-<script type="text/x-code" id="t-restart" data-title="test: direct_a_publisher_restart_is_noticed_by_its_subscribers" data-src="tests/direct/communication/test_publisher.cpp:300-311" data-href="../tests/direct/communication/test_publisher.cpp">
+<script type="text/x-code" id="t-restart" data-title="test: direct_a_publisher_restart_is_noticed_by_its_subscribers" data-src="tests/direct/communication/test_publisher.cpp:300-311" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp#L300-L311">
 ZT_TEST(direct_a_publisher_restart_is_noticed_by_its_subscribers) {
   LocalDomain<Small> d("/test/restart");
   auto               sub = d.subscribe(0);
@@ -3059,7 +3059,7 @@ ZT_TEST(direct_a_publisher_restart_is_noticed_by_its_subscribers) {
   ZT_CHECK(sub.refresh() == SubscriberState::kPublisherGone);
 }
 </script>
-<script type="text/x-code" id="t-drain" data-title="test: direct_samples_published_before_the_publisher_stops_are_still_taken" data-src="tests/direct/communication/test_publisher.cpp:313-335" data-href="../tests/direct/communication/test_publisher.cpp">
+<script type="text/x-code" id="t-drain" data-title="test: direct_samples_published_before_the_publisher_stops_are_still_taken" data-src="tests/direct/communication/test_publisher.cpp:313-335" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp#L313-L335">
 ZT_TEST(direct_samples_published_before_the_publisher_stops_are_still_taken) {
   LocalDomain<Small> d("/test/drain");
   auto               queue  = d.subscribe(0);
@@ -3084,7 +3084,7 @@ ZT_TEST(direct_samples_published_before_the_publisher_stops_are_still_taken) {
   ZT_CHECK(!latest.take() && latest.state() == SubscriberState::kPublisherGone);
 }
 </script>
-<script type="text/x-code" id="t-cannot-write" data-title="test: posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared" data-src="tests/direct/posix/test_posix.cpp:89-156" data-href="../tests/direct/posix/test_posix.cpp">
+<script type="text/x-code" id="t-cannot-write" data-title="test: posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared" data-src="tests/direct/posix/test_posix.cpp:89-156" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/posix/test_posix.cpp#L89-L156">
 ZT_TEST(posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared) {
   const std::string topic = unique_topic("isolation");
 

@@ -11,9 +11,11 @@ A sequence diagram is {parts, steps}. Every element has a title, a description `
 
 Block kinds: app (application code), lib (a library object in a thread), pubmem (shared, written by
 the publisher), submem (shared, written by one subscriber), mail (written by both), kernel, private
-(memory of one party only), build (build-time artefacts), state (a state of a state machine).
-Group kinds: process, thread, memory, kernel, build.
-Arrow kinds: call, write, read, signal, flow.
+(memory of one party only), build (build-time artefacts), state (a state of a state machine); in
+idl.html also spec (a file written by people) and tool (a step of the tool).
+Group kinds: process, thread, memory, kernel, build; in idl.html also spec.
+Arrow kinds: call, write, read, signal, flow. An arrow without a drawn label (in a narrow gap)
+names itself with `t`.
 """
 import copy
 import re

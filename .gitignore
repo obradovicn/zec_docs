@@ -1,1 +1,3 @@
-*__pycache__*
+# Ignore Python bytecode cache everywhere
+__pycache__/
+*.pyc

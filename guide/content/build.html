@@ -25,7 +25,6 @@ of the library. Every guarantee on this page links to the tests that check it.</
 <li><code>zc_overcommit_refused</code>: a Config whose pool is below the isolation minimum must not compile.</li>
 <li><code>zidl_generated_header_is_current</code>, <code>zidl_tests</code>: the IDL generator.</li>
 <li><code>mvp_*</code> and the three examples: every program of this page runs and checks its own result.</li>
-<li><code>docs_index_is_current</code>: this page is what <code>guide/gen.py</code> makes of the sources.</li>
 </ul>
 
 <h3>Benchmarks</h3>
@@ -35,14 +34,25 @@ CPU_A=9 CPU_B=10 REPS=5 bench/run_pingpong_vs_iceoryx2.sh   # builds iceoryx2 fr
 the cores up first.</p>
 
 <h3>This page</h3>
-<p><code>index.html</code> is generated; do not edit it. Change the sources, or the texts in
-<code>guide/</code>, and run:</p>
-<pre class="code plain">python3 guide/gen.py            # writes index.html
-python3 guide/gen.py --check    # exit 1 when index.html is stale (ctest does this)</pre>
+<p>This page, the design internals and the IDL draft are generated in the documentation repository, zec_docs; do not
+edit <code>index.html</code>, <code>zc_direct.html</code> or <code>idl.html</code>. Change the sources, or the texts in
+<code>guide/</code>, <code>src/</code> and <code>idl/</code>, and run in zec_docs:</p>
+<pre class="code plain">python3 src/gen.py              # writes zc_direct.html, the design internals
+python3 idl/gen.py              # writes idl.html, the IDL draft
+python3 guide/gen.py            # writes index.html; its file table counts the lines of the other two
+python3 src/gen.py --check      # exit 1 when zc_direct.html is stale
+python3 idl/gen.py --check      # exit 1 when idl.html is stale
+python3 guide/gen.py --check    # exit 1 when index.html is stale</pre>
 <p>The generator fails when a public declaration of the headers has no entry in the API reference, when an entry
 names something that no longer exists, when a snippet's anchor line is gone, or when a diagram refers to an unknown
-element. Source links point to the repository named in <code>guide/site.json</code>:</p>
-<pre class="code plain">{ "repository": "https://github.com/OWNER/zec_direct", "ref": "main" }</pre>
-<p>With an empty <code>repository</code>, links point into the local checkout. The design internals (protocols,
-bookkeeping, performance experiments) are documented in <a href="zc_direct.html">docs/zc_direct.html</a>.</p>
+element. The generators of this page and of the design internals take the checkout of zec_direct, and the repository
+that source links point to, from <code>guide/site.json</code>:</p>
+<pre class="code plain">{ "repository": "https://github.com/OWNER/zec_direct", "ref": "main", "source": "../../zec_direct",
+  "docs_repository": "https://github.com/OWNER/zec_docs", "docs_ref": "main" }</pre>
+<p><code>source</code> is the checkout, relative to <code>site.json</code>; <code>--source</code> or
+<code>ZEC_DIRECT_ROOT</code> override it, and without any of them the generators look for <code>zec_direct</code> next to
+zec_docs. With an empty <code>repository</code>, links point into the local checkout. The IDL draft quotes files of
+zec_docs itself, which <code>docs_repository</code> names; its numbers come from a prototype that
+<code>idl/prototype/run.sh</code> runs, and which needs Lua 5.4. The design internals (protocols, bookkeeping,
+performance experiments) are documented in <a href="zc_direct.html">zc_direct.html</a>.</p>
 </section>

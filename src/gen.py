@@ -1,18 +1,58 @@
 #!/usr/bin/env python3
-"""Builds docs/zc_direct.html: content, diagrams and code snippets taken from the
-sources at build time, benchmark tables from bench_final.json.
-Run from anywhere: python3 docs/src/gen.py"""
+"""Builds zc_direct.html, the design page of zec_direct: content, diagrams and code snippets taken
+from the sources at build time, benchmark tables from bench_final.json.
+
+    python3 src/gen.py           write zc_direct.html
+    python3 src/gen.py --check   exit 1 when zc_direct.html is not what the sources give
+
+The sources and the source links are those of the guide: the zec_direct checkout and the
+repository that guide/site.json names (see guide/gen.py).
+"""
+import argparse
 import html
 import json
+import os
 import pathlib
 import re
 import statistics as st
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
-OUT = ROOT / "docs" / "zc_direct.html"
+DOCS = HERE.parent  # the documentation repository: index.html, zc_direct.html, src/, guide/
+OUT = DOCS / "zc_direct.html"
 BENCH = json.loads((HERE / "bench_final.json").read_text())
+
+SITE_JSON = DOCS / "guide" / "site.json"
+SITE = json.loads(SITE_JSON.read_text())
+REPO = SITE.get("repository", "").strip().rstrip("/")
+REF = SITE.get("ref", "main").strip() or "main"
+
+ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+ap.add_argument("--check", action="store_true", help="do not write; exit 1 when zc_direct.html is stale")
+ap.add_argument("--source", help="the zec_direct checkout (default: see guide/site.json, ../zec_direct)")
+ARGS = ap.parse_args()
+# As in guide/gen.py: --source or $ZEC_DIRECT_ROOT (relative to the working directory), "source" in
+# site.json (relative to site.json), or ../zec_direct next to the documentation repository.
+if ARGS.source or os.environ.get("ZEC_DIRECT_ROOT"):
+    ROOT = pathlib.Path(ARGS.source or os.environ["ZEC_DIRECT_ROOT"]).expanduser().resolve()
+elif SITE.get("source"):
+    ROOT = (SITE_JSON.parent / pathlib.Path(SITE["source"]).expanduser()).resolve()
+else:
+    ROOT = DOCS.parent / "zec_direct"
+if not ROOT.is_dir():
+    print(f"gen.py: zec_direct checkout not found at {ROOT}; use --source", file=sys.stderr)
+    sys.exit(2)
+
+
+def href(path, first=None, last=None):
+    # A file or folder of zec_direct: in the repository of site.json, or in the local checkout.
+    if not REPO:
+        return ROOT.as_uri() + "/" + path
+    anchor = ""
+    if first:
+        anchor = f"#L{first}" + (f"-L{last}" if last and last != first else "")
+    kind = "tree" if (ROOT / path).is_dir() else "blob"
+    return f"{REPO}/{kind}/{REF}/{path.rstrip('/')}{anchor}"
 
 # ------------------------------------------------------------------ snippets
 
@@ -328,7 +368,7 @@ def snippets_html():
     out = []
     for sid, title, path, s, e, hl, text in SNIPPETS:
         attrs = (f'id="{sid}" data-title="{html.escape(title)}" '
-                 f'data-src="{html.escape(path)}:{s}-{e}" data-href="../{html.escape(path)}"')
+                 f'data-src="{html.escape(path)}:{s}-{e}" data-href="{html.escape(href(path, s, e))}"')
         if hl:
             attrs += f' data-hl="{html.escape(hl)}"'
         out.append(f'<script type="text/x-code" {attrs}>\n{text}\n</script>')
@@ -579,9 +619,9 @@ FILES = [
  ("bench/run_pingpong_vs_iceoryx2.sh", "builds iceoryx2's benchmark and runs both side by side"),
  ("bench/bench_floor.cpp", "the hardware floor: one cache line passed between two cores"),
 ]
-FILES_TABLE = ("<table><tr><th>File (under the project root)</th><th class='num'>lines</th><th>Contents</th></tr>" +
+FILES_TABLE = ("<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr>" +
                "".join(f"<tr><th colspan='3'>{html.escape(p[3:])}</th></tr>" if d is None else
-                       f"<tr><td><a href='../{p}'><code>{p}</code></a></td><td class='num'>{len((ROOT / p).read_text().splitlines())}</td><td>{html.escape(d)}</td></tr>"
+                       f"<tr><td><a href='{html.escape(href(p))}'><code>{p}</code></a></td><td class='num'>{len((ROOT / p).read_text().splitlines())}</td><td>{html.escape(d)}</td></tr>"
                        for p, d in FILES) + "</table>")
 
 DIRECT_TESTS = sum(len(re.findall(r"^ZT_TEST\(", f.read_text(), re.M))
@@ -610,6 +650,16 @@ if "<!--BOOKKEEPING-->" not in body:
 body = body.replace("<!--BOOKKEEPING-->", (HERE / "content_book.html").read_text())
 for k, v in VALUES.items():
     body = body.replace("{{" + k + "}}", v)
+
+
+def library_link(m):
+    # {{HREF:path}} in the content: a link to a file or folder of zec_direct, which must exist.
+    if not (ROOT / m.group(1)).exists():
+        sys.exit(f"the content links to {m.group(1)}, which zec_direct does not have")
+    return html.escape(href(m.group(1)))
+
+
+body = re.sub(r"\{\{HREF:([\w./-]+)\}\}", library_link, body)
 body = re.sub(r"<code>([a-z0-9]+(?:_[a-z0-9]+){3,})</code>",
               lambda m: "<code>" + m.group(1).replace("_", "_<wbr>") + "</code>", body)
 left = re.findall(r"\{\{\w+\}\}", body)
@@ -653,6 +703,10 @@ page = f"""<!DOCTYPE html>
 </body>
 </html>
 """
-OUT.parent.mkdir(exist_ok=True)
+if ARGS.check:
+    if not OUT.exists() or OUT.read_text() != page:
+        print("zc_direct.html is not current: run python3 src/gen.py", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(0)
 OUT.write_text(page)
 print(f"wrote {OUT} ({len(page)} bytes, {len(SNIPPETS)} snippets, unused: {sorted(known - refs)})")

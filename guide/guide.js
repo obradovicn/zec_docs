@@ -1,4 +1,4 @@
-/* docs/index.html: diagrams, code snippets, search. No dependencies; the data comes from gen.py. */
+/* index.html and idl.html: diagrams, code snippets, search. No dependencies; the data comes from gen.py. */
 (function () {
   "use strict";
 
@@ -70,6 +70,12 @@
   const HASH_KW = ("def return if elif else for in while import from as class not and or None True False with " +
     "set option foreach endforeach add_test add_executable add_library target_link_libraries " +
     "target_compile_options function endfunction").split(" ");
+  const LUA_KW = ("and break do else elseif end false for function goto if in local nil not or repeat return then " +
+    "true until while").split(" ");
+  // The vocabulary of the IDL draft (idl.html): highlighted like types.
+  const LUA_DSL = ("namespace import record repr interface event field method access deploy instance process spare " +
+    "integer real time text enum bool optional list map columns sorted_columns inline_text " +
+    "u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 unorm8 unorm16 bit").split(" ");
 
   function cLike(keywords) {
     return {
@@ -99,10 +105,34 @@
       ].join("|"), "gm"),
       cls: ["tk-c", "tk-s", "tk-n", "tk-k", "tk-f"],
     },
+    lua: {
+      rx: new RegExp([
+        "(--\\[\\[[\\s\\S]*?\\]\\]|--[^\\n]*)",
+        "(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|\\[\\[[\\s\\S]*?\\]\\])",
+        "(\\b0[xX][0-9A-Fa-f]+\\b|\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b)",
+        "\\b(" + LUA_KW.join("|") + ")\\b",
+        "\\b(" + LUA_DSL.join("|") + ")\\b",
+        "(\\b[A-Za-z_]\\w*(?=\\s*\\())",
+      ].join("|"), "gm"),
+      cls: ["tk-c", "tk-s", "tk-n", "tk-k", "tk-t", "tk-f"],
+    },
+    // The output of a tool: headings, file:line, quoted text, 64-bit ids, numbers.
+    out: {
+      rx: new RegExp([
+        "(^[ \\t]*==[^\\n]*)",
+        "([\\w./-]+\\.(?:lua|hpp|cpp):\\d+)",
+        "(\"[^\"\\n]*\")",
+        "(\\b[0-9a-f]{16}\\b)",
+        "(\\b\\d+(?:\\.\\d+)?%?)",
+      ].join("|"), "gm"),
+      cls: ["tk-k", "tk-t", "tk-s", "tk-p", "tk-n"],
+    },
   };
 
   function langOf(path) {
     if (/\.zidl$/.test(path)) return "zidl";
+    if (/\.lua$/.test(path)) return "lua";
+    if (/\.out$/.test(path)) return "out";
     if (/\.(py|sh|txt|json5?)$/.test(path) || /CMakeLists/.test(path)) return "hash";
     return "c";
   }
@@ -181,7 +211,7 @@
     app: "application code", lib: "library object", pubmem: "written by the publisher",
     submem: "written by one subscriber", mail: "written by both sides", kernel: "kernel object",
     private: "private memory", build: "build time", state: "state", final: "final state", spare: "unused",
-    process: "process", thread: "thread", memory: "memory",
+    process: "process", thread: "thread", memory: "memory", spec: "written by people", tool: "the tool, every build",
   };
   const ARROW_NAME = { call: "call", write: "writes", read: "reads", signal: "socket, futex or signal", flow: "transition" };
 
@@ -291,7 +321,7 @@
         box.setAttribute("width", f.width + 8);
         box.setAttribute("height", 18);
       }
-      svg("title", { text: a.label || "" }, node);
+      svg("title", { text: a.label || a.t || "" }, node);
       items.set(a.id, { node, item: a, type: "arrow", line });
     }
 
@@ -330,7 +360,8 @@
       return id;
     };
     if (it.type === "arrow") {
-      return { title: it.item.label || "", kind: ARROW_NAME[it.item.kind] || it.item.kind,
+      // An arrow without a drawn label (in a narrow gap) names itself with `t`.
+      return { title: it.item.label || it.item.t || "", kind: ARROW_NAME[it.item.kind] || it.item.kind,
         route: `${name(it.item.from)} → ${name(it.item.to)}` };
     }
     return { title: it.item.label, kind: KIND_NAME[it.item.kind] || it.item.kind, route: it.item.sub || "" };
@@ -478,7 +509,7 @@
     });
   }
 
-  // ---------------------------------------------------------------- popover (tests)
+  // ---------------------------------------------------------------- popover (tests, snippets)
 
   const pop = document.getElementById("pop");
   const popBody = pop.querySelector(".pop-body");
@@ -494,13 +525,13 @@
   pop.querySelector(".pop-close").addEventListener("click", closePop);
 
   document.addEventListener("click", (e) => {
-    const a = e.target.closest && e.target.closest("a.test[data-snip]");
+    const a = e.target.closest && e.target.closest("a.test[data-snip], a.snip[data-snip]");
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    openPop("Test: " + a.textContent, a.dataset.snip);
+    openPop(a.classList.contains("test") ? "Test: " + a.textContent : a.dataset.title || a.textContent, a.dataset.snip);
   });
 
-  // ---------------------------------------------------------------- API search
+  // ---------------------------------------------------------------- API search (index.html only)
 
   const search = document.getElementById("search");
   const apiSection = document.getElementById("api");
@@ -540,22 +571,24 @@
   }
 
   let wasEmpty = true;
-  search.addEventListener("input", () => {
-    applySearch();
-    const empty = !search.value.trim();
-    if (wasEmpty && !empty && apiSection) apiSection.scrollIntoView();
-    wasEmpty = empty;
-  });
+  if (search) {
+    search.addEventListener("input", () => {
+      applySearch();
+      const empty = !search.value.trim();
+      if (wasEmpty && !empty && apiSection) apiSection.scrollIntoView();
+      wasEmpty = empty;
+    });
+  }
 
   document.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
     if (e.key === "Escape") {
       if (!pop.hidden) closePop();
-      else if (typing) { search.value = ""; applySearch(); search.blur(); wasEmpty = true; }
+      else if (typing && search) { search.value = ""; applySearch(); search.blur(); wasEmpty = true; }
       return;
     }
     if (typing) return;
-    if (e.key === "/") { e.preventDefault(); search.focus(); search.select(); }
+    if (e.key === "/" && search) { e.preventDefault(); search.focus(); search.select(); }
     else if (activeSeq && e.key === "ArrowRight") { e.preventDefault(); activeSeq.next(); }
     else if (activeSeq && e.key === "ArrowLeft") { e.preventDefault(); activeSeq.prev(); }
   });

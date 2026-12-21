@@ -1,4 +1,4 @@
-"""What docs/index.html says about the use cases, and the snippets and diagrams the other sections use.
+"""What index.html says about the use cases, and the snippets and diagrams the other sections use.
 
 The use cases themselves are in uc_delivery.py, uc_typed.py and uc_isolation.py; their shape is
 described in gen.py (render_usecases) and diagrams.py.
@@ -451,8 +451,12 @@ FILES = [
     ("Documentation", [
         ("README.md", "overview, layout, build"),
         ("docs/zc_direct.html", "design internals: protocols, bookkeeping, performance"),
+        ("docs/src/gen.py", "builds the design internals: <code>python3 src/gen.py</code>"),
+        ("docs/idl.html", "the IDL chain, from model to deployment: a design draft"),
+        ("docs/idl/gen.py", "builds it: <code>python3 idl/gen.py</code>, after <code>idl/prototype/run.sh</code>"),
+        ("docs/kb/README.md", "the knowledge base: the project's decisions and findings, in short notes"),
         (G + "gen.py", "builds this page: <code>python3 guide/gen.py</code>"),
-        (G + "site.json", "the repository that source links point to"),
+        (G + "site.json", "the checkout the pages are cut from, the repository that source links point to"),
         (G + "api.py", "the API reference, checked against the headers"),
         (G + "cxxscan.py", "finds the public declarations of the headers"),
         (G + "usecases.py", "snippets, stand-alone diagrams, this table"),

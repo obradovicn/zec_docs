@@ -1,0 +1,69 @@
+== the performance team stores intensity as f32
+   changed  idl/perception/repr.lua
+   impact of the change:
+     l2 /lidar_front/points:
+       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+       Config     kBufferSize 1982976 -> 2245120
+       pool       27.8 MB -> 31.4 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     l3 /lidar_front/points:
+       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+       Config     kBufferSize 1982976 -> 2245120
+       pool       27.8 MB -> 31.4 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     l3 /lidar_rear/points:
+       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+       Config     kBufferSize 1982976 -> 2245120
+       pool       27.8 MB -> 31.4 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     two_apps /lidar_front/points:
+       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+       Config     kBufferSize 1982976 -> 2245120
+       pool       7.9 MB -> 9.0 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver
+== a lane detector joins the vehicle deployments
+   added    apps/lane_detector
+   changed  deploy/vehicle.lua
+   impact of the change:
+     l2 /lidar_front/points:
+       Config     kSubscribers 4 -> 5
+       pool       27.8 MB -> 31.7 MB (a grant per slot)
+       rebuild    ground_filter, lane_detector, lidar_driver, object_tracker, recorder
+     l3 /lidar_front/points:
+       Config     kSubscribers 4 -> 5
+       pool       27.8 MB -> 31.7 MB (a grant per slot)
+       rebuild    ground_filter, lane_detector, lidar_driver, object_tracker, recorder
+     l3 /lidar_rear/points:
+       Config     kSubscribers 4 -> 5
+       pool       27.8 MB -> 31.7 MB (a grant per slot)
+       rebuild    ground_filter, lane_detector, lidar_driver, object_tracker, recorder
+== the model gains a field, the representation does not
+   changed  idl/perception/model.lua
+   apps/lidar_driver/profiles.lua:3: no profile writes "rain" of /lidar_front/points: subscribers would read what an earlier sample left there
+   apps/lidar_driver/profiles.lua:3: no profile writes "rain" of /lidar_rear/points: subscribers would read what an earlier sample left there
+   idl/perception/repr.lua:7: perception.PointCloud.columns: rain has no encoding
+== ... then the representation and the health stage follow
+   changed  apps/lidar_driver/profiles.lua
+   changed  idl/perception/model.lua
+   changed  idl/perception/repr.lua
+   impact of the change:
+     l2 /lidar_front/points:
+       type id    67422dc9ba8b0469 -> 650330a26675dde5
+       layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
+       pool       27.8 MB -> 27.8 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     l3 /lidar_front/points:
+       type id    67422dc9ba8b0469 -> 650330a26675dde5
+       layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
+       pool       27.8 MB -> 27.8 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     l3 /lidar_rear/points:
+       type id    67422dc9ba8b0469 -> 650330a26675dde5
+       layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
+       pool       27.8 MB -> 27.8 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     two_apps /lidar_front/points:
+       type id    67422dc9ba8b0469 -> 650330a26675dde5
+       layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
+       pool       7.9 MB -> 7.9 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver

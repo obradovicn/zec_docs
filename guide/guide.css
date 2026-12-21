@@ -1,4 +1,4 @@
-/* docs/index.html: styles. Colours of diagram kinds are defined once, as variables, for both themes. */
+/* index.html and idl.html: styles. Colours of diagram kinds are defined once, as variables, for both themes. */
 :root {
   --bg: #ffffff; --bg2: #f6f8fb; --bg3: #eef2f7; --fg: #1b2330; --mute: #5b6676; --line: #d9dee7;
   --accent: #0b63ce; --accent2: #e11d48; --code-bg: #f6f8fb; --code-fg: #1b2330; --shadow: 0 1px 3px rgba(15,23,42,.08);
@@ -13,6 +13,8 @@
   --k-state-f: #e0f2fe; --k-state-s: #0284c7;
   --k-final-f: #f1f5f9; --k-final-s: #475569;
   --k-spare-f: #f8fafc; --k-spare-s: #94a3b8;
+  --k-spec-f: #ccfbf1; --k-spec-s: #0d9488;
+  --k-tool-f: #e0e7ff; --k-tool-s: #4f46e5;
   --a-call: #64748b; --a-write: #1d4ed8; --a-read: #0e7490; --a-signal: #7c3aed; --a-flow: #334155;
   --t-c: #6a737d; --t-s: #0a7d38; --t-n: #b45309; --t-k: #a3157a; --t-t: #0b63ce; --t-p: #7c3aed; --t-f: #6f42c1;
   --good: #dcfce7; --mid: #fef3c7; --bad: #fee2e2; --na: #f1f5f9;
@@ -32,6 +34,8 @@
   --k-state-f: #0c2c40; --k-state-s: #38bdf8;
   --k-final-f: #1e2632; --k-final-s: #94a3b8;
   --k-spare-f: #161d27; --k-spare-s: #64748b;
+  --k-spec-f: #0f2e2b; --k-spec-s: #2dd4bf;
+  --k-tool-f: #1e1b4b; --k-tool-s: #818cf8;
   --a-call: #94a3b8; --a-write: #60a5fa; --a-read: #22d3ee; --a-signal: #a78bfa; --a-flow: #cbd5e1;
   --t-c: #8b97a7; --t-s: #7ee2a8; --t-n: #fbbf77; --t-k: #f38ad4; --t-t: #7cb7ff; --t-p: #c4b5fd; --t-f: #d2a8ff;
   --good: #12351f; --mid: #3a2d0c; --bad: #3d1518; --na: #1d2633;
@@ -121,6 +125,10 @@ table.goto td:first-child { color: var(--fg); }
 .k-mail.sw, .lg.k-mail::before { background: var(--k-mail-f); border-color: var(--k-mail-s); }
 .k-kernel.sw, .lg.k-kernel::before { background: var(--k-kernel-f); border-color: var(--k-kernel-s); }
 .k-private.sw, .lg.k-private::before { background: var(--k-private-f); border-color: var(--k-private-s); }
+.k-build.sw, .lg.k-build::before { background: var(--k-build-f); border-color: var(--k-build-s); }
+.k-spec.sw, .lg.k-spec::before { background: var(--k-spec-f); border-color: var(--k-spec-s); }
+.k-tool.sw, .lg.k-tool::before { background: var(--k-tool-f); border-color: var(--k-tool-s); }
+.la.a-flow::before { border-color: var(--a-flow); }
 .la.a-call::before { border-color: var(--a-call); }
 .la.a-write::before { border-color: var(--a-write); border-top-width: 3px; }
 .la.a-read::before { border-color: var(--a-read); border-top-style: dashed; }
@@ -192,6 +200,7 @@ svg .grp.k-thread rect { stroke-dasharray: 7 4; }
 svg .grp.k-memory rect { stroke: var(--k-pubmem-s); stroke-dasharray: 2 4; fill: var(--k-pubmem-s); fill-opacity: .035; }
 svg .grp.k-kernel rect { stroke: var(--k-kernel-s); stroke-dasharray: 6 4; fill: var(--k-kernel-s); fill-opacity: .035; }
 svg .grp.k-build rect { stroke: var(--k-build-s); stroke-dasharray: 6 4; fill: var(--k-build-s); fill-opacity: .035; }
+svg .grp.k-spec rect { stroke: var(--k-spec-s); stroke-dasharray: 6 4; fill: var(--k-spec-s); fill-opacity: .035; }
 svg .blk rect.box { stroke-width: 1.8; }
 svg .blk text.lbl { font: 600 14px system-ui, sans-serif; fill: var(--fg); }
 svg .blk text.sub { font: 11.5px system-ui, sans-serif; fill: var(--mute); }
@@ -206,6 +215,8 @@ svg .k-build rect.box { fill: var(--k-build-f); stroke: var(--k-build-s); }
 svg .k-state rect.box { fill: var(--k-state-f); stroke: var(--k-state-s); }
 svg .k-final rect.box { fill: var(--k-final-f); stroke: var(--k-final-s); stroke-width: 3.2; }
 svg .k-spare rect.box { fill: var(--k-spare-f); stroke: var(--k-spare-s); stroke-dasharray: 4 3; }
+svg .k-spec rect.box { fill: var(--k-spec-f); stroke: var(--k-spec-s); }
+svg .k-tool rect.box { fill: var(--k-tool-f); stroke: var(--k-tool-s); }
 svg .arr path.line { fill: none; stroke-width: 1.8; }
 svg .arr path.hit { fill: none; stroke: transparent; stroke-width: 14; }
 svg .arr.a-call path.line { stroke: var(--a-call); stroke-width: 1.5; }
@@ -310,6 +321,15 @@ article.lib details summary { cursor: pointer; color: var(--accent); font-size: 
 table.files { width: 100%; font-size: 13.5px; }
 table.files th[colspan] { background: var(--bg3); }
 table.files td:first-child { white-space: nowrap; }
+
+/* ---- idl.html: a draft */
+.draft { display: inline-block; vertical-align: middle; margin-left: 10px; padding: 1px 9px; border-radius: 10px; font-size: 13px;
+  font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--k-mail-f); color: var(--k-mail-s);
+  border: 1px solid var(--k-mail-s); }
+.callout { border-left: 4px solid var(--k-mail-s); background: var(--bg2); padding: 8px 14px; border-radius: 0 8px 8px 0; margin: 12px 0 18px;
+  max-width: 62em; }
+table.when td:first-child { white-space: nowrap; }
+table.when td.phase { white-space: nowrap; color: var(--mute); }
 
 /* ---- popover */
 .pop { position: fixed; inset: 0; z-index: 50; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; padding: 30px; }

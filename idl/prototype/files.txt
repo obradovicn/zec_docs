@@ -1,0 +1,13 @@
+idl/common/quantities.lua
+idl/perception/model.lua
+idl/perception/repr.lua
+idl/perception/lidar.lua
+idl/chassis/chassis.lua
+apps/lidar_driver/profiles.lua
+apps/ground_filter/profiles.lua
+apps/object_tracker/profiles.lua
+apps/recorder/profiles.lua
+apps/chassis_gateway/profiles.lua
+deploy/two_apps.lua
+deploy/l2.lua
+deploy/l3.lua

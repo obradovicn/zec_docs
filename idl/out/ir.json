@@ -1,0 +1,800 @@
+{
+ "deployments": {
+  "l2": {
+   "at": "deploy/vehicle.lua:9",
+   "instances": {
+    "chassis": {
+     "at": "deploy/vehicle.lua:10",
+     "elements": {},
+     "name": "chassis",
+     "node": "instance",
+     "of": "Chassis"
+    },
+    "lidar_front": {
+     "at": "deploy/vehicle.lua:6",
+     "elements": {
+      "points": {
+       "repr": "PointCloud.columns"
+      }
+     },
+     "name": "lidar_front",
+     "node": "instance",
+     "of": "Lidar"
+    }
+   },
+   "name": "l2",
+   "node": "deployment",
+   "processes": {
+    "chassis_gateway": {
+     "at": "deploy/vehicle.lua:12",
+     "integrity": "B",
+     "name": "chassis_gateway",
+     "node": "process",
+     "ports": {
+      "wheel_writer": "chassis"
+     },
+     "uid": 1101
+    },
+    "ground_filter": {
+     "at": "deploy/vehicle.lua:16",
+     "integrity": "B",
+     "name": "ground_filter",
+     "node": "process",
+     "ports": {
+      "ground_input": [
+       "lidar_front"
+      ]
+     },
+     "uid": 1202
+    },
+    "lidar_driver": {
+     "at": "deploy/vehicle.lua:13",
+     "integrity": "QM",
+     "name": "lidar_driver",
+     "node": "process",
+     "ports": {
+      "health_writer": [
+       "lidar_front"
+      ],
+      "scan_writer": [
+       "lidar_front"
+      ],
+      "status_writer": [
+       "lidar_front"
+      ]
+     },
+     "uid": 1201
+    },
+    "object_tracker": {
+     "at": "deploy/vehicle.lua:17",
+     "integrity": "QM",
+     "name": "object_tracker",
+     "node": "process",
+     "ports": {
+      "ego_input": "chassis",
+      "status_input": [
+       "lidar_front"
+      ],
+      "tracker_input": [
+       "lidar_front"
+      ]
+     },
+     "uid": 1203
+    },
+    "recorder": {
+     "at": "deploy/vehicle.lua:20",
+     "integrity": "QM",
+     "name": "recorder",
+     "node": "process",
+     "ports": {
+      "record_points": [
+       "lidar_front"
+      ]
+     },
+     "uid": 1204
+    }
+   },
+   "spares": [
+    {
+     "at": "deploy/vehicle.lua:21",
+     "delivery": "latest",
+     "element": "Lidar.points",
+     "hold": 1,
+     "node": "spare",
+     "slots": 1
+    }
+   ]
+  },
+  "l3": {
+   "at": "deploy/vehicle.lua:9",
+   "instances": {
+    "chassis": {
+     "at": "deploy/vehicle.lua:10",
+     "elements": {},
+     "name": "chassis",
+     "node": "instance",
+     "of": "Chassis"
+    },
+    "lidar_front": {
+     "at": "deploy/vehicle.lua:6",
+     "elements": {
+      "points": {
+       "repr": "PointCloud.columns"
+      }
+     },
+     "name": "lidar_front",
+     "node": "instance",
+     "of": "Lidar"
+    },
+    "lidar_rear": {
+     "at": "deploy/vehicle.lua:6",
+     "elements": {
+      "points": {
+       "repr": "PointCloud.columns"
+      }
+     },
+     "name": "lidar_rear",
+     "node": "instance",
+     "of": "Lidar"
+    }
+   },
+   "name": "l3",
+   "node": "deployment",
+   "processes": {
+    "chassis_gateway": {
+     "at": "deploy/vehicle.lua:12",
+     "integrity": "B",
+     "name": "chassis_gateway",
+     "node": "process",
+     "ports": {
+      "wheel_writer": "chassis"
+     },
+     "uid": 1101
+    },
+    "ground_filter": {
+     "at": "deploy/vehicle.lua:16",
+     "integrity": "B",
+     "name": "ground_filter",
+     "node": "process",
+     "ports": {
+      "ground_input": [
+       "lidar_front",
+       "lidar_rear"
+      ]
+     },
+     "uid": 1202
+    },
+    "lidar_driver": {
+     "at": "deploy/vehicle.lua:13",
+     "integrity": "QM",
+     "name": "lidar_driver",
+     "node": "process",
+     "ports": {
+      "health_writer": [
+       "lidar_front",
+       "lidar_rear"
+      ],
+      "scan_writer": [
+       "lidar_front",
+       "lidar_rear"
+      ],
+      "status_writer": [
+       "lidar_front",
+       "lidar_rear"
+      ]
+     },
+     "uid": 1201
+    },
+    "object_tracker": {
+     "at": "deploy/vehicle.lua:17",
+     "integrity": "B",
+     "name": "object_tracker",
+     "node": "process",
+     "ports": {
+      "ego_input": "chassis",
+      "status_input": [
+       "lidar_front",
+       "lidar_rear"
+      ],
+      "tracker_input": [
+       "lidar_front",
+       "lidar_rear"
+      ]
+     },
+     "uid": 1203
+    },
+    "recorder": {
+     "at": "deploy/vehicle.lua:20",
+     "integrity": "QM",
+     "name": "recorder",
+     "node": "process",
+     "ports": {
+      "record_points": [
+       "lidar_front",
+       "lidar_rear"
+      ]
+     },
+     "uid": 1204
+    }
+   },
+   "spares": [
+    {
+     "at": "deploy/vehicle.lua:21",
+     "delivery": "latest",
+     "element": "Lidar.points",
+     "hold": 1,
+     "node": "spare",
+     "slots": 1
+    }
+   ]
+  },
+  "two_apps": {
+   "at": "deploy/two_apps.lua:3",
+   "instances": {
+    "lidar_front": {
+     "at": "deploy/two_apps.lua:4",
+     "elements": {
+      "points": {
+       "repr": "PointCloud.columns"
+      }
+     },
+     "name": "lidar_front",
+     "node": "instance",
+     "of": "Lidar"
+    }
+   },
+   "name": "two_apps",
+   "node": "deployment",
+   "processes": {
+    "ground_filter": {
+     "at": "deploy/two_apps.lua:7",
+     "integrity": "B",
+     "name": "ground_filter",
+     "node": "process",
+     "ports": {
+      "ground_input": "lidar_front"
+     },
+     "uid": 1202
+    },
+    "lidar_driver": {
+     "at": "deploy/two_apps.lua:5",
+     "integrity": "QM",
+     "name": "lidar_driver",
+     "node": "process",
+     "ports": {
+      "health_writer": "lidar_front",
+      "scan_writer": "lidar_front"
+     },
+     "uid": 1201
+    }
+   },
+   "spares": {}
+  }
+ },
+ "interfaces": {
+  "chassis.Chassis": {
+   "at": "idl/chassis/chassis.lua:17",
+   "elements": {
+    "wheel_speeds": {
+     "at": "idl/chassis/chassis.lua:19",
+     "data": {
+      "record": "chassis.WheelSpeeds"
+     },
+     "element": "event",
+     "name": "wheel_speeds",
+     "node": "element",
+     "rate": "100Hz"
+    }
+   },
+   "name": "chassis.Chassis",
+   "node": "interface",
+   "version": "3.0"
+  },
+  "perception.Lidar": {
+   "at": "idl/perception/lidar.lua:6",
+   "elements": {
+    "points": {
+     "at": "idl/perception/lidar.lua:8",
+     "data": {
+      "record": "perception.PointCloud"
+     },
+     "element": "event",
+     "name": "points",
+     "node": "element",
+     "rate": "10Hz"
+    },
+    "status": {
+     "at": "idl/perception/lidar.lua:9",
+     "data": {
+      "record": "perception.LidarStatus"
+     },
+     "element": "field",
+     "name": "status",
+     "node": "element"
+    }
+   },
+   "name": "perception.Lidar",
+   "node": "interface",
+   "version": "1.2"
+  }
+ },
+ "profiles": {
+  "ego_input": {
+   "at": "apps/object_tracker/profiles.lua:9",
+   "backlog": 10,
+   "delivery": "queue",
+   "hold": 1,
+   "name": "ego_input",
+   "node": "profile",
+   "on": "Chassis.wheel_speeds",
+   "read": "*"
+  },
+  "ground_input": {
+   "at": "apps/ground_filter/profiles.lua:2",
+   "delivery": "latest",
+   "hold": 1,
+   "max_age": "150ms",
+   "name": "ground_input",
+   "node": "profile",
+   "on": "Lidar.points",
+   "read": [
+    "stamp",
+    "points[].position.z",
+    "points[].valid"
+   ],
+   "wake": "on_data"
+  },
+  "health_writer": {
+   "after": "scan_writer",
+   "at": "apps/lidar_driver/profiles.lua:9",
+   "name": "health_writer",
+   "node": "profile",
+   "on": "Lidar.points",
+   "read": [
+    "points[].ring",
+    "points[].valid"
+   ],
+   "write": [
+    "blocked",
+    "quality"
+   ]
+  },
+  "record_points": {
+   "at": "apps/recorder/profiles.lua:2",
+   "backlog": 4,
+   "delivery": "queue",
+   "hold": 1,
+   "name": "record_points",
+   "node": "profile",
+   "on": "Lidar.points",
+   "read": "*"
+  },
+  "scan_writer": {
+   "at": "apps/lidar_driver/profiles.lua:3",
+   "name": "scan_writer",
+   "node": "profile",
+   "on": "Lidar.points",
+   "working": 2,
+   "write": [
+    "stamp",
+    "frame",
+    "points"
+   ]
+  },
+  "status_input": {
+   "at": "apps/object_tracker/profiles.lua:15",
+   "name": "status_input",
+   "node": "profile",
+   "on": "Lidar.status",
+   "read": [
+    "mode"
+   ]
+  },
+  "status_writer": {
+   "at": "apps/lidar_driver/profiles.lua:16",
+   "name": "status_writer",
+   "node": "profile",
+   "on": "Lidar.status",
+   "write": "*"
+  },
+  "tracker_input": {
+   "at": "apps/object_tracker/profiles.lua:2",
+   "delivery": "latest",
+   "hold": 2,
+   "max_age": "150ms",
+   "name": "tracker_input",
+   "node": "profile",
+   "on": "Lidar.points",
+   "read": [
+    "stamp",
+    "points[].position",
+    "points[].intensity",
+    "points[].valid",
+    "quality"
+   ]
+  },
+  "wheel_writer": {
+   "at": "apps/chassis_gateway/profiles.lua:2",
+   "name": "wheel_writer",
+   "node": "profile",
+   "on": "Chassis.wheel_speeds",
+   "write": "*"
+  }
+ },
+ "records": {
+  "chassis.PerWheel": {
+   "at": "idl/chassis/chassis.lua:14",
+   "fields": {
+    "fl": {
+     "at": "idl/chassis/chassis.lua:14",
+     "def": "idl/common/quantities.lua:8",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.01,
+     "range": [
+      -100,
+      100
+     ],
+     "unit": "m/s"
+    },
+    "fr": {
+     "at": "idl/chassis/chassis.lua:14",
+     "def": "idl/common/quantities.lua:8",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.01,
+     "range": [
+      -100,
+      100
+     ],
+     "unit": "m/s"
+    },
+    "rl": {
+     "at": "idl/chassis/chassis.lua:14",
+     "def": "idl/common/quantities.lua:8",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.01,
+     "range": [
+      -100,
+      100
+     ],
+     "unit": "m/s"
+    },
+    "rr": {
+     "at": "idl/chassis/chassis.lua:14",
+     "def": "idl/common/quantities.lua:8",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.01,
+     "range": [
+      -100,
+      100
+     ],
+     "unit": "m/s"
+    }
+   },
+   "name": "chassis.PerWheel",
+   "node": "record"
+  },
+  "chassis.WheelSpeeds": {
+   "at": "idl/chassis/chassis.lua:12",
+   "fields": {
+    "speed": {
+     "record": "chassis.PerWheel"
+    },
+    "stamp": {
+     "at": "idl/chassis/chassis.lua:13",
+     "clock": "vehicle",
+     "def": "idl/common/quantities.lua:6",
+     "kind": "time",
+     "node": "kind",
+     "resolution": "1ns"
+    }
+   },
+   "name": "chassis.WheelSpeeds",
+   "node": "record"
+  },
+  "perception.LidarStatus": {
+   "at": "idl/perception/model.lua:23",
+   "fields": {
+    "mode": {
+     "at": "idl/perception/model.lua:24",
+     "kind": "enum",
+     "node": "kind",
+     "values": {
+      "degraded": 2,
+      "failed": 3,
+      "scanning": 1,
+      "standby": 0
+     }
+    },
+    "scans": {
+     "at": "idl/perception/model.lua:26",
+     "def": "idl/common/quantities.lua:11",
+     "kind": "integer",
+     "node": "kind",
+     "range": [
+      0,
+      4294967295
+     ]
+    },
+    "temperature": {
+     "at": "idl/perception/model.lua:25",
+     "def": "idl/common/quantities.lua:9",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.1,
+     "range": [
+      -40,
+      125
+     ],
+     "unit": "degC"
+    }
+   },
+   "name": "perception.LidarStatus",
+   "node": "record"
+  },
+  "perception.Point": {
+   "at": "idl/perception/model.lua:8",
+   "fields": {
+    "intensity": {
+     "at": "idl/perception/model.lua:10",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.0001,
+     "range": [
+      0,
+      1
+     ]
+    },
+    "position": {
+     "record": "perception.Vec3"
+    },
+    "ring": {
+     "at": "idl/perception/model.lua:11",
+     "kind": "integer",
+     "node": "kind",
+     "range": [
+      0,
+      127
+     ]
+    },
+    "valid": {
+     "at": "idl/perception/model.lua:12",
+     "kind": "bool",
+     "node": "kind"
+    }
+   },
+   "name": "perception.Point",
+   "node": "record"
+  },
+  "perception.PointCloud": {
+   "at": "idl/perception/model.lua:15",
+   "fields": {
+    "blocked": {
+     "at": "idl/perception/model.lua:19",
+     "key": {
+      "at": "idl/perception/model.lua:19",
+      "kind": "integer",
+      "node": "kind",
+      "range": [
+       0,
+       127
+      ]
+     },
+     "kind": "map",
+     "max": 128,
+     "node": "kind",
+     "value": {
+      "at": "idl/perception/model.lua:19",
+      "def": "idl/common/quantities.lua:10",
+      "kind": "real",
+      "node": "kind",
+      "precision": 0.001,
+      "range": [
+       0,
+       1
+      ]
+     }
+    },
+    "frame": {
+     "at": "idl/perception/model.lua:17",
+     "charset": "ascii",
+     "kind": "text",
+     "max": 32,
+     "node": "kind"
+    },
+    "points": {
+     "at": "idl/perception/model.lua:18",
+     "kind": "list",
+     "max": 131072,
+     "node": "kind",
+     "of": {
+      "record": "perception.Point"
+     }
+    },
+    "quality": {
+     "at": "idl/perception/model.lua:20",
+     "kind": "optional",
+     "node": "kind",
+     "of": {
+      "at": "idl/perception/model.lua:20",
+      "def": "idl/common/quantities.lua:10",
+      "kind": "real",
+      "node": "kind",
+      "precision": 0.001,
+      "range": [
+       0,
+       1
+      ]
+     }
+    },
+    "stamp": {
+     "at": "idl/perception/model.lua:16",
+     "clock": "vehicle",
+     "def": "idl/common/quantities.lua:6",
+     "kind": "time",
+     "node": "kind",
+     "resolution": "1ns"
+    }
+   },
+   "name": "perception.PointCloud",
+   "node": "record"
+  },
+  "perception.Vec3": {
+   "at": "idl/perception/model.lua:6",
+   "fields": {
+    "x": {
+     "at": "idl/perception/model.lua:6",
+     "def": "idl/common/quantities.lua:7",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.001,
+     "range": [
+      -300,
+      300
+     ],
+     "unit": "m"
+    },
+    "y": {
+     "at": "idl/perception/model.lua:6",
+     "def": "idl/common/quantities.lua:7",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.001,
+     "range": [
+      -300,
+      300
+     ],
+     "unit": "m"
+    },
+    "z": {
+     "at": "idl/perception/model.lua:6",
+     "def": "idl/common/quantities.lua:7",
+     "kind": "real",
+     "node": "kind",
+     "precision": 0.001,
+     "range": [
+      -300,
+      300
+     ],
+     "unit": "m"
+    }
+   },
+   "name": "perception.Vec3",
+   "node": "record"
+  }
+ },
+ "reprs": {
+  "perception.PointCloud.columns": {
+   "at": "idl/perception/repr.lua:7",
+   "cold": [
+    "blocked",
+    "frame"
+   ],
+   "fields": {
+    "blocked": {
+     "at": "idl/perception/repr.lua:22",
+     "capacity": 128,
+     "key": {
+      "at": "idl/perception/repr.lua:22",
+      "encoding": "u8",
+      "node": "encoding"
+     },
+     "layout": "sorted_columns",
+     "node": "layout",
+     "value": {
+      "at": "idl/perception/repr.lua:22",
+      "encoding": "unorm16",
+      "node": "encoding"
+     }
+    },
+    "frame": {
+     "at": "idl/perception/repr.lua:11",
+     "capacity": 32,
+     "encoding": "inline_text",
+     "node": "encoding"
+    },
+    "points": {
+     "at": "idl/perception/repr.lua:12",
+     "capacity": 131072,
+     "fields": {
+      "intensity": {
+       "at": "idl/perception/repr.lua:17",
+       "encoding": "unorm16",
+       "node": "encoding"
+      },
+      "position": {
+       "x": {
+        "at": "idl/perception/repr.lua:16",
+        "encoding": "f32",
+        "node": "encoding"
+       },
+       "y": {
+        "at": "idl/perception/repr.lua:16",
+        "encoding": "f32",
+        "node": "encoding"
+       },
+       "z": {
+        "at": "idl/perception/repr.lua:16",
+        "encoding": "f32",
+        "node": "encoding"
+       }
+      },
+      "ring": {
+       "at": "idl/perception/repr.lua:18",
+       "encoding": "u8",
+       "node": "encoding"
+      },
+      "valid": {
+       "at": "idl/perception/repr.lua:19",
+       "encoding": "bit",
+       "node": "encoding"
+      }
+     },
+     "layout": "columns",
+     "node": "layout",
+     "order": [
+      "position.x",
+      "position.y",
+      "position.z",
+      "intensity",
+      "ring",
+      "valid"
+     ]
+    },
+    "quality": {
+     "absent": "nan",
+     "at": "idl/perception/repr.lua:23",
+     "encoding": "f32",
+     "node": "encoding"
+    },
+    "stamp": {
+     "at": "idl/perception/repr.lua:10",
+     "encoding": "u64",
+     "node": "encoding"
+    }
+   },
+   "hot": [
+    "stamp",
+    "points",
+    "quality"
+   ],
+   "name": "perception.PointCloud.columns",
+   "node": "repr",
+   "of": {
+    "record": "perception.PointCloud"
+   }
+  },
+  "perception.PointCloud.log": {
+   "at": "idl/perception/repr.lua:29",
+   "encoding": "xcdr2",
+   "name": "perception.PointCloud.log",
+   "node": "repr",
+   "of": {
+    "record": "perception.PointCloud"
+   }
+  }
+ }
+}
