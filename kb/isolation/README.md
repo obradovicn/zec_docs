@@ -28,7 +28,7 @@ tags: [isolation, ffi, safety]
 
 ## Go deeper
 - [`zc_direct.html`](../../zc_direct.html), section 9 (Freedom from interference: traceability), including the limits.
-- [`index.html`](../../index.html), the Limits section and use cases 8 to 13.
+- [`index.html`](../../index.html), the Limits section and use cases 6 to 10 and 14.
 
 ## Links
 - child_of → [Knowledge base](../README.md)

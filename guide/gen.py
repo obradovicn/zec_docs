@@ -582,6 +582,11 @@ def check_diagram(uc, A):
         st["code"] = [resolve_code(r, uc, A) for r in st.get("code", [])]
 
 
+def plain(html_text):
+    """The text of an HTML fragment, without its tags: for places that show text only."""
+    return html.unescape(re.sub(r"<[^>]+>", "", html_text))
+
+
 def render_usecases(A):
     out = ['<section id="usecases"><h2>Use cases</h2>', usecases.INTRO]
     groups = []
@@ -593,7 +598,7 @@ def render_usecases(A):
         out.append(
             f'<div class="uc-group"><h4>{esc(g)}</h4><ul>'
             + "".join(
-                f'<li><a href="#uc-{u["id"]}">{esc(u["title"])}</a> <span class="mute">{esc(u["lead"])}</span></li>'
+                f'<li><a href="#uc-{u["id"]}">{esc(u["title"])}</a> <span class="mute">{esc(plain(u["lead"]))}</span></li>'
                 for u in usecases.USECASES
                 if u["group"] == g
             )
@@ -619,7 +624,10 @@ def render_usecases(A):
         check_diagram(uc, A)
         diagrams[uc["id"]] = {"blocks": uc["blocks"], "seq": uc["seq"]}
 
-        target = "mvp_" + pathlib.Path(mvp).stem
+        # A program built for several deployments has a target for each; ctest -R runs them all.
+        targets = uc.get("targets", ["mvp_" + pathlib.Path(mvp).stem])
+        target = uc.get("ctest", targets[0])
+        built = " and ".join(f"<code>{t}</code>" for t in targets)
         out.append(f'<article class="usecase" id="uc-{uc["id"]}">')
         out.append(f'<h3><span class="num">{n}</span> {esc(uc["title"])}</h3>')
         out.append(f'<p class="lead">{uc["lead"]}</p>')
@@ -642,7 +650,7 @@ def render_usecases(A):
         )
         out.append(
             f'<details class="mvp" open><summary>MVP: <code>{esc(mvp)}</code> '
-            f'<span class="mute">build target <code>{target}</code>, run by <code>ctest -R {target}</code></span></summary>'
+            f'<span class="mute">build target{"s" if len(targets) > 1 else ""} {built}, run by <code>ctest -R {target}</code></span></summary>'
             f'<div class="codeblock" data-snip="mvp:{uc["id"]}"></div></details>'
         )
         out.append(
@@ -650,7 +658,7 @@ def render_usecases(A):
             + " ".join(A.link(q) for q in uc["api"])
             + "</p></div>"
             '<div><h5>Proven by</h5><ul class="tight tests">'
-            + f"<li><code>{target}</code>: the program above checks its own outcome</li>"
+            + f"<li>{built}: the program above checks its own outcome</li>"
             + "".join(proof_item(t) for t in uc["tests"])
             + "</ul></div></div>"
         )
@@ -963,6 +971,13 @@ def build():
     ):
         sections.append(content(name, values))
     body = A.expand("\n".join(sections))
+    # A link to a use case names one that exists, and a number it shows is its number: the order decides it.
+    numbers = {uc["id"]: n for n, uc in enumerate(usecases.USECASES, 1)}
+    for uid, shown in re.findall(r'href="#uc-(\w+)">(\d*)', body):
+        if uid not in numbers:
+            raise GenError(f"a link to the unknown use case {uid}")
+        if shown and int(shown) != numbers[uid]:
+            raise GenError(f"a link shows use case {uid} as {shown}; it is {numbers[uid]}")
     if "{{" in body:
         raise GenError(
             "unfilled placeholder: " +

@@ -21,14 +21,15 @@ tags: [project, documentation, tooling, decision]
 ## `index.html` ← `guide/gen.py`
 - **Inputs:**
   - `api.py`: the API reference, bound to every public declaration that `cxxscan.py` finds in the headers;
-  - `usecases.py` with `uc_delivery.py`, `uc_typed.py` and `uc_isolation.py`: 14 use cases with text, block and
-    sequence diagrams, snippets and tests;
+  - `usecases.py` with `uc_delivery.py`, `uc_isolation.py` and `uc_idl.py`: 19 use cases, the library's first and
+    then the IDL layer's, with text, block and sequence diagrams, snippets and tests;
   - `diagrams.py`, `comparison.py`, `content/*.html`, `page.html`, `guide.css`, `guide.js`, `site.json`, and
     `data/pingpong_iceoryx2.json`.
 - **It fails on:**
   - an undocumented public declaration, or documentation of something not declared;
   - a snippet whose pattern no longer matches;
-  - a link to an unknown symbol, or one to an overloaded free function without `#match`.
+  - a link to an unknown symbol, or one to an overloaded free function without `#match`;
+  - a link to a use case that does not exist, or that shows another use case's number.
 - **Code references in diagrams:** `mvp:`, `lib:`, `api:`, `test:`, `doc:`. Text links: an `API:` placeholder in
   double braces, `API:qualified::name` or `API:qualified::name|label`.
 - In `usecases.FILES`, a path that starts with `docs/` is a file of zec_docs; every other path is one of zec_direct.

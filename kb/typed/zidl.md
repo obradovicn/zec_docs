@@ -80,7 +80,7 @@ tags: [typed, idl, tooling]
 - [`tools/zidl/`](https://github.com/obradovicn/zc/tree/master/tools/zidl): `zidl.lua` (the commands), `dsl.lua`
   (the sandboxes), `check.lua`, `report.lua`, `cpp.lua`, `util.lua`;
   [`cmake/zidl.cmake`](https://github.com/obradovicn/zc/blob/master/cmake/zidl.cmake).
-- Tests: [`tools/zidl/test_zidl.lua`](https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.lua), 32
+- Tests: [`tools/zidl/test_zidl.lua`](https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.lua), 34
   tests (ctest `zidl_tests`): the example's numbers, the generated code, impact, and a catalogue of mistakes that
   zidl must name at the line to change.
 

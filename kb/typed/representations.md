@@ -39,6 +39,9 @@ tags: [typed, idl, variable-size, layout]
   of their own. After the header, every column starts on a cache line of its own.
 - The header holds the scalar fields, the texts, and the count of each list and map. It holds no column offsets:
   the layout fixes every position, and the layout id guards it.
+- A field of a nested model goes into the header by its path: `["origin.x"] = f32`, named so in `hot` or `cold` too.
+  Its accessor is `origin_x()`, as a column `position.x` gives `position_x()`; an enum there has the type that the
+  nested model declares. zidl reports two fields whose accessors would have one name.
 - Generated views read and write through `load()` and `store()` (`memcpy`). `Column<E>` writes and spans the capacity;
   `Column<const E>` reads and spans the count read once. `SortedMap` does the same for a map.
 - Why columns: the ground filter of `examples/idl` reads `position.z` and `valid`. Per 1024 points it loads 66 cache
@@ -77,7 +80,8 @@ The type id of `examples/idl`'s PointCloud is `1b859bd6718621eb`.
   `lua tools/zidl/zidl.lua examples/idl layout PointCloud.columns`.
 - Tests: `idl_plain_c_reads_in_place_and_as_snapshot`, `idl_columns_read_in_place_and_as_partial_snapshot`,
   `idl_crc32c_and_views_keep_their_bounds`; zidl's tests "layout: PointCloud.columns" and "mistake: intensity stored
-  in 8 bits". MVP `variable_size`.
+  in 8 bits", "generate: the fields of a nested model in a columns header" and "mistake: two fields that become one
+  name in C++". MVPs `variable_size` and `partial_snapshot`.
 
 ## Links
 - child_of → [Typed samples and IDL](README.md)

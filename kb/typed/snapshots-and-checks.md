@@ -60,7 +60,8 @@ tags: [typed, idl, integrity, isolation]
   `lua tools/zidl/zidl.lua examples/idl show two_apps ground_filter/io.hpp`.
 - Tests: `idl_plain_c_reads_in_place_and_as_snapshot`, `idl_columns_read_in_place_and_as_partial_snapshot`,
   `idl_checks_reject_what_breaks_the_model`, `idl_hold_limits_what_a_subscriber_keeps`; zidl's test "generate: a
-  partial snapshot copies the header and the columns read". MVP `mixed_integrity`; ctest `idl_two_apps`.
+  partial snapshot copies the header and the columns read". MVPs `mixed_integrity`, `partial_snapshot` (4 192 of
+  49 664 bytes copied) and `checks` (one rejected sample of each reason); ctest `idl_two_apps`.
 
 ## Links
 - child_of → [Typed samples and IDL](README.md)

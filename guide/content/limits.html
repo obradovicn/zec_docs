@@ -13,7 +13,7 @@ network transport; pair zec_direct with a network middleware.</li>
 <li><b>Publish/subscribe only.</b> No request/response, no history for late joiners, no discovery at run time: a
 subscriber must know the topic's name and Config.</li>
 <li><b>A hung subscriber keeps its grant until it is proven dead.</b> Taking buffers from a subscriber that might
-still read them would harm it, so the pool is sized for every grant instead (use cases 9 and 10).</li>
+still read them would harm it, so the pool is sized for every grant instead (use cases 6 and 7).</li>
 <li><b>Polling or futex.</b> A subscriber either polls or sleeps in <code>wait_for()</code>; there is no
 callback executor.</li>
 </ul>
@@ -30,8 +30,8 @@ receiver) would close this; the library does not apply them yet.</li>
 (use case 5) is routing, not access control.</li>
 <li><b>The rendezvous trusts the abstract socket name.</b> Any local process can bind a topic's name before the
 publisher does and pose as it. A connection flood is served from <code>collect()</code> and <code>loan()</code>, so
-it costs the publisher time. A process of the same user can take free slots. Use an access rule (use case 13),
-and keep untrusted processes in another network namespace.</li>
+it costs the publisher time. A process of the same user can take free slots. Use an access rule (use case 10), or the IDL's
+slot table (use case 18), and keep untrusted processes in another network namespace.</li>
 <li><b>A subscriber that breaks the protocol is cut off at once</b>, with everything it held: samples it is still
 reading can then be reused under it. Only subscribers that keep to the protocol are never harmed.</li>
 <li><b>A publisher that dies without destroying its <code>Publisher</code></b> leaves its slots serving.
@@ -43,7 +43,7 @@ overwritten.</li>
 <li><b>The pidfd is certain only when <code>SO_PEERPIDFD</code> works</b> (Linux 6.5, with C library headers that
 define it). Otherwise the server opens the pidfd by the peer's pid, so a client that dies during its handshake could
 be confused with a new process that got its pid: at worst its slot is reset late, never wrongly.</li>
-<li><b>The integrity a publisher declares is a claim.</b> It decides whether zero copy is allowed (use case 8); it
+<li><b>The integrity a publisher declares is a claim.</b> It decides whether zero copy is allowed (use case 14); it
 is not verified.</li>
 <li><b>Threads share an address space.</b> Between threads of one process, read-only mappings cannot be enforced;
 the guarantees against faulty subscribers are those of the protocol (checked descriptors and returns), not of the

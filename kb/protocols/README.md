@@ -34,7 +34,7 @@ tags: [protocols]
 
 ## Go deeper
 - [`zc_direct.html`](../../zc_direct.html), sections 3 (Protocols), 4 (Bookkeeping) and 5 (Slow subscribers).
-- [`index.html`](../../index.html), the sequence diagrams of use cases 1, 2, 4, 9 and 11.
+- [`index.html`](../../index.html), the sequence diagrams of use cases 1, 2, 4, 6 and 8.
 
 ## Links
 - child_of → [Knowledge base](../README.md)

@@ -80,7 +80,9 @@ tags: [typed, idl, api]
   `idl_history_comes_first_for_a_subscriber_admitted_while_it_is_given`, `idl_slot_table_refuses_other_uids`,
   `idl_hold_limits_what_a_subscriber_keeps`, `idl_unconnected_and_placeholder_ends_do_nothing`.
 - Programs: `examples/idl/apps/lidar_driver/lidar_driver.cpp` and `examples/idl/apps/ground_filter/ground_filter.cpp`
-  (ctest `idl_two_apps`); MVPs `typed`, `variable_size` and `mixed_integrity`.
+  (ctest `idl_two_apps`); MVPs `typed`, `variable_size` and `mixed_integrity`; `history` (a reader that starts late),
+  `slot_table` (a uid that is not in the table is refused), and `deployments` (one program for two deployments, with
+  unconnected ends).
 
 ## Links
 - child_of → [Typed samples and IDL](README.md)

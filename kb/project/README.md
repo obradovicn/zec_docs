@@ -12,8 +12,8 @@ tags: [project, howto]
 ## Key facts
 - C++17, Linux; GCC 13.3 and clang 18 are used. Own code compiles warning-free with
   `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`.
-- ctest has 21 entries: the library's test binary, zidl's tests, the IDL layer's test binary, a compile-fail check,
-  2 examples, 14 use-case programs, and the IDL's example.
+- ctest has 27 entries: the library's test binary, zidl's tests, the IDL layer's test binary, a compile-fail check,
+  2 examples, 20 entries for the 19 use cases (one program is built for two deployments), and the IDL's example.
 - zidl needs Lua 5.4: CMake finds it or builds it. Without it, the IDL's tests and examples are skipped.
 - Sanitizers: `-DZC_SANITIZE=address|thread`. ThreadSanitizer on this kernel needs address randomisation turned off
   (`setarch -R`).

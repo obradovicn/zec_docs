@@ -1,14 +1,14 @@
 """What index.html says about the use cases, and the snippets and diagrams the other sections use.
 
-The use cases themselves are in uc_delivery.py, uc_typed.py and uc_isolation.py; their shape is
-described in gen.py (render_usecases) and diagrams.py.
+The use cases themselves are in uc_delivery.py, uc_isolation.py and uc_idl.py, in that order: the library first,
+then the IDL layer above it. Their shape is described in gen.py (render_usecases) and diagrams.py.
 """
 from diagrams import arrow, block, group, lit
 import uc_delivery
+import uc_idl
 import uc_isolation
-import uc_typed
 
-USECASES = uc_delivery.USECASES + uc_typed.USECASES + uc_isolation.USECASES
+USECASES = uc_delivery.USECASES + uc_isolation.USECASES + uc_idl.USECASES
 
 D = "include/zc/direct/"
 P_PUB, P_SUB = D + "communication/publisher.hpp", D + "communication/subscriber.hpp"
@@ -133,6 +133,13 @@ LIB_SNIPPETS = {
     "idl.reader.connect": fn(P_IO, "bool connect() {", "idl::Reader::connect"),
     "idl.reader.take": fn(P_IO, "Taken take() {", "idl::Reader::take"),
     "idl.reader.judge": fn(P_IO, "Verdict judge(const std::byte *data, std::size_t size) const {", "idl::Reader::judge (private)"),
+    "idl.reader.copy_read": fn(P_IO, "static void copy_read(std::byte *to, const std::byte *from) {",
+                               "idl::Reader::copy_read (private)"),
+    "idl.writer.keep": fn(P_IO, "void keep(const std::byte *data) {", "idl::Writer::keep (private)", comments=False),
+    "idl.writer.give_history": fn(P_IO, "void give_history() {", "idl::Writer::give_history (private)"),
+    "idl.unconnected_writer": fn(P_IO, "template <class View> class UnconnectedWriter {", "idl::UnconnectedWriter"),
+    "idl.unconnected_reader": fn(P_IO, "template <class View> class UnconnectedReader {", "idl::UnconnectedReader",
+                                 comments=False),
     "idl.list": fn(P_PLAIN, "template <class T, std::uint32_t N> struct List {", "idl::List"),
     "idl.text": fn(P_PLAIN, "template <std::uint32_t N> struct Text {", "idl::Text"),
     "layout.objects": dict(path=P_LAYOUT, start=lit("// The shared-memory objects of one direct topic."),
@@ -170,8 +177,9 @@ DOC_SNIPPETS = {
                              start=lit("ground_filter::Io io(options);"),
                              end=lit("return std::fabs(height + 1.8) < 0.01 ? 0 : 1;"),
                              title="examples/idl/apps/ground_filter/ground_filter.cpp"),
-    "doc:cmake.idl_mvps": dict(path="CMakeLists.txt", start=lit("foreach(mvp IN ITEMS typed variable_size mixed_integrity)"),
-                               end=lit("endforeach()"), title="CMakeLists.txt: a deployment per use case"),
+    "doc:cmake.idl_mvps": dict(path="CMakeLists.txt", start=lit("function(zc_idl_mvp target program deployment)"),
+                               end=lit("zc_idl_mvp(mvp_deployments_${deployment} deployments ${deployment})"), plus=1,
+                               comments=True, title="CMakeLists.txt: a program for a deployment"),
     "doc:cmake.idl": dict(path="CMakeLists.txt", start=lit("zc_idl_generate(idl_two_apps ROOT examples/idl DEPLOYMENT two_apps)"),
                           end=lit("endforeach()"),
                           title="CMakeLists.txt: a deployment and its programs"),
@@ -376,6 +384,7 @@ passes. <b>Proven by</b> lists the tests that check the guarantees; click one to
   <span class="lg k-app">application</span><span class="lg k-lib">library object</span>
   <span class="lg k-pubmem">written by the publisher</span><span class="lg k-submem">written by one subscriber</span>
   <span class="lg k-mail">written by both</span><span class="lg k-kernel">kernel</span><span class="lg k-private">private memory</span>
+  <span class="lg k-build">build time</span><span class="lg k-spare">not connected, or a placeholder</span>
   <span class="la a-call">call</span><span class="la a-write">writes</span><span class="la a-read">reads</span>
   <span class="la a-signal">socket, futex, signal</span>
 </div>
@@ -467,9 +476,16 @@ FILES = [
         ("examples/idl/apps/ground_filter/io.lua", "what the ground filter reads, and checks"),
         ("examples/idl/deploy/two_apps.lua", "the smallest deployment: two processes"),
         ("examples/idl/deploy/vehicle.lua", "the vehicle's deployments l2 and l3, built by one function"),
-        ("examples/mvp/idl/idl/demo.lua", "the models of the use cases 6 to 8"),
-        ("examples/mvp/idl/deploy/typed.lua", "use case 6: writer and reader of ASIL B"),
-        ("examples/mvp/idl/deploy/mixed_integrity.lua", "use case 8: the same apps, the reader of ASIL D"),
+        ("examples/mvp/idl/idl/demo.lua", "the models of the use cases 12 to 19"),
+        ("examples/mvp/idl/idl/demo_columns.lua", "use case 15: PointCloud as columns"),
+        ("examples/mvp/idl/deploy/typed.lua", "use case 12: writer and reader of ASIL B"),
+        ("examples/mvp/idl/deploy/mixed_integrity.lua", "use case 14: the same apps, the reader of ASIL D"),
+        ("examples/mvp/idl/deploy/partial_snapshot.lua", "use case 15: a QM writer, an ASIL B reader of one column"),
+        ("examples/mvp/idl/deploy/checks.lua", "use case 16: a channel with a CRC"),
+        ("examples/mvp/idl/deploy/history.lua", "use case 17: the last three changes, for late readers"),
+        ("examples/mvp/idl/deploy/slot_table.lua", "use case 18: the uids of the slot table"),
+        ("examples/mvp/idl/deploy/base.lua", "use case 19: a vehicle without drive modes"),
+        ("examples/mvp/idl/deploy/premium.lua", "use case 19: a vehicle with them, and a placeholder"),
     ]),
     ("Benchmarks and analysis", [
         ("bench/bench_direct.cpp", "threads: latency and throughput"),
@@ -496,8 +512,8 @@ FILES = [
         (G + "usecases.py", "snippets, stand-alone diagrams, this table"),
         (G + "diagrams.py", "diagram building blocks"),
         (G + "uc_delivery.py", "use cases 1 to 5"),
-        (G + "uc_typed.py", "use cases 6 to 8"),
-        (G + "uc_isolation.py", "use cases 9 to 14"),
+        (G + "uc_isolation.py", "use cases 6 to 11"),
+        (G + "uc_idl.py", "use cases 12 to 19"),
         (G + "comparison.py", "the comparison with other libraries"),
         (G + "data/pingpong_iceoryx2.json", "the measured numbers"),
         (G + "page.html", "page template"),

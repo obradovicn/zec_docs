@@ -1,4 +1,4 @@
-"""Use cases 9 to 14: freedom from interference (slow and crashed subscribers, publisher restarts, sealed
+"""Use cases 6 to 11: freedom from interference (slow and crashed subscribers, publisher restarts, sealed
 publishing, access control) and integration (a rendezvous of your own)."""
 from diagrams import arrow, block, group, lit, note, part, patch, step, threads
 
@@ -274,7 +274,7 @@ In one process, the {{API:zd::LocalDomain}} vouches for a subscriber whose objec
               "direct_leave_returns_everything_and_frees_the_slot"],
     "pitfalls": [
         "A hung but living subscriber keeps its grant until it is killed: that is the price of never taking buffers "
-        "from a reader. Its loss stays in its own slot (use case 9).",
+        "from a reader. Its loss stays in its own slot (use case 6).",
         "The server checks pidfds from <code>collect()</code> and <code>loan()</code>: a publisher that calls neither "
         "never recovers a slot.",
     ],
