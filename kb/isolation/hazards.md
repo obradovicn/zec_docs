@@ -12,7 +12,7 @@ tags: [isolation, ffi, traceability]
 |---|---|---|---|
 | ZC-01 | A party writes shared memory another party reads | memory split by writer; read-only descriptors; a mailbox per pair | `posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared` |
 | ZC-02 | A subscriber forges returns | returns only through its own block, checked against private state; the offender is cut off | `direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held` |
-| ZC-03 | A sample is checked, then used while the publisher can still change it | integrity gate; `load_once`; checked views; sealed publishing | `typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots` |
+| ZC-03 | A sample is checked, then used while the publisher can still change it | integrity gate; `load_once`; checked views; sealed publishing | `idl_plain_c_reads_in_place_and_as_snapshot` |
 | ZC-04 | `ftruncate()` of a shared object kills every peer with SIGBUS | memfds sealed against shrinking and growing; seals and size checked before mapping | `posix_a_received_object_can_be_neither_resized_nor_written` |
 | ZC-05 | A slot is recovered without proof that its subscriber is gone | fresh objects and epochs; reset only with a proof for the current epoch | `direct_reset_needs_a_proof_for_the_current_incarnation` |
 | ZC-06 | The subscriber's ring half trusts a flooded index, a repeated id or a double release | bounded `take`, duplicate refusal, guarded `give_back` | `ring_subscriber_side_refuses_a_flooded_avail_index_at_once` |
@@ -20,11 +20,11 @@ tags: [isolation, ffi, traceability]
 | ZC-08 | Samples are lost silently | sample numbers in the tags; `skipped()`; shared loss counters | `direct_loss_is_visible_to_the_subscriber_itself` |
 | ZC-09 | A wake-up blocks the publisher, or does not reach another process | futex in the publisher's block; the publisher never blocks | `threads_a_sleeping_subscriber_is_woken_for_every_sample` |
 | ZC-10 | Subscribers miss that their publisher restarted | incarnation in the header; slots closed or stopped on shutdown | `direct_a_publisher_restart_is_noticed_by_its_subscribers` |
-| ZC-11 | Memory another party can write is read as plain C++ objects | whole-word copies into private memory, then checks; offsets, not pointers | `typed_malformed_samples_are_rejected_before_anyone_reads_them` |
+| ZC-11 | Memory another party can write is read as plain C++ objects | whole-word copies into private memory, then checks; offsets, not pointers; generated checks before the application sees a sample | `idl_checks_reject_what_breaks_the_model` |
 | ZC-12 | Parties of different layouts attach to the same objects | a fingerprint of every configuration value and size; a checked tag per object | `direct_attach_refuses_objects_that_are_not_what_the_layout_expects` |
 | ZC-13 | Shared memory is re-initialised while a party still uses it | never: a successor brings new objects and gets a free slot | `direct_a_stale_incarnation_cannot_disturb_its_successor` |
 | ZC-14 | A loan is used after publishing, twice, or with another publisher | move-only loans with generations; misuse refused | `direct_misuse_is_refused_and_counted_never_executed` |
-| ZC-15 | A subscriber relies on a publisher of lower integrity | the integrity gate | `typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots` |
+| ZC-15 | A subscriber relies on a publisher of lower integrity | the integrity gate | `idl_plain_c_reads_in_place_and_as_snapshot` |
 | ZC-16 | A publisher loans more than the isolation rule assumes | `loan()` refuses beyond `kWorking` | `direct_misuse_is_refused_and_counted_never_executed` |
 
 ## A faulty subscriber, case by case
@@ -45,3 +45,4 @@ tags: [isolation, ffi, traceability]
 - child_of → [Freedom from interference](README.md)
 - related → [Gaps](gaps.md)
 - related → [Membership](../protocols/membership.md)
+- related → [Snapshots and checks](../typed/snapshots-and-checks.md)

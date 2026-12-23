@@ -1,4 +1,4 @@
-/lidar_front/points in l2: lidar_driver (QM) writes every field through scan_writer; who reads each field, at which integrity
+lidar_driver/front/points in l2: lidar_driver (QM) writes every field through scan_writer; who reads each field, at which integrity
   blocked                record_points (QM)
   frame                  record_points (QM)
   points[].intensity     tracker_input (QM), record_points (QM)

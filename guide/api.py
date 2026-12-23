@@ -4,8 +4,8 @@ gen.py binds each entry to the declarations the header scanner (cxxscan.py) find
 public declaration has no entry or an entry names nothing. Descriptions are HTML.
 
   E(sym, desc, members=[...], values={...}, match=None)
-    sym       qualified name; namespaces may be shortened with "zd::" (zc::direct::) and
-              "zp::" (zc::direct::posix::)
+    sym       qualified name; namespaces may be shortened with "zd::" (zc::direct::),
+              "zp::" (zc::direct::posix::) and "zi::" (zc::idl::)
     members   (name or [names], description[, match]) for the members of a class
     values    enumerator -> description, for an enum
     match     binds only the overloads whose parameter text contains it
@@ -13,10 +13,11 @@ public declaration has no entry or an entry names nothing. Descriptions are HTML
 
 D = "zc::direct::"
 P = "zc::direct::posix::"
+I = "zc::idl::"
 
 
 def E(sym, desc, members=(), values=None, match=None, title=None):
-    sym = sym.replace("zd::", D).replace("zp::", P)
+    sym = sym.replace("zd::", D).replace("zp::", P).replace("zi::", I)
     return {"sym": sym, "desc": desc, "members": list(members), "values": values or {},
             "match": match, "title": title}
 
@@ -37,7 +38,7 @@ The library fills in defaults and checks every rule once, in <code>Traits&lt;Cfg
 <tr><td><code>kSealPublished</code></td><td>no</td><td><code>true</code>: a published buffer is read-only for the publisher too; default <code>false</code></td></tr>
 <tr><td><code>kOvercommit</code></td><td>no</td><td><code>true</code>: accept a <code>kPool</code> below the isolation minimum; default <code>false</code></td></tr>
 </table>
-<p>A typed topic generated from IDL is its own Config: the generator writes these members into the topic struct.</p>""", [
+<p>A channel that zidl generates is its own Config: <code>channels.hpp</code> writes these members into the channel's struct (see <a href="#api-unit-idl">The IDL layer</a>).</p>""", [
   E("zd::Delivery", "How a subscriber wants its samples. Each subscriber chooses when it joins (<code>Subscriber::Options::delivery</code>); one publisher serves both kinds at once.",
     values={"kQueue": "Every sample, in order. While the subscriber holds its whole grant, new samples are dropped <i>for it</i> and counted; the sample numbers show the gap.",
             "kLatest": "Only the newest sample. The publisher offers it in the pair's mailbox and withdraws an older offer that was not taken: a slow subscriber skips what it was too slow for, but <code>take()</code> always returns the newest sample published so far."}),
@@ -73,7 +74,7 @@ The library fills in defaults and checks every rule once, in <code>Traits&lt;Cfg
   ]),
   E("zd::kMaxSegments", "At most 8 segments per name."),
   E("zd::kMaxSegmentLength", "At most 32 characters per segment."),
-  E("zd::check_topic_name", "Checks a name against the rules: <code>/segment/segment…</code> with 2 to 8 segments of <code>[a-z][a-z0-9_]*</code>, each at most 32 characters, at most 95 characters in all, and not under <code>/zc/</code>. <code>constexpr</code>: typed topics check their <code>kName</code> at compile time, <code>TopicServer</code> and <code>TopicClient</code> at run time. A name says what the data is and where it comes from; it carries no version, because the type id travels with the topic."),
+  E("zd::check_topic_name", "Checks a name against the rules: <code>/segment/segment…</code> with 2 to 8 segments of <code>[a-z][a-z0-9_]*</code>, each at most 32 characters, at most 95 characters in all, and not under <code>/zc/</code>. <code>constexpr</code>: <code>TopicServer</code> and <code>TopicClient</code> check at run time, and zidl checks the topic of every channel when it checks a deployment. A name says what the data is and where it comes from; it carries no version, because the type id travels with the topic."),
   E("zd::is_valid_topic_name", "<code>check_topic_name(name)</code> as a <code>bool</code>."),
  ]),
 
@@ -285,76 +286,168 @@ The objects are not write-sealed yet, so this holds against faults, not against 
   E("zp::to_string", "A short English description of a <code>Handshake</code>.", match="Handshake", title="to_string(Handshake)"),
  ]),
 
- ("typed", "Typed topics and variable-size samples", "typed/typed.hpp, memory/arena.hpp", """
-<p>A typed topic carries one plain struct per sample, possibly followed by variable-size parts. The topic is a struct that is also the Config; <code>tools/zidl</code>
-generates it from IDL (see <a href="#idl">IDL</a>), or you write it by hand:</p>
-<pre class="code mini">struct WheelSpeedTopic {
-  using Type = demo::WheelSpeed;                               // trivially copyable, standard layout
-  static constexpr std::string_view kName   = "/chassis/wheel_speed";
-  static constexpr std::uint64_t    kTypeId = 0x70A2D9784612004C; // identity of Type, not 0
-  static constexpr unsigned kSubscribers = 4, kGrant = 3, kWorking = 2;
-  static constexpr std::uint16_t kRing = 4;
-  static constexpr std::size_t kBufferSize = 64;               // fixed + variable parts
-  static constexpr zc::direct::Integrity kIntegrity = zc::direct::Integrity::kB; // optional
-  static bool validate(const Type &, const zc::direct::SampleView &);           // optional
-};</pre>""", [
-  E("zd::TypedTopic", "The rules of a typed topic, checked once at compile time: <code>Type</code> is trivially copyable and standard layout (no pointers, virtual functions or owning members), fits <code>kBufferSize</code>, and is aligned to at most a cache line; <code>kName</code> is a valid topic name; <code>kTypeId</code> is not 0.", [
-    ("Type", "<code>Topic::Type</code>."),
-    ("validate", "<code>Topic::validate()</code> when the topic has one (generated code checks variable parts and enum values), else <code>true</code>."),
+ ("idl", "The IDL layer", "idl/io.hpp, idl/plain.hpp, idl/columns.hpp, idl/crc32c.hpp", """
+<p><code>zc::idl</code> is what the code zidl generates is built from (see <a href="#idl">IDL</a>). It uses only the
+public API of <code>zc::direct</code>: a <code>Writer</code> is a <code>TopicServer</code> with its <code>Publisher</code>,
+a <code>Reader</code> a <code>TopicClient</code> with its <code>Subscriber</code>. On top it adds what a deployment
+states: which uid may join which slot, the history a late subscriber gets, a CRC after a sample, and for each
+subscriber how it takes a sample and what the sample must pass first. You do not write these types: the generated
+<code>&lt;app&gt;/io.hpp</code> declares a class <code>Io</code> with one member per publisher and subscriber of the
+app.</p>
+<pre class="code mini">#include "ground_filter/io.hpp"                    // generated for the deployment this build is for
+
+ground_filter::Io io;                              // connects every subscriber of the app
+if (auto scan = io.ground_input.wait_for(100ms))   // a Taken: in place, or a checked private copy
+  use(scan->points().position_z());               // through the view the generator wrote</pre>
+<p>A channel in plain C, the representation every model has, carries the model's struct: lists, texts, maps and
+optionals are the fixed-size containers below. A channel in a representation of its own carries columns, which the
+generated views reach through <code>Column</code> and <code>SortedMap</code>.</p>""", [
+  E("zi::Options", "What every Writer and Reader of an <code>Io</code> shares.", [
+    ("topic_prefix", "Put before every topic name, e.g. <code>\"/test42\"</code>, so that runs of one deployment do not meet: tests, several instances."),
+    ("same_user", "Also admit processes of this process's user, to any slot, whatever the slot table says: for tests and development, where every process runs as one user."),
+    ("timeout", "How long a Reader waits for its publisher when it connects."),
+    ("clock", "Now, in nanoseconds, on the clock of the models' time fields: what <code>max_age</code> compares with. Default <code>monotonic_ns</code>."),
+    ("on_misuse", "The misuse policy of every Publisher and Subscriber underneath."),
   ]),
-  E("zd::make_local_domain", "A <code>LocalDomain&lt;Topic&gt;</code> named <code>Topic::kName</code> with type <code>Topic::kTypeId</code>."),
-  E("zd::TypedPublisher", "A typed view of a <code>Publisher&lt;Topic&gt;</code>, which it does not own: a loan is a <code>Type</code> constructed in the buffer, with an <code>Arena</code> for the variable parts behind it.", [
-    ("Type", "<code>Topic::Type</code>."), ("TypedPublisher", "Wraps a publisher; it must outlive the view."),
-    ("loan", "A <code>Loan</code> with <code>Type{}</code> value-initialised in the buffer, or an empty one."),
-    ("publish", "Publishes the fixed part and everything the arena placed after it."),
-    ("raw", "The underlying Publisher."),
+  E("zi::monotonic_ns", "<code>CLOCK_MONOTONIC</code> in nanoseconds: the default <code>Options::clock</code>."),
+  E("zi::Writer", "Publishes one channel of a deployment. It owns the topic's <code>TopicServer</code> and its <code>Publisher</code>: the Config is the generated channel struct, the type id its layout id. The server's allow callback admits only the uids of the channel's slot table (and this user with <code>Options::same_user</code>). <code>View</code> is the model's struct in plain C, or the generated writer view. Non-copyable, non-movable; one thread.", [
+    ("kServeEvery", "<code>loan()</code> serves joins at most this often: 10 ms."),
+    ("Writer", "Creates the topic's shared objects and its socket. Check <code>ok()</code>."),
+    ("ok", "<code>true</code> when the topic exists and the publisher could use its objects."),
+    ("connected", "<code>true</code>: the deployment connects this end (see <code>UnconnectedWriter</code>)."),
+    ("error", "Why it is not <code>ok()</code>; empty when it is."),
+    ("loan", "A buffer to write, or an empty <code>Loan</code> when the Writer is not <code>ok()</code> or <code>working</code> loans are out. Serves joins first when the last serve is <code>kServeEvery</code> ago."),
+    ("publish", "Writes the CRC after the sample (a channel with <code>crc = true</code>), gives subscribers that joined since the last call the history, keeps the sample in it (a channel with <code>history</code>), and publishes the sample to every subscriber. The size is always the sample's (and its CRC)."),
+    ("collect", "Serves joins and leaves now, takes back what subscribers returned, and gives subscribers that joined the history. Call it now and then when you publish rarely."),
+    ("publisher", "The <code>Publisher</code> underneath: statistics, <code>serving()</code>, or a sample that bypasses the Writer."),
+    ("server", "The <code>TopicServer</code> underneath."),
   ]),
-  E("zd::TypedPublisher::Loan", "A <code>Type</code> under construction in a loaned buffer. Move-only, like <code>Publisher::Loan</code>; a default-constructed one is empty.", [
+  E("zi::Writer::Loan", "A sample under construction in a buffer of the pool. Move-only; given back unpublished when destroyed. <code>loan()</code> does not clear the buffer: write every field, as the deployment's model says.", [
     ("operator bool", "<code>true</code> while it holds a buffer."),
-    (["get", "operator->", "operator*"], "The <code>Type</code> in the buffer."),
-    ("arena", "The <code>Arena</code> over the rest of the buffer, starting right after <code>Type</code>."),
+    (["operator->", "operator*"], "The view: the model's struct in place, or the generated writer view over the buffer."),
     ("cancel", "Gives the buffer back unpublished."),
   ]),
-  E("zd::TypedSubscriber", "A typed view of a <code>Subscriber&lt;Topic&gt;</code>, which it does not own. Samples too small for <code>Type</code>, or that fail <code>validate()</code>, are given back before the application sees them, and counted.", [
-    ("Type", "<code>Topic::Type</code>."), ("TypedSubscriber", "Wraps a subscriber; it must outlive the view."),
-    ("take", "Zero copy: the next (queue) or newest (latest) valid sample."),
-    ("take_snapshot", "Copies the next or newest sample into <code>into</code> and checks the copy. The way to read a publisher of lower integrity. Reuse one Snapshot: nothing is allocated."),
-    ("rejected", "Samples given back because they were too small or failed <code>validate()</code>."),
-    ("raw", "The underlying Subscriber."),
+  E("zi::Reader", "Subscribes to one channel as its generated <code>Setup</code> states: the slot it asks for, delivery, <code>hold</code>, wakeups, how it takes a sample (<code>Take</code>) and the checks a sample passes before the application sees it (<code>Verdict</code>). Connects when constructed. <code>View</code> is the model's struct in plain C, or the generated reader view. Non-copyable, non-movable; one thread.", [
+    ("Reader", "Connects to the topic, waiting at most <code>Options::timeout</code> for its publisher. Check <code>ok()</code>."),
+    ("connect", "Connects again: when the publisher was not there in time, or has restarted. <code>false</code> while a sample is held."),
+    ("ok", "<code>true</code> when the handshake succeeded."),
+    ("connected", "<code>true</code>: the deployment connects this end (see <code>UnconnectedReader</code>)."),
+    ("status", "The handshake's outcome, a <code>posix::Handshake</code>."),
+    ("error", "<code>status()</code> in words; empty when <code>ok()</code>."),
+    ("take", "The next (queue) or newest (latest) sample that passes the checks, or an empty <code>Taken</code>: when there is none, or while <code>hold</code> samples are held. A sample that fails is given back at once and counted in <code>rejected()</code>."),
+    ("wait_for", "<code>take()</code>, waiting at most <code>timeout</code> for a sample that passes the checks; sleeps when the setup has wakeups."),
+    ("rejected", "The samples given back unseen, by verdict."),
+    ("subscriber", "The <code>Subscriber</code> underneath, when <code>ok()</code>: state, statistics, <code>zero_copy_allowed()</code>."),
   ]),
-  E("zd::TypedSubscriber::Sample", "A typed sample read in place. Every access to its variable parts goes through <code>view()</code>, which checks offsets against the sample's size each time.", [
-    ("operator bool", "<code>true</code> while it holds a buffer."),
-    (["get", "operator->", "operator*"], "The publisher's <code>Type</code>, read-only, in place."),
-    ("view", "The <code>SampleView</code> for its variable parts."),
-    ("seq", "The sample's number."), ("skipped", "Samples missed right before it."),
-    ("release", "Gives the buffer back now."),
+  E("zi::Reader::Taken", "A sample to read: in the publisher's buffer, or in a private copy that the publisher cannot reach. Move-only; gives the sample back when destroyed, which must happen before its Reader is destroyed. Empty when there was none.", [
+    ("Taken", "Takes over another Taken's sample."), ("operator=", "Gives its own sample back, then takes over the other's."),
+    ("~Taken", "Gives the sample back."), ("operator bool", "<code>true</code> while it holds a sample."),
+    (["operator->", "operator*"], "The view, read-only: the model's struct, or the generated reader view, whose counts were read once."),
+    ("seq", "The sample's number in this slot, from 1."), ("skipped", "Samples missed right before it."),
+    ("release", "Gives the sample back now."),
   ]),
-  E("zd::TypedSubscriber::Snapshot", "A private, checked copy of a sample: the publisher can no longer change it between the check and the use.", [
-    ("bytes", "the copy, cache-line aligned, <code>kBufferSize</code> bytes"), ("size", "the sample's size"),
-    ("seq", "its number"), ("skipped", "samples missed right before it"),
-    ("value", "the <code>Type</code> at the start of the copy"), ("view", "a <code>SampleView</code> over the copy"),
+  E("zi::Take", "How a Reader takes a sample. zidl derives it from the integrity of publisher and subscriber, the subscriber's <code>snapshot</code> and <code>read</code>, and the channel's representation.", values={
+    "kInPlace": "Reads the publisher's buffer: a subscriber of the publisher's integrity or below, or one above it on a transport that seals.",
+    "kSnapshot": "Copies the whole sample into private memory (<code>take_copy()</code>), then checks the copy. The gate of the library stays closed: <code>take()</code> would be refused.",
+    "kPartialSnapshot": "Takes the sample in place, copies the header and then, for each column it reads, as many elements as the copied header counts, at most the capacity; gives the buffer back, then checks the copy. For a channel in a representation of its own, a subscriber that states <code>read</code> and checks no CRC. Its <code>zero_copy_integrity</code> is the publisher's level, since it copies through <code>take()</code>."}),
+  E("zi::Region", "A column, or the keys or the values of a map, that a partial snapshot copies.", [
+    ("count_at", "where its count is in the header"), ("offset", "where it starts in the sample"),
+    ("capacity", "elements, at most"), ("bits", "per element"),
   ]),
-  E("zd::Seq", "A variable-size field of a sample: <code>count</code> elements of <code>T</code>, <code>offset</code> bytes from the start of the sample. Never a pointer, so the sample means the same in every mapping.", [
-    ("offset", "bytes from the start of the sample"), ("count", "number of elements"),
+  E("zi::Verdict", "What a Reader decides about a sample before the application sees it. The generated <code>Setup::check()</code> returns it; the Reader checks size and CRC itself.", values={
+    "kOk": "the application gets the sample",
+    "kMalformed": "the wrong size, a count or length above its capacity, a bool that is neither 0 nor 1, or map keys out of order: always checked",
+    "kCrc": "the CRC after the sample does not match it: <code>validation.crc</code>",
+    "kAge": "its time field is more than <code>max_age</code> before now, or after now: <code>validation.max_age</code>",
+    "kRange": "a value it reads is outside the model's range, or an enum holds an unknown code: <code>validation.range</code>"}),
+  E("zi::Rejected", "The samples a Reader gave back unseen, by verdict.", [
+    ("malformed", "<code>Verdict::kMalformed</code>"), ("crc", "<code>Verdict::kCrc</code>"),
+    ("age", "<code>Verdict::kAge</code>"), ("range", "<code>Verdict::kRange</code>"),
   ]),
-  E("zd::Str", "<code>Seq&lt;char&gt;</code>: UTF-8 bytes, not NUL-terminated."),
-  E("zd::Span", "A read-only run of elements: <code>std::span</code> is C++20.", [
+  E("zi::SlotByUid", "One entry of a channel's generated slot table: which uid may join, and in which slot.", [
+    ("uid", "the process's uid, from the deployment"), ("slot", "the slot its Reader asks for"),
+  ]),
+  E("zi::UnconnectedWriter", "An end that the deployment leaves unconnected: its channel is not declared there, or travels on a transport zidl does not generate code for yet. It compiles as a <code>Writer</code> does, so that one app builds for every deployment, and nothing reaches it.", [
+    ("UnconnectedWriter", "Does nothing."), ("ok", "<code>true</code>: nothing failed."),
+    ("connected", "<code>false</code>."), ("error", "Empty."), ("loan", "An empty <code>Loan</code>, always."),
+    ("publish", "<code>kNoReceivers</code>."), ("collect", "Does nothing."),
+  ]),
+  E("zi::UnconnectedWriter::Loan", "Always empty.", [
+    ("operator bool", "<code>false</code>."), (["operator->", "operator*"], "Do not call: there is no buffer."),
+    ("cancel", "Does nothing."),
+  ]),
+  E("zi::UnconnectedReader", "The subscriber's counterpart of <code>UnconnectedWriter</code>.", [
+    ("UnconnectedReader", "Does nothing."), ("ok", "<code>true</code>."), ("connected", "<code>false</code>."),
+    ("error", "Empty."), ("take", "An empty <code>Taken</code>, always."),
+    ("wait_for", "Sleeps for <code>timeout</code>, then returns an empty <code>Taken</code>: nothing comes in time."),
+    ("rejected", "All zero."),
+  ]),
+  E("zi::UnconnectedReader::Taken", "Always empty.", [
+    ("operator bool", "<code>false</code>."), (["operator->", "operator*"], "Do not call: there is no sample."),
+    ("seq", "0."), ("skipped", "0."), ("release", "Does nothing."),
+  ]),
+  E("zi::List", "At most <code>N</code> items of <code>T</code> in plain C: a count and room for the maximum, so a sample has a fixed size and no pointers. Trivially copyable and standard layout.", [
+    ("count", "the number of items; a reader never trusts it beyond <code>N</code>"), ("items", "room for <code>N</code>"),
+    ("capacity", "<code>N</code>"),
+    ("view", "The items the count names, at most <code>N</code>: the count is read once."),
+    ("resize", "Sets the count; <code>false</code>, and nothing changed, above <code>N</code>."),
+  ]),
+  E("zi::Text", "At most <code>N</code> characters in plain C: a length and room for <code>N</code>; not NUL-terminated.", [
+    ("length", "the number of characters"), ("chars", "room for <code>N</code>"), ("capacity", "<code>N</code>"),
+    ("view", "A <code>std::string_view</code> of at most <code>N</code> characters: the length is read once."),
+    ("assign", "Copies a text; <code>false</code>, and nothing changed, when it is longer than <code>N</code>."),
+  ]),
+  E("zi::Map", "At most <code>N</code> entries in plain C, kept in ascending key order: a count and room for the maximum.", [
+    ("count", "the number of entries"), ("entries", "room for <code>N</code>"), ("capacity", "<code>N</code>"),
+    ("view", "The entries the count names, at most <code>N</code>."), ("clear", "No entries."),
+    ("insert", "Appends an entry; <code>false</code>, and nothing changed, when the map is full or the key is not above the last."),
+    ("find", "The value of a key, by binary search, or <code>nullopt</code>."),
+  ]),
+  E("zi::Map::Entry", "One entry of a <code>Map</code>.", [("key", "the key"), ("value", "its value")]),
+  E("zi::Optional", "A value, or none, in plain C: a flag and the value.", [
+    ("present", "whether there is a value"), ("value", "the value; meaningful when <code>present</code>"),
+    ("set", "Stores a value."), ("reset", "No value."),
+    ("get", "The value, or <code>nullopt</code>. Reads the flag as a byte: any byte but 0 means present."),
+  ]),
+  E("zi::Span", "A read-only run of elements: <code>std::span</code> is C++20.", [
     ("Span", "Empty, or <code>size</code> elements at <code>data</code>."), ("data", "The first element."),
     ("size", "The number of elements."), ("empty", "<code>size() == 0</code>."), ("operator[]", "Element <code>i</code>, unchecked."),
     (["begin", "end"], "For range-based <code>for</code>."),
   ]),
-  E("zd::SampleView", "The bytes of one received sample, for checked access to its variable parts.", [
-    ("SampleView", "Empty, or <code>size</code> bytes at <code>base</code>."), ("data", "The first byte."), ("size", "The sample's size."),
-    ("view", "The elements of <code>field</code>, or <code>nullopt</code> when they are not entirely inside the sample, are misaligned, or are more than <code>max_count</code>. Reads the field exactly once, so a publisher changing it cannot slip past the check."),
-    ("text", "A <code>Str</code> field as a <code>std::string_view</code>, with the same checks."),
-    ("check", "<code>true</code> when <code>view(field, max_count)</code> would succeed; for generated <code>validate()</code> functions."),
+  E("zi::IsAccessor", "<code>true</code> for a view zidl generates for a representation of its own (it declares <code>kAccessor</code>), <code>false</code> for a plain C struct, which is its own view. Writer and Reader choose with it how they reach a sample."),
+  E("zi::byte_of", "The byte of a <code>bool</code> in a sample, read once. The generated checks reject a byte that is neither 0 nor 1, which C++ may not read as a <code>bool</code>."),
+  E("zi::Column", "The column of one field of a list, in a representation of its own: element <code>i</code> at a fixed offset. A <code>Column&lt;E&gt;</code> writes and spans the capacity; a <code>Column&lt;const E&gt;</code> reads and spans the count its view read once. <code>E</code> is an arithmetic type, <code>bool</code> (a byte), <code>Unorm8</code>, <code>Unorm16</code> or <code>Bit</code>.", [
+    ("Value", "What an element is to the code: the arithmetic type, <code>bool</code>, or <code>float</code> for a unorm."),
+    ("Ref", "Element <code>i</code> of a writable column, to read or to assign."),
+    ("Column", "<code>size</code> elements at <code>base</code>."), ("size", "The elements it spans."),
+    ("operator[]", "Element <code>i</code>, below <code>size()</code>: a <code>Ref</code>, or the value for a read-only column."),
   ]),
-  E("zd::Arena", "A bump allocator over one loaned buffer: it places variable parts after the fixed part and sets the fields that point at them. Nothing is ever freed; the whole arena goes with the sample.", [
-    ("Arena", "Empty, or <code>capacity</code> bytes at <code>base</code> of which <code>used</code> are taken."),
-    ("allocate", "Room for <code>count</code> elements of <code>T</code>, aligned for <code>T</code>; sets <code>field</code> to it. <code>nullptr</code>, with <code>field</code> untouched, when the buffer is full."),
-    ("assign", "Allocates and copies: <code>count</code> elements from <code>source</code>, or the bytes of a <code>std::string_view</code> into a <code>Str</code>. <code>false</code> when the buffer is full."),
-    ("used", "Bytes used so far: the size to publish."), ("capacity", "The buffer's size."), ("available", "Bytes left."),
+  E("zi::Column::Ref", "Element <code>i</code> of a writable column: <code>z[i] = 1.5f</code>, <code>if (valid[i])</code>.", [
+    ("operator Value", "The element's value."), ("operator=", "Stores a value, or the value of another element."),
   ]),
+  E("zi::SortedMap", "A map in two columns, keys ascending, its count in the header. A <code>SortedMap&lt;K, V&gt;</code> writes; a <code>SortedMap&lt;const K, const V&gt;</code> reads, with the count its view read once.", [
+    ("Key", "What a key is to the code."), ("Value", "What a value is to the code."),
+    ("SortedMap", "Over a count, a key column and a value column."), ("size", "The entries, at most the capacity."),
+    ("key", "Key <code>i</code>."), ("value", "Value <code>i</code>."), ("find", "The value of a key, by binary search, or <code>nullopt</code>."),
+    ("clear", "No entries. <code>loan()</code> does not clear a sample: clear the map before the first <code>insert()</code>."),
+    ("insert", "Appends an entry; <code>false</code>, and nothing changed, when the map is full or the key is not above the last."),
+  ]),
+  E("zi::Encoding", "How an element is stored, and what it is to the code: an arithmetic type as it is, <code>bool</code> in a byte, a unorm as an integer, <code>Bit</code> as one bit of a byte.", [
+    ("Value", "What an element is to the code."), ("get", "Element <code>i</code> of the column at <code>base</code>."),
+    ("set", "Stores element <code>i</code>. A unorm rounds to the nearest code and stores a value outside 0..1 (or NaN) as the nearer end."),
+  ]),
+  E("zi::Unorm8", "A real in 0..1 in 8 bits: 0 is 0, 255 is 1.", [("Stored", "<code>std::uint8_t</code>")]),
+  E("zi::Unorm16", "A real in 0..1 in 16 bits.", [("Stored", "<code>std::uint16_t</code>")]),
+  E("zi::Bit", "A bool in one bit: a column packs 8 to a byte, the first in the lowest bit."),
+  E("zi::column_bytes", "The bytes a column of <code>n</code> elements of <code>E</code> takes."),
+  E("zi::load", "A value at a byte address, by <code>memcpy</code>: no alignment or aliasing assumed."),
+  E("zi::store", "Stores a value at a byte address, by <code>memcpy</code>."),
+  E("zi::load_count", "A count in the header: read once (<code>load_once</code>), and never above the capacity, so that a loop over a column cannot run past it."),
+  E("zi::load_text", "An inline text: a length byte, read once and bounded by the capacity, then the characters."),
+  E("zi::store_text", "Stores an inline text; <code>false</code>, and nothing written, when it is longer than the capacity."),
+  E("zi::load_optional", "An optional real that stores \"absent\" as NaN: the value, or <code>nullopt</code>."),
+  E("zi::store_optional", "Stores an optional real: <code>nullopt</code> as NaN."),
+  E("zi::crc32c", "CRC-32C (Castagnoli), as iSCSI and ext4 use it: <code>crc32c(\"123456789\", 9) == 0xE3069283</code>. A channel with <code>crc = true</code> carries it in the 4 bytes after each sample."),
  ]),
 
  ("membership", "Membership and recovery", "control/", """
@@ -504,9 +597,10 @@ core/types.hpp direct/common/basics.hpp direct/common/hash.hpp direct/common/mis
 direct/communication/slot_tx.hpp direct/communication/publisher.hpp direct/communication/subscriber.hpp
 direct/config/config.hpp direct/config/topic_name.hpp direct/config/traits.hpp
 direct/control/proof_of_death.hpp direct/control/rendezvous.hpp direct/control/subscriber_state.hpp
-direct/memory/arena.hpp direct/memory/checked_load.hpp direct/memory/layout.hpp direct/memory/words.hpp
+direct/memory/checked_load.hpp direct/memory/layout.hpp direct/memory/words.hpp
 direct/posix/memfd.hpp direct/rendezvous/handshake.hpp direct/rendezvous/local_domain.hpp
-direct/rendezvous/topic_client.hpp direct/rendezvous/topic_server.hpp direct/typed/typed.hpp
+direct/rendezvous/topic_client.hpp direct/rendezvous/topic_server.hpp
+idl/plain.hpp idl/columns.hpp idl/crc32c.hpp idl/io.hpp
 """.split()
 INTERNAL_CLASSES = {"zc::direct::SlotTx"}
 

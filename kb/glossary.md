@@ -33,8 +33,13 @@ tags: [index, glossary]
 | Integrity gate | Below the level it needs, a subscriber may read only checked private copies. | [integrity gate](isolation/integrity-gate.md) |
 | Sealed publishing | `kSealPublished`: a published buffer becomes read-only for the publisher too. | [integrity gate](isolation/integrity-gate.md) |
 | Misuse | API misuse is refused and counted (`OnMisuse::kCount`) or trapped (`kTrap`), never executed. | [misuse and loans](protocols/misuse-and-loans.md) |
-| zidl | The IDL tool that generates typed topics. | [zidl](typed/zidl.md) |
-| Arena, SampleView | The writer's allocator for variable parts, and the reader's checked access to them. | [variable size](typed/variable-size.md) |
+| zidl | The IDL compiler, a Lua 5.4 program: it checks a spec tree and generates the C++ of one deployment. | [zidl](typed/zidl.md) |
+| Channel | In the IDL: one named stream of one model, in one representation, on one transport. On zec_direct it is a topic. | [IDL options](typed/idl-options.md) |
+| Representation | How a model is laid out: plain C, which every model has, or one of its own, such as columns. | [representations](typed/representations.md) |
+| Writer, Reader | The `zc::idl` classes that generated code uses for an end: a `TopicServer` with its `Publisher`, and a `TopicClient` with its `Subscriber`. | [writers and readers](typed/writers-and-readers.md) |
+| Layout id | FNV-1a 64 over a model's type id and its layout; a generated channel gives it to the library as the type id checked at join. | [representations](typed/representations.md) |
+| Partial snapshot | A Reader's private copy of the header and of only the columns it reads, checked before use. | [snapshots and checks](typed/snapshots-and-checks.md) |
+| Placeholder | A representation (protobuf, SOME/IP) or a transport (gRPC, UDP, SOME/IP) that zidl checks but generates no code for. | [IDL options](typed/idl-options.md) |
 
 ## Links
 - child_of → [Knowledge base](README.md)

@@ -268,7 +268,7 @@ def anchor(qualname):
 def short_name(qualname):
     return qualname.replace("zc::direct::posix::", "posix::").replace(
         "zc::direct::", ""
-    )
+    ).replace("zc::idl::", "idl::")
 
 
 def strip_body(text):
@@ -349,7 +349,7 @@ class Api:
 
     def link(self, qualname, label=None):
         """qualname, or qualname#match for one overload of a free function."""
-        qualname = qualname.replace("zd::", api.D).replace("zp::", api.P)
+        qualname = qualname.replace("zd::", api.D).replace("zp::", api.P).replace("zi::", api.I)
         base, _, match = qualname.partition("#")
         if base not in self.by_qualname:
             raise GenError(f"link to an undocumented symbol {base}")
@@ -373,7 +373,7 @@ class Api:
         """A snippet with the declaration(s) of a documented symbol, for diagrams."""
         qualname = (
             qualname.replace("zd::", api.D).replace(
-                "zp::", api.P).partition("#")[0]
+                "zp::", api.P).replace("zi::", api.I).partition("#")[0]
         )
         syms = self.by_qualname.get(qualname)
         if not syms:

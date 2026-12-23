@@ -1,66 +1,75 @@
 <section id="overview" data-nav="Overview">
-<h1>From model to deployment <span class="draft">draft</span></h1>
-<p class="lead">A proposal for the next zidl. Six kinds of small files describe how applications communicate, each
-written by the people who know what is in it: what the data means, how it is laid out, what flows, what each piece of
-code publishes or subscribes to, how it is carried, and which processes run where. A tool checks them together and
-derives everything else: the topic Configs, the code each application compiles, and the reports reviewers read.</p>
-<div class="callout"><b>A draft, under discussion.</b> Nothing on this page is implemented in zec_direct: today's
-IDL is <a href="index.html#idl">zidl</a>. The example is real, though. A prototype in <code>idl/prototype/</code>
-evaluates its Lua files, checks them, and computes every number, report and generated header shown here; only the
-application code is a sketch. What is still open is listed at the end.</div>
+<h1>From model to deployment</h1>
+<p class="lead">zidl, the IDL of zec_direct. Five kinds of small files describe how applications communicate, each
+written by the people who know what is in it: what the data means, how it is laid out, how it is carried, what each
+application publishes and reads, and which channels and processes a vehicle has. One tool, written in Lua like the
+files, checks them together and makes everything else: the Configs, the code that each application compiles, and the
+reports that reviewers read.</p>
+<div class="callout"><b>Implemented in zec_direct.</b> zidl is <code>tools/zidl</code>; the code it generates uses
+<code>zc::idl</code> (<code>include/zc/idl</code>), which uses zec_direct's public API as any application does. Every
+number, report and generated file on this page is what zidl writes for the example in <code>examples/idl</code>, and
+the two applications are programs that ctest builds and runs. Protobuf and SOME/IP, and the transports that carry
+them, are placeholders: zidl checks them and generates no code for them yet. What is still open is listed at the
+end.</div>
 
 <div class="cards">
 <div class="card"><h4><a href="#model">Model</a></h4><p>What the data means: kinds, units, ranges, precision,
-bounds. No bytes, no field order.</p><p class="mute">The interface owner · rarely changes</p></div>
-<div class="card"><h4><a href="#representation">Representation</a></h4><p>How it is laid out in shared memory and
-in recordings; every choice checked against the model.</p><p class="mute">The performance team · when subscribers or
-hardware change</p></div>
-<div class="card"><h4><a href="#channel">Channel</a></h4><p>What flows: one record, sent as an event or as a field,
-in one representation, at a rate.</p><p class="mute">The interface owner · when a feature is added</p></div>
-<div class="card"><h4><a href="#ends">Publisher and subscriber</a></h4><p>What a piece of code publishes or
-subscribes to, and how many samples it keeps.</p><p class="mute">The team that owns the code · with the
+bounds. Every model has a plain C layout; protobuf and SOME/IP are named, and placeholders for now.</p><p class="mute">The interface
+owner · rarely changes</p></div>
+<div class="card"><h4><a href="#representation">Representation</a></h4><p>Another layout, written only where plain
+C is not good enough; every choice checked against the model.</p><p class="mute">The performance team · when
+subscribers or hardware change</p></div>
+<div class="card"><h4><a href="#transport">Transport</a></h4><p>How channels are carried: shared memory, and
+SOME/IP, gRPC or UDP as placeholders; and what each can carry.</p><p class="mute">The platform team · per platform</p></div>
+<div class="card"><h4><a href="#ends">Publisher and subscriber</a></h4><p>Which channels the code writes and reads,
+and how it reads them. One line can be enough.</p><p class="mute">The team that owns the code · with the
 algorithm</p></div>
-<div class="card"><h4><a href="#transport">Transport</a></h4><p>How channels are carried: the mechanism and its
-protection.</p><p class="mute">The platform team · per platform</p></div>
-<div class="card"><h4><a href="#deployment">Deployment</a></h4><p>Which topics exist, on which transport and with how
-much room, and which processes connect to them.</p><p class="mute">System integration · per variant and
+<div class="card"><h4><a href="#deployment">Deployment</a></h4><p>The channels of a vehicle, each one model in one
+representation on one transport, and its processes.</p><p class="mute">System integration · per variant and
 release</p></div>
 </div>
 
 <h3 id="words">Words used on this page</h3>
 <ul class="tight">
-<li><b>Channel</b>: a kind of stream, for example <code>lidar.points</code>: the point clouds of any lidar.</li>
-<li><b>Topic</b>: one channel at one place, on one transport, for example <code>/lidar_front/points</code>. zec_direct
-calls it a topic too.</li>
-<li><b>Publisher, subscriber</b>: what a piece of code declares that it does with a channel. A topic has one publisher
-and any number of subscribers.</li>
-<li><b>Slot</b>: a subscriber's place on a topic. A topic's Config fixes how many slots it has.</li>
-<li><b>Interface owner</b>: whoever owns what a device offers: its models and its channels.</li>
+<li><b>Model</b>: one kind of data, for example <code>PointCloud</code>.</li>
+<li><b>Representation</b>: how a model is laid out or encoded. Every model has three: plain C, protobuf and SOME/IP;
+the last two are placeholders for now. A team can write others, such as <code>columns</code> for a point cloud.</li>
+<li><b>Channel</b>: one named stream of one model, in one representation, on one transport. Its name is any string,
+for example <code>{{V:channel}}</code> or <code>{{V:log_channel}}</code>.</li>
+<li><b>Publisher, subscriber</b>: what the code of an app does with channels. A channel has one publisher and any
+number of subscribers. A publisher writes each sample once, to one channel or to several.</li>
+<li><b>Slot</b>: a subscriber's place on a channel in shared memory. The Config fixes how many slots it has.</li>
+<li><b>Topic</b>: zec_direct's word for a channel in shared memory. zidl makes the topic's name from the
+channel's.</li>
 </ul>
 
-<h3 id="principle">The rule that holds it together</h3>
+<h3 id="principle">The rules that hold it together</h3>
 <ul class="tight">
-<li><b>Every fact is stated once, by whoever knows it, and the tool does the arithmetic.</b> Today a topic's
-Config is written by hand, and its numbers depend on facts that different teams own: the worst-case size, how many
-samples each subscriber keeps, how many loans the publisher holds, which processes run. Here each team states only its
-own facts, and every number that combines them is derived and checked.</li>
-<li><b>Requirements and choices are kept apart.</b> The model states what a value must hold; the representation
-chooses how to store it, and the checker proves the choice meets the requirement.</li>
+<li><b>Every fact is stated once, by whoever knows it, and the tool does the arithmetic.</b> Without zidl a topic's
+Config is written by hand, and its numbers depend on facts that different teams own: the worst-case size, how many samples each
+subscriber keeps, how many loans the publisher holds, which processes run. Here each team states only its own facts,
+and every number that combines them is derived and checked.</li>
+<li><b>The defaults do the common case.</b> A model needs no representation: plain C is its default. A subscriber
+needs only its channel: the newest sample, one held at a time, no wake-ups, no validation, every field. A file states
+only what differs.</li>
+<li><b>Requirements and choices are kept apart.</b> The model states what a value must hold; a representation chooses
+how to store it, and the checker proves that the choice meets the requirement.</li>
 <li><b>Two identities.</b> The type id comes from the model: two parties with the same one can always convert. The
 layout id comes from the model and the representation: two parties with the same one can share memory.</li>
-<li><b>The IR is the contract.</b> The Lua files are evaluated into canonical JSON with the file and line of every
-node. The checker and the generators read only that, and reviewers read its diff.</li>
+<li><b>One language.</b> The files are Lua, and so is the tool. It evaluates the files, checks them and writes its
+output in one program, with no file in between.</li>
 </ul>
 </section>
 
 <section id="walkthrough">
 <h2>Two applications, step by step</h2>
-<p>A lidar driver, developed to QM, publishes a point cloud at {{V:rate}}; a ground filter, developed to ASIL B, reads
-{{V:reads}} fields of each. Seven files configure them, written at design, development and integration time, and
-zidl turns them into code at every build. The block diagram places each file and each generated piece, from top to
-bottom in the order they come into play. The sequence walks from the first design decision to the first scan the
-filter reads. Click a block, an arrow or a step: the panel shows what it configures, when, by whom, and the lines it is
-written in.</p>
+<p>A lidar driver, developed to QM, publishes a point cloud at {{V:rate}}. Each scan is written once, for two
+channels: to a ground filter, developed to ASIL B, in shared memory, and to the data logger as protobuf, a channel that
+is a placeholder for now. The filter reads {{V:reads}} fields of each scan. Seven files configure them, written at
+design, development and integration time, and zidl turns them into code at every build. The block diagram places each file and each generated piece, from
+top to bottom in the order they come into play. The sequence walks from the first design decision to the first scan
+the filter uses. Click a block, an arrow or a step: the panel shows what it configures, when, by whom, and the lines
+it is written in.</p>
 {{LEGEND}}
 {{DIAGRAM:two_apps}}
 
@@ -69,225 +78,325 @@ written in.</p>
 Click a file name for its lines.</p>
 <div class="scrollx"><table class="when">
 <tr><th>The applications get</th><th>Stated in</th><th>By, when</th><th>Derived as</th></tr>
-<tr><td>topic <code>{{V:topic}}</code> of channel <code>{{V:channel}}</code></td><td>{{SNIP:lua:two_apps|two_apps.lua}}:
-the topic; {{SNIP:lua:lidar|lidar.lua}}: the channel</td><td class="phase">integrator, integration<br>interface owner,
-design</td><td>as stated</td></tr>
+<tr><td>channel <code>{{V:channel}}</code>, the zec_direct topic <code>{{V:topic}}</code></td>
+<td>{{SNIP:lua:two_apps|two_apps.lua}}: the channel</td><td class="phase">integrator, integration</td><td>the topic: each
+run of other characters in the name becomes <code>/</code></td></tr>
 <tr><td>type id <code>{{V:type_id}}</code></td><td>{{SNIP:lua:model|model.lua}}</td><td class="phase">interface owner,
-design</td><td>a hash of the record: fields, kinds, units and limits</td></tr>
+design</td><td>a hash of the model: fields, kinds, units and limits</td></tr>
 <tr><td><code>kTypeId</code>: layout id <code>{{V:layout_id}}</code></td><td>{{SNIP:lua:repr|repr.lua}} and
-{{SNIP:lua:model|model.lua}}; the channel names the representation</td><td class="phase">performance team, design</td><td>a hash
-of the type id and the layout: what zero-copy partners must share</td></tr>
-<tr><td><code>kBufferSize</code> {{V:buffer}}</td><td>{{SNIP:lua:repr.columns|repr.lua}}: encodings, capacity
-{{V:capacity}}</td><td class="phase">performance team, design</td><td>a {{V:header}}-byte header, then every column
-at its capacity, each starting on a cache line</td></tr>
-<tr><td><code>kWorking</code> {{V:kWorking}}</td><td>{{SNIP:lua:driver|lidar_driver/io.lua}}: <code>working</code>
-not stated</td><td class="phase">driver team, development</td><td>the loans the publisher holds at once; 1 when not
+{{SNIP:lua:model|model.lua}}; {{SNIP:lua:two_apps|two_apps.lua}} names <code>columns</code></td><td class="phase">performance
+team, design<br>integrator, integration</td><td>a hash of the type id and the layout: what zero-copy partners must
+share</td></tr>
+<tr><td><code>kBufferSize</code> {{V:buffer}}</td><td>{{SNIP:lua:repr|repr.lua}}: encodings, capacity
+{{V:capacity}}</td><td class="phase">performance team, design</td><td>a {{V:header}}-byte header, then each column at
+its capacity, each on a cache line. Plain C would take {{V:plain_buffer}} B.</td></tr>
+<tr><td><code>kWorking</code> {{V:kWorking}}</td><td>{{SNIP:lua:driver|lidar_driver/io.lua}}: no <code>working</code>
+stated</td><td class="phase">driver team, development</td><td>the loans the publisher holds at once; 1 when not
 stated</td></tr>
 <tr><td><code>kSealPublished</code> {{V:kSealPublished}}</td><td>{{SNIP:lua:transports|transports.lua}}:
-<code>{{V:transport}}</code> does not seal; {{SNIP:lua:two_apps|two_apps.lua}}: the topic is on it</td><td class="phase">platform
+<code>{{V:transport}}</code> does not seal; {{SNIP:lua:two_apps|two_apps.lua}}: the channel is on it</td><td class="phase">platform
 team<br>integrator, integration</td><td>the transport's <code>seal</code>; <code>true</code> rounds
 <code>kBufferSize</code> up to whole pages</td></tr>
-<tr><td><code>kGrant</code> {{V:kGrant}}</td><td>{{SNIP:lua:filter|ground_filter/io.lua}}: <code>latest</code>,
-<code>hold = {{V:hold}}</code></td><td class="phase">filter team, development</td><td>latest: hold + 1; a queue: hold +
-backlog; the largest over the subscribers, or the topic's <code>grant</code></td></tr>
+<tr><td><code>kGrant</code> {{V:kGrant}}</td><td>{{SNIP:lua:filter|ground_filter/io.lua}}: no <code>delivery</code> and
+no <code>hold</code> stated</td><td class="phase">filter team, development</td><td>latest delivery and hold 1, the
+defaults: hold + 1. A queue: hold + backlog. The largest over the subscribers, or the channel's
+<code>grant</code>.</td></tr>
 <tr><td><code>kRing</code> {{V:kRing}}</td><td>nowhere</td><td class="phase">zidl, every build</td><td>the next power
 of two not below <code>kGrant</code></td></tr>
-<tr><td><code>kSubscribers</code> {{V:kSubscribers}}</td><td>{{SNIP:lua:two_apps|two_apps.lua}}: one subscriber
-connects; no <code>slots</code> stated</td><td class="phase">integrator, integration</td><td>the subscribers connected,
-or the topic's <code>slots</code></td></tr>
+<tr><td><code>kSubscribers</code> {{V:kSubscribers}}</td><td>{{SNIP:lua:two_apps|two_apps.lua}}: the process
+<code>ground_filter</code>, whose app subscribes; no <code>slots</code> stated</td><td class="phase">integrator,
+integration</td><td>the subscribers in the deployment's processes, or the channel's <code>slots</code></td></tr>
 <tr><td>pool: {{V:pool}} buffers, {{V:pool_bytes}}</td><td>nowhere</td><td class="phase">zidl, every build</td>
 <td><code>kSubscribers × kGrant + kWorking</code>: the isolation minimum</td></tr>
 <tr><td><code>kIntegrity</code> {{V:kIntegrity}}</td><td>{{SNIP:lua:two_apps|two_apps.lua}}: <code>lidar_driver</code> at
 QM</td><td class="phase">integrator, integration</td><td>the publisher's integrity</td></tr>
-<tr><td>snapshots of {{V:reads}} fields: {{V:snapshot}} B per scan, {{V:snapshot_rate}}</td><td>{{SNIP:lua:two_apps|two_apps.lua}}:
-the connection states no <code>snapshot</code>, and B is above QM; {{SNIP:lua:filter|ground_filter/io.lua}}:
-<code>read</code></td><td class="phase">integrator, integration<br>filter team, development</td><td>snapshots unless the
-connection states otherwise; the header plus the columns read</td></tr>
-<tr><td>slot {{V:slot}}; access for uid {{V:reader_uid}} only</td><td>{{SNIP:lua:two_apps|two_apps.lua}}: uids and
-connections</td><td class="phase">integrator, integration</td><td>the generated slot table</td></tr>
-<tr><td><code>{{V:reader_struct}}</code>: latest delivery, wake-ups, <code>zero_copy_integrity</code>
-{{V:zero_copy_integrity}}, snapshots</td><td>{{SNIP:lua:filter|ground_filter/io.lua}};
-{{SNIP:lua:two_apps|two_apps.lua}}: the connection</td><td class="phase">filter team, development<br>integrator,
-integration</td><td>the subscriber's options, generated</td></tr>
-<tr><td>an age monitor: at most {{V:max_age}}, and skipped scans</td><td>{{SNIP:lua:lidar|lidar.lua}}: <code>rate</code>;
-{{SNIP:lua:filter|ground_filter/io.lua}}: <code>max_age</code></td><td class="phase">interface owner, design<br>filter
-team, development</td><td>a check on every take</td></tr>
-<tr><td><code>ScanWriter</code>, <code>GroundInput</code></td><td>the publisher: every field; the subscriber:
-<code>read</code>; {{SNIP:lua:repr|repr.lua}} for the types</td><td class="phase">the teams, development<br>performance
-team, design</td><td>a class per publisher and subscriber</td></tr>
+<tr><td>snapshots of {{V:reads}} fields: {{V:snapshot}} B per scan, {{V:snapshot_rate}}</td><td>{{SNIP:lua:filter|ground_filter/io.lua}}:
+<code>read</code>, and no <code>snapshot</code>; {{SNIP:lua:two_apps|two_apps.lua}}: B is above QM</td><td class="phase">filter
+team, development<br>integrator, integration</td><td>snapshots when the subscriber is above its publisher, unless it
+states <code>snapshot = false</code>; the header plus the columns read</td></tr>
+<tr><td>slot {{V:slot}}; access for uid {{V:reader_uid}} only</td><td>{{SNIP:lua:two_apps|two_apps.lua}}:
+uids</td><td class="phase">integrator, integration</td><td>the generated slot table</td></tr>
+<tr><td><code>{{V:reader_setup}}</code>: latest delivery, wake-ups, a {{V:take}} of {{V:columns_read}} columns,
+<code>zero_copy_integrity</code> {{V:zero_copy_integrity}}</td><td>{{SNIP:lua:filter|ground_filter/io.lua}}</td><td
+class="phase">filter team, development</td><td>the subscriber's setup, generated; a partial snapshot copies through
+<code>take()</code>, so the gate is the publisher's level</td></tr>
+<tr><td>validation: no scan older than {{V:max_age}}, no value outside the model's limits</td><td>{{SNIP:lua:filter|ground_filter/io.lua}}:
+<code>validation</code>; {{SNIP:lua:model|model.lua}}: the limits</td><td class="phase">filter team,
+development<br>interface owner, design</td><td>checks on every take; a scan that fails does not reach the
+code</td></tr>
+<tr><td><code>{{V:log_channel}}</code>: protobuf on <code>{{V:log_transport}}</code>, a placeholder</td><td>{{SNIP:lua:driver|lidar_driver/io.lua}}:
+the publisher's second channel; {{SNIP:lua:two_apps|two_apps.lua}}: the channel on <code>{{V:log_transport}}</code>;
+{{SNIP:lua:transports|transports.lua}}: <code>{{V:log_transport}}</code> is gRPC</td><td class="phase">driver team,
+development<br>integrator, integration<br>platform team</td><td>checked: gRPC carries protobuf; no encoder is
+generated yet</td></tr>
+<tr><td><code>ScanWriter</code>, <code>GroundInput</code>, and each app's <code>Io</code></td><td>the publisher: every
+field; the subscriber: <code>read</code>; {{SNIP:lua:repr|repr.lua}} for the types</td><td class="phase">the teams,
+development<br>performance team, design</td><td>a view per publisher and subscriber, and a class <code>Io</code> per
+process</td></tr>
 </table></div>
-<p>The Config is the one zec_direct takes today: its compile-time rules accept it, and the two applications would
-run on the library as it is, reading whole snapshots instead of three fields. <a href="#library">What zec_direct
-would need</a> lists the rest.</p>
+<p>The Config is zec_direct's own: its compile-time rules check it. What the deployment states beyond it, the slot
+table, history, partial snapshots and the checks, <code>zc::idl</code> adds on top of the library's public API. <a
+href="#library">What the layer adds</a> lists it, and what needs a change in the library.</p>
 </section>
 
 <section id="layers">
-<h2>The six layers</h2>
+<h2>The five kinds of files</h2>
 
 <h3 id="model">Model: what the data means</h3>
-<p>The interface owner writes what a scan is: kinds (integer, real, time, text, enum, list, map, optional, record)
-with units, ranges, precision and bounds. Quantities that many models share are defined once.</p>
+<p>The interface owner writes what a scan is: kinds (integer, real, time, text, enum, bool, list, map, optional, and
+other models) with units, ranges, precision and bounds. Quantities that many models share are defined once.</p>
 {{CODE:lua:quantities}}
 {{CODE:lua:model}}
 <ul class="tight">
 <li>It is the contract between teams: meaning and limits outlive every layout and every language binding.</li>
 <li>It states requirements, not choices: <code>range = {0, 127}</code>, not <code>u8</code>. The checker proves that
-each representation meets them, so no layout can silently lose precision.</li>
-<li>It has no field order and no bytes: those belong to the representation.</li>
+each representation meets them, so no layout can lose precision without notice.</li>
 <li>It gives the type id: parties with the same model can always convert, whatever their layouts.</li>
 </ul>
+<p>Every model has a plain C layout with no more lines. A Lua table does not keep the order of its fields, so the
+struct takes them in name order, each aligned to its size. A list and a map keep a count and room for their maximum.
+zidl writes the struct and a <code>static_assert</code> for each offset, so the compiler confirms the layout that
+zidl computed:</p>
+{{CODE:gen:model.status}}
+<p>A small signal needs nothing more. The chassis team's file is one model, and its plain C layout is what goes
+through shared memory; Lua's functions replace copy and paste:</p>
+{{CODE:lua:chassis}}
 
-<h3 id="representation">Representation: how it is laid out</h3>
-<p>The performance team chooses one encoding per field and a layout, for shared memory and for recordings. A small
-record needs none: it gets the natural C layout.</p>
+<h3 id="representation">Representation: plain C, and others where they pay</h3>
+<p>Every model has three representations, so nobody writes them: plain C, which zidl generates, and protobuf and
+SOME/IP, which zidl names and checks against the transports, but does not generate yet. A team writes another one only
+where these are not good enough:</p>
+<table class="compact">
+<tr><th>Representation</th><th>What it is</th><th>Carried by</th><th>A PointCloud</th></tr>
+<tr><td><code>c</code>, the default</td><td>a C struct, as above</td><td>shared memory, in place</td>
+<td>{{V:plain_buffer}} B per buffer</td></tr>
+<tr><td><code>protobuf</code></td><td>a message per model: a placeholder</td><td>gRPC, UDP</td>
+<td>no encoder yet</td></tr>
+<tr><td><code>someip</code></td><td>SOME/IP serialization: a placeholder</td><td>SOME/IP, UDP</td><td>no encoder
+yet</td></tr>
+<tr><td><code>columns</code>, written by the performance team</td><td>a column per field, with the encodings below</td>
+<td>shared memory, in place</td><td>{{V:buffer}} B per buffer</td></tr>
+</table>
+<p>Plain C does not suit a point cloud: an intensity takes 32 bits and a valid flag a byte, and code that reads only
+the heights loads every point. So the performance team writes a representation for it: one encoding per field, and a
+layout.</p>
 {{CODE:lua:repr}}
 <p>The layout report shows where every byte goes: a {{V:header}}-byte header with the hot fields in its first cache
-line, then one column per field of a point.</p>
+line, then one column per field of a point. Plain C would need {{V:plain_more}} more.</p>
 {{CODE:out:layout}}
 <ul class="tight">
 <li>The best layout depends on who reads what; the <a href="#generated">cost report</a> compares the choices for each
 subscriber.</li>
-<li>It can change without touching an algorithm, because algorithms see views.</li>
+<li>It can change without a change to an algorithm, because algorithms see views.</li>
 <li>Every choice is checked: capacities against maxima, encodings against ranges and precision.</li>
-<li>It gives the layout id, which covers the type id: the one number zero-copy partners must share.</li>
-</ul>
-
-<h3 id="channel">Channel: what flows</h3>
-<p>A channel is a kind of stream: one record, sent as an event or as a field, in one representation, at a rate. An
-event is delivered as a queue unless a subscriber asks otherwise: every sample counts. A field is delivered as its
-current value, which is kept for subscribers that join late: only the current value counts. The rate is what the
-monitors check.</p>
-{{CODE:lua:lidar}}
-<p>A small signal needs no more than a record and a channel, and Lua's functions replace copy and paste:</p>
-{{CODE:lua:chassis}}
-<ul class="tight">
-<li>Zero-copy partners must share one layout, so the channel names the representation, once.</li>
-<li>A channel's name is used as written. A dot groups the channels of one device, and a Lua function can make the
-topics of one device for a deployment.</li>
-<li>The type id and the layout id version a channel: what partners must share is computed, not maintained.</li>
-</ul>
-
-<h3 id="ends">Publishers and subscribers: what the code does</h3>
-<p>Each team declares, next to its code, what the code publishes and what it subscribes to. A publisher writes the
-whole sample, as it fills any struct, and states only how many loans it holds at once: <code>working</code>, 1 when
-not stated. A subscriber states how it is delivered and how many samples it keeps; <code>read</code>, the fields its
-code reads, is optional. The lidar driver publishes whole scans; the ground filter reads {{V:reads}} fields of the
-newest scan:</p>
-{{CODE:lua:driver}}
-{{CODE:lua:filter}}
-<p>Other subscribers of the same channel state their own needs: the tracker keeps two scans to estimate motion; the
-recorder rides out disk stalls with a backlog, and it reads every field, so it states no <code>read</code>:</p>
-{{CODE:lua:tracker}}
-{{CODE:lua:recorder}}
-<p>Each publisher and subscriber becomes a class, and the code takes it as its parameter. A publisher's class writes
-every field. A subscriber's class reads the fields it lists, or every field when it lists none. Code that touches
-another field does not compile, so <code>read</code> cannot misstate what the code reads.</p>
-{{CODE:gen:views}}
-<ul class="tight">
-<li>The numbers live with the team that knows them: <code>hold</code>, <code>backlog</code>, <code>working</code>.</li>
-<li><code>read</code> pays off for large samples: a snapshot copies only those fields (the ASIL B filter copies
-{{V:snapshot_share}} of each scan), and the cost report compares the layouts for them.</li>
-<li><code>loan()</code> does not clear a buffer: a field that the publisher skips keeps an older sample's value.
-Setting every field is the publisher's concern, as with any struct it fills.</li>
-<li>Who reads each field, at which integrity and how, becomes a table (<a href="#generated">data flow</a>): evidence
-for the freedom-from-interference argument.</li>
+<li>It gives the layout id, which includes the type id: the one number that zero-copy partners must share.</li>
 </ul>
 
 <h3 id="transport">Transport: how it is carried</h3>
-<p>The platform team states how channels are carried, and each topic names one transport. Today there is one kind,
-zec_direct's shared memory. A socket or a network bridge would be other kinds, with the same channels and the same
-application code.</p>
+<p>The platform team states how channels are carried, and each channel names one transport. The kind of a transport
+decides what it carries; zidl checks each channel against it. zidl generates code for zec_direct; the other kinds are
+placeholders, which it checks and does not generate.</p>
 {{CODE:lua:transports}}
+<table class="compact">
+<tr><th>Kind</th><th>Carries</th><th>Generated</th><th>Options</th></tr>
+<tr><td><code>zec_direct</code></td><td>plain C or a representation of the model, read in place</td><td>yes:
+<code>zc::idl</code> on zec_direct</td><td><code>seal</code></td></tr>
+<tr><td><code>someip</code></td><td><code>someip</code></td><td>a placeholder</td><td></td></tr>
+<tr><td><code>grpc</code></td><td><code>protobuf</code></td><td>a placeholder</td><td><code>to</code></td></tr>
+<tr><td><code>udp</code></td><td><code>protobuf</code> or <code>someip</code></td><td>a placeholder</td>
+<td><code>to</code></td></tr>
+</table>
 <ul class="tight">
+<li>Plain C goes only between processes of one machine. On a network, byte order and padding can differ, so zidl
+refuses it there.</li>
 <li><code>seal = true</code> makes a published buffer read-only for its publisher too: a write after
 <code>publish()</code> faults in the publisher instead of changing a sample that is being read. It costs two
 <code>mprotect</code> calls per sample and rounds the buffers up to whole pages: {{V:buffer}} B would become
 {{V:sealed_buffer}} B. A subscriber that reads in place from a publisher of lower integrity needs it (<a
 href="#lower-integrity">below</a>).</li>
-<li>A transport holds only what many topics share. How much room a topic needs depends on that topic in one
-deployment, so the topic states it.</li>
+<li>A transport holds only what many channels share. How much room a channel needs depends on that channel in one
+deployment, so the channel states it; room, history and a CRC are options of channels in shared memory only.</li>
 <li>Later, for example: the rendezvous address (today an abstract socket, which does not reach across network
-namespaces), start-up timeouts, huge pages, and pools that are prefaulted and locked.</li>
+namespaces), start-up timeouts, huge pages, pools that are prefaulted and locked, and the ids a SOME/IP channel needs
+(see the <a href="#open">open questions</a>).</li>
 </ul>
 
-<h3 id="deployment">Deployment: topics and processes</h3>
-<p>The integrator places topics, each a channel at one place on one transport, and connects the publishers and
-subscribers of each process to them, per vehicle variant. The two applications need only this:</p>
+<h3 id="ends">Publishers and subscribers: what the code does</h3>
+<p>Each team declares, next to its code, its app and what the code publishes and subscribes to. The driver has one
+publisher for its scans. It writes each scan once; the generated code offers it to the ground filter in shared memory.
+The channel to the data logger is a placeholder: zidl checks it, and encodes nothing yet. The driver states the rate at
+which it writes, for the reports, and no <code>working</code>, because it holds one loan at a time.</p>
+{{CODE:lua:driver}}
+<p>A subscriber needs only its channel. The ground filter adds what its code needs: wake-ups, the {{V:reads}} fields
+it reads, and validation.</p>
+{{CODE:lua:filter}}
+<table class="compact">
+<tr><th>Option</th><th>When not stated</th><th>What it does</th></tr>
+<tr><td><code>channel</code></td><td>stated always</td><td>the channel the subscriber reads</td></tr>
+<tr><td><code>delivery</code></td><td><code>"latest"</code></td><td>the newest sample; <code>"queue"</code>: every
+sample, in order</td></tr>
+<tr><td><code>hold</code></td><td>1</td><td>the samples the code holds at once</td></tr>
+<tr><td><code>backlog</code></td><td>1</td><td>with <code>"queue"</code>: the samples that may wait</td></tr>
+<tr><td><code>wake</code></td><td><code>false</code></td><td><code>true</code>: <code>wait_for()</code> sleeps until a
+sample comes</td></tr>
+<tr><td><code>read</code></td><td>every field</td><td>the fields the code reads: its view, and what a snapshot
+copies</td></tr>
+<tr><td><code>validation</code></td><td>none</td><td><code>max_age</code>: no sample older than this;
+<code>range</code>: every value read within the model's limits; <code>crc</code>: the channel's CRC</td></tr>
+<tr><td><code>snapshot</code></td><td>derived</td><td><code>true</code> when the subscriber is above its publisher;
+<code>false</code>: read in place (<a href="#lower-integrity">below</a>)</td></tr>
+</table>
+<p>Other subscribers state their own needs: the tracker keeps two scans to estimate motion and integrates every wheel
+speed; the recorder rides out disk stalls with a backlog, and it reads every field, so it states no
+<code>read</code>:</p>
+{{CODE:lua:tracker}}
+{{CODE:lua:recorder}}
+<p>A publisher can write to channels on different transports. The chassis gateway feeds this ECU in shared memory and
+the other ECUs over SOME/IP:</p>
+{{CODE:lua:gateway}}
+<p>On a channel with a representation of its own, each publisher and subscriber becomes a class, a view, and the code
+takes it as its parameter. A publisher's view writes every field. A subscriber's view reads the fields it lists, or
+every field when it lists none, and reads each count once when the sample is taken. Code that touches another field
+does not compile, so <code>read</code> cannot misstate what the code reads. In plain C the view is the model's
+struct.</p>
+{{CODE:gen:view.writers}}
+{{CODE:gen:view.ground}}
+<ul class="tight">
+<li>The numbers live with the team that knows them: <code>hold</code>, <code>backlog</code>, <code>working</code>,
+<code>rate</code>.</li>
+<li><code>read</code> pays off for large samples: a snapshot copies only those fields (the ASIL B filter copies
+{{V:snapshot_share}} of each scan), and the cost report compares the layouts for them.</li>
+<li>Validation: a sample that fails is not given to the code, and the subscriber counts it, per reason.
+<code>max_age</code> needs exactly one time field in the model; <code>range</code> takes its limits from the model,
+so nobody writes them twice; <code>crc</code> needs a channel that carries a CRC (<code>crc = true</code>), and a CRC
+covers the whole sample.</li>
+<li>All channels of a publisher carry the same model, and at most one of them is in shared memory: a publisher writes
+one buffer. The conversions for the other channels would run in the publisher's process, and the reports would show
+their cost; a gateway process that subscribes and forwards is the other way. Today they are placeholders.</li>
+<li><code>loan()</code> does not clear a buffer: a field that the publisher does not write keeps an older sample's
+value. Setting every field is the publisher's concern, as with any struct it fills.</li>
+<li>Who reads each field, at which integrity and how, becomes a table (<a href="#generated">data flow</a>): evidence
+for the freedom-from-interference argument.</li>
+</ul>
+
+<h3 id="deployment">Deployment: channels and processes</h3>
+<p>The integrator declares the channels of a vehicle variant, each one model in one representation on one transport,
+and its processes, each with its integrity and uid. The two applications need only this:</p>
 {{CODE:lua:two_apps}}
+<ul class="tight">
+<li>A channel's name is any string: <code>lidar_driver/front/points</code>, <code>lidar_driver.front.points</code>,
+<code>log:lidar_driver/front/points</code>. zidl makes a C++ name from it (<code>{{V:struct}}</code>) and, in shared
+memory, the zec_direct topic name (<code>{{V:topic}}</code>). Two names that become the same are an error.</li>
+<li>A process runs the app of its name: <code>lidar_driver</code> runs what <code>apps/lidar_driver/io.lua</code>
+declares.</li>
+<li>A publisher or subscriber whose channel the deployment does not declare stays unconnected there, and the sizing
+report lists it: in two_apps, <code>{{V:unconnected}}</code> has no <code>{{V:unconnected_channel}}</code>. A name that
+no deployment declares is an error.</li>
+</ul>
 <p>A whole vehicle is a function, and a variant is a call that states only what differs:</p>
 {{CODE:lua:vehicle}}
 {{CODE:lua:l2}}
 {{CODE:lua:l3}}
 <ul class="tight">
-<li>Everything numeric is derived: slots, grants, rings, pools, Configs, access rules, and for each subscriber
-whether it reads in place or through snapshots.</li>
-<li>A topic may state room for subscribers that join later: <code>slots</code>, <code>grant</code>,
-<code>working</code>, <code>history</code>. The checker proves that the needs fit, and the Config follows the room.
-Room costs memory: a free slot keeps the whole grant.</li>
-<li>The pool is always the isolation minimum. A topic states <code>pool</code> only together with
+<li>Everything numeric is derived: slots, grants, rings, pools, Configs, access rules, and for each subscriber whether
+it reads in place or through snapshots.</li>
+<li>A channel in shared memory may state room for subscribers that join later: <code>slots</code>,
+<code>grant</code>, <code>working</code>. The checker proves that the needs fit, and the Config follows the room. Room
+costs memory: a free slot keeps the whole grant.</li>
+<li>The pool is always the isolation minimum. A channel states <code>pool</code> only together with
 <code>overcommit = true</code>.</li>
-<li>Reviewers read the result, the IR and the sizing report, not the function.</li>
+<li><code>history = 1</code> keeps the last sample for subscribers that join late, as the status channel does. The
+publisher keeps a copy in its own memory and republishes it to each new subscriber with one loan more; the pool does not
+grow. A channel that states <code>crc = true</code> carries a CRC-32C after each sample.</li>
+<li>Reviewers read the result, the sizing report, not the function.</li>
 </ul>
-<p>Each lidar topic of the vehicle keeps a slot free. A lane detector that joins later takes it: the Config does not
+<p>The points channel of the vehicle keeps a slot free. A lane detector that joins later takes it: the Config does not
 change, so the other subscribers keep their binaries, and of the publisher only the slot table changes:</p>
 {{CODE:out:change.join}}
+<p>The vehicle has no channel to the data logger, so the driver's second channel is unconnected there. When the
+integrator declares it, only the driver rebuilds, and its code does not change:</p>
+{{CODE:out:change.log}}
 
 <h3 id="lower-integrity">Reading a publisher of lower integrity</h3>
 <p>The ground filter is developed to ASIL B, the driver to QM. A subscriber above its publisher's integrity takes
-snapshots unless its connection states otherwise: it copies what it reads into private memory, checks the copy and
-computes on it. A fault in the driver can then make values wrong, which end-to-end checks must catch in any case, but
+snapshots unless it states otherwise: it copies what it reads into private memory, checks the copy and computes on it.
+A fault in the driver can then make values wrong, which validation and end-to-end checks must catch in any case, but
 it cannot change the data between the check and its use. The default needs no line; the generator writes it into the
-subscriber's options:</p>
+subscriber's setup, with its checks. The filter states <code>read</code>, so its snapshot is partial: the header, then
+the two columns it reads, as many elements as the copied header counts:</p>
 {{CODE:gen:reader}}
-<p>The integrator can state it per connection: <code>snapshot = true</code> copies from any publisher,
-<code>snapshot = false</code> reads in place. In place from a lower integrity needs a topic on a transport that
-seals, so that a write after <code>publish()</code> faults in the driver instead of changing a scan the filter is
-reading. The checker refuses the connection while the topic's transport does not seal:</p>
+<p>A subscriber can state it: <code>snapshot = true</code> copies from any publisher, <code>snapshot = false</code>
+reads in place. The subscriber's team states it, because only that team knows whether its code reads every value
+once. In place from a lower integrity needs the channel on a transport that seals, in every deployment where the
+subscriber runs, so that a write after <code>publish()</code> faults in the driver instead of changing a scan that the
+filter reads. The checker names each deployment that does not seal:</p>
 {{CODE:out:mistake.seal}}
-<p>Sealing belongs to the topic's Config, so it rebuilds every party of the topic in that deployment. Reading in
-place changes only the subscriber:</p>
+<p>Sealing belongs to the channel's Config, so it rebuilds every party of the channel. Reading in place changes only
+the subscriber:</p>
 {{CODE:out:change.seal}}
 <table class="compact">
 <tr><th></th><th>Snapshots</th><th>In place</th></tr>
 <tr><td>stated by</td><td>nobody: the default when the subscriber is above its publisher; <code>snapshot =
-true</code> on a connection otherwise</td><td>the integrator: <code>snapshot = false</code> on the connection</td></tr>
-<tr><td>needs</td><td>nothing</td><td>the topic on a transport that seals, checked; code that reads the count once and
-every value once</td></tr>
-<tr><td>costs per scan</td><td>{{V:snapshot}} B, {{V:snapshot_rate}}; {{V:whole_rate}} with today's whole
-copies</td><td>two <code>mprotect</code> calls in the driver; buffers of whole pages</td></tr>
+true</code> otherwise</td><td>the subscriber's team: <code>snapshot = false</code></td></tr>
+<tr><td>needs</td><td>nothing</td><td>the channel on a transport that seals, in every deployment, checked; code that
+reads the count once and every value once</td></tr>
+<tr><td>costs per scan</td><td>{{V:snapshot}} B, {{V:snapshot_rate}}, as a partial snapshot;
+{{V:whole_rate}} as a whole copy</td><td>two <code>mprotect</code> calls in the driver; buffers of whole pages</td></tr>
 <tr><td>a write after <code>publish()</code></td><td>cannot reach the copy</td><td>faults in the driver</td></tr>
 <tr><td>the driver's bookkeeping is corrupted and lends a buffer again while it is read</td><td>cannot reach the
 copy</td><td>not detected; needs a <a href="#library">generation check</a> in the library</td></tr>
 </table>
 <p>In place, a view reads each count once, when the sample is taken, and bounds it by the capacity; the algorithm
-must still read each value once, as {{SNIP:sketch:filter|estimate_ground()}} does. Whether the remaining risk is
+must still read each value once, as {{SNIP:program:estimate|estimate_ground()}} does. Whether the remaining risk is
 acceptable is a decision for the safety case, not for the tool.</p>
 </section>
 
 <section id="tool">
-<h2>The tool: evaluate, check, generate</h2>
+<h2>The tool: one program in Lua</h2>
 
-<h3 id="ir">The IR</h3>
-<p>Each file runs in its own Lua 5.4 sandbox: the vocabulary, pure helpers, <code>pairs()</code> in sorted order, a
-step limit, and no access to files or the operating system. What the files declare becomes the IR: canonical JSON with
-sorted keys, every node with the file and line it came from. The checker and the generators read only the IR, and
-reviewers read its diff; another front end, OMG IDL or ARXML, could write it too.</p>
-{{CODE:ir:point}}
-{{CODE:ir:ground_input}}
+<h3 id="lua">Lua is enough</h3>
+<p>One Lua program evaluates the files, checks them, and writes the code and the reports. There is no intermediate
+file, such as a JSON file for a checker in another language: it would only join two languages, and nothing else needs
+it.</p>
+<ul class="tight">
+<li>Each file runs in a sandbox of its own: the vocabulary, pure helpers, <code>pairs()</code> in sorted order, a step
+limit, and no access to files or the operating system. An unknown name is an error.</li>
+<li>Every declaration keeps the file and line it comes from, so every finding names the line to change.</li>
+<li>The output is the same on every run: Lua does not keep the order of a table, so the tool walks every table in
+sorted order.</li>
+<li>Reviewers read what the files mean, in the reports and in the generated code, not a file in between.</li>
+<li>zidl needs Lua 5.4 only: about 30 000 lines of C under the MIT licence. CMake finds one, or downloads its sources
+from lua.org, checks their hash and builds it. No Python, no JSON. A tool in another language would get an export, as
+one more output.</li>
+</ul>
+{{CODE:zidl:sandbox}}
+{{CODE:zidl:main}}
+<p>At every build CMake runs zidl for each deployment a program is built for, and only when a spec file or zidl
+changed. A deployment is an interface library: a program links the one it is built for.</p>
+{{CODE:zidl:cmake}}
 
 <h3 id="checks">Checks</h3>
-<p>Each mistake below was applied to a copy of the example. The front end or the checker stops it and names the line
-to change:</p>
+<p>Each mistake below was applied to a copy of the example. zidl stops it and names the line to change. A finding
+that applies to several deployments names them all:</p>
 {{CODE:out:mistakes}}
 
 <h3 id="generated">Generated code and reports</h3>
-<p>The topic's Config is the one zec_direct takes today, <code>kSealPublished</code> included; the slot table is for
-the server's access rule, and the subscriber options set up each subscriber.</p>
-{{CODE:gen:topics}}
+<p>zidl writes three kinds of files for a deployment. <code>channels.hpp</code>: for each channel in shared memory the
+Config, <code>kSealPublished</code> included, and what <code>zc::idl</code> adds: the topic, the layout id as the type
+id, history, the CRC and the slot table for the server's access rule. For the channel to the logger, a placeholder,
+only its name.</p>
+{{CODE:gen:channels}}
+<p><code>models.hpp</code>: the plain C layout of every model, with the offsets the compiler confirms:</p>
+{{CODE:gen:models}}
+<p><code>&lt;app&gt;/io.hpp</code> per process: its views, how each of its subscribers takes and checks a sample, and a
+class <code>Io</code> with a member per publisher and subscriber. A member whose channel the deployment does not declare
+is still there, and does nothing: the driver's <code>status_writer</code> in two_apps. So one source builds for every
+deployment:</p>
+{{CODE:gen:io.driver}}
 <p>The sizing report is what an integrator reviews. For the two applications:</p>
 {{CODE:out:sizing_two_apps}}
-<p>For a whole vehicle, where the tracker and a recorder read the same scans and each lidar topic keeps a slot free.
-The report also shows what one grant for all slots would cost, as zec_direct has today:</p>
+<p>For a whole vehicle, where the tracker and a recorder read the same scans and the points channel keeps a slot free.
+The status channel keeps its last sample for subscribers that join late, and the wheel speeds carry a CRC:</p>
 {{CODE:out:sizing_l2}}
 <p>In L3 the tracker is developed to ASIL B and reads snapshots; the report prices them and names the ways out:</p>
 {{CODE:out:sizing_l3}}
@@ -298,32 +407,36 @@ the driver could not know a scan's size in advance, and a spinning lidar knows i
 <p>The data-flow report lists who reads each field, at which integrity and how, and confirms the representation's hot
 group:</p>
 {{CODE:out:flow}}
-<p>How the two applications would use the generated code. These are sketches, not compiled:</p>
-{{CODE:sketch:driver}}
-{{CODE:sketch:filter}}
+<p>The two applications are programs in zec_direct's <code>examples/idl</code>. Each includes only the header of its
+own app; CMake builds the driver for two_apps and for l2, and ctest runs the two of two_apps together:</p>
+{{CODE:cmake:two_apps}}
+{{CODE:program:driver}}
+{{CODE:program:filter}}
 </section>
 
 <section id="changes">
 <h2>Changes as pull requests</h2>
 <p>Each change below was applied to a copy of the example, as it would arrive in a pull request: the lines it changes,
-then the impact, which comes from comparing the IR before and after. A change titled “… then” follows the one above
-it, and is compared with it once that one passes:</p>
+then the impact, which zidl finds by comparing the two versions. A change titled “… then” follows the one above it, and
+is compared with it once that one passes:</p>
 {{CODE:out:changes}}
 <table class="compact">
 <tr><th>Change</th><th>Files and owners</th><th>The tool</th><th>Rebuilt</th><th>Algorithm code</th></tr>
 <tr><td>intensity stored as <code>f32</code></td><td>repr.lua, performance team</td><td>a new layout id, larger
-buffers and pools, stated before review</td><td>every party of the topic</td><td>unchanged</td></tr>
+buffers and pools, stated before review</td><td>every party of the channel</td><td>unchanged</td></tr>
 <tr><td>intensity stored in 8 bits</td><td>repr.lua</td><td>refused: the step is larger than the model's
 precision</td><td>nothing</td><td>nothing</td></tr>
 <tr><td>a lane detector joins</td><td>its io.lua, the lane team; one line of vehicle.lua, integration</td><td>it takes
 the free slot: the Config is unchanged</td><td>the lane detector; the driver for its slot table</td><td>the others
 unchanged</td></tr>
-<tr><td>the model gains a field</td><td>model.lua, interface owner</td><td>refused until the representation encodes
-it</td><td>after the follow-up: every party</td><td>subscribers unchanged</td></tr>
-<tr><td>the topic is sealed</td><td>two_apps.lua, integration</td><td><code>kSealPublished</code>, buffers rounded up
-to whole pages</td><td>every party of the topic, in that deployment</td><td>unchanged</td></tr>
-<tr><td>the filter reads in place</td><td>two_apps.lua, integration</td><td>refused until the topic is sealed; then no
-snapshots</td><td>the filter</td><td>unchanged</td></tr>
+<tr><td>the logger gets the vehicle's scans</td><td>one line of vehicle.lua, integration</td><td>a new channel, a
+placeholder</td><td>the driver</td><td>unchanged</td></tr>
+<tr><td>the model gains a field</td><td>model.lua, interface owner</td><td>refused until the representation encodes it;
+then a new type id and layout id</td><td>every party</td><td>subscribers unchanged</td></tr>
+<tr><td>the channel is sealed</td><td>two_apps.lua and vehicle.lua, integration</td><td><code>kSealPublished</code>,
+buffers rounded up to whole pages</td><td>every party of the channel</td><td>unchanged</td></tr>
+<tr><td>the filter reads in place</td><td>its io.lua, the filter team</td><td>refused until the channel is sealed in
+every deployment; then no snapshots</td><td>the filter</td><td>unchanged</td></tr>
 <tr><td>the tracker becomes ASIL B</td><td>l3.lua, integration</td><td>snapshots, their cost, and a hint</td>
 <td>the tracker</td><td>unchanged</td></tr>
 </table>
@@ -343,59 +456,74 @@ snapshots</td><td>the filter</td><td>unchanged</td></tr>
 <li><b>Large sensor data with many subscribers</b>: point clouds, images, radar cubes, occupancy grids. The layout
 follows the subscribers, and the choice is measured.</li>
 <li><b>Mixed criticality on QM publishers</b>: snapshots sized to what each subscriber reads, with the cost known up
-front, or reading in place where the integrator accepts it and the topic is sealed.</li>
+front, or reading in place where the subscriber's code allows it and the channel is sealed.</li>
+<li><b>One model, many transports</b>: the same scan in shared memory, to the data logger in protobuf, to another ECU
+over SOME/IP, from one write, with no schema written by hand. Today zidl checks those channels; their encoders are
+placeholders.</li>
 <li><b>Vehicle variants and product lines</b>: one function, many deployments; the algorithm sources stay the
 same.</li>
-<li><b>Recording, replay and analysis</b>: raw bytes plus the layout from the IR, read by one generic decoder; XCDR2
-in MCAP for standard tools; replay through the same publishers.</li>
-<li><b>Testing</b>: views over plain arrays, so that unit tests need no shared memory; the model's ranges to generate
-test data and to fuzz the validators; fake publishers per channel.</li>
+<li><b>Recording, replay and analysis</b>: once protobuf is generated, from the model, MCAP can store it with its
+schema and standard viewers read it; replay goes through the same publishers.</li>
+<li><b>Testing</b>: views over plain arrays, so that unit tests need no shared memory; the model's limits to generate
+test data and to fuzz the validation; fake publishers per channel.</li>
 <li><b>Safety evidence</b>: the data-flow table, the integrity matrix, the slot and uid tables and the isolation
 arithmetic are generated, so they always match the code.</li>
 <li><b>Small signals</b>: the chassis file above is the whole effort.</li>
 </ul>
 <h3 id="not">Where it does not pay</h3>
 <ul class="tight">
-<li>A handful of small topics owned by one team: zidl as it is serves them well.</li>
-<li>External wire formats such as SOME/IP or AUTOSAR COM: a representation would have to model that format byte for
-byte, which is another family of representations.</li>
+<li>A handful of small topics owned by one team: Configs written by hand, and zc::direct used directly, serve
+them well.</li>
+<li>Formats owned by other tools, such as an AUTOSAR system description with its own ids: zidl can make the SOME/IP
+bytes, but the ids and the service structure would have to come from that description.</li>
 </ul>
 </section>
 
 <section id="library">
-<h2>What zec_direct would need</h2>
-<p>The generated Config is today's, so the two applications would run on zec_direct as it is, with whole snapshots.
-The full chain needs these changes to the library:</p>
+<h2>What the layer adds, and what the library needs</h2>
+<p>The generated Config is zec_direct's own. <code>zc::idl</code> adds the rest of what a deployment states, with the
+library's public API only. A grant per slot needs a change in the library itself, and so do two checks that make
+reading in place safer.</p>
 <table class="compact">
-<tr><th>Change</th><th>Today</th><th>Why the chain needs it</th></tr>
-<tr><td>slots by identity</td><td>a client asks for a slot or takes any free one; the access rule is a callback on
-the peer's credentials</td><td>A generated slot table holds only if the server assigns the slot from the peer's uid.
-Then a subscriber needs no slot number, and no process can take another's grant. Loaded at start-up instead of
-compiled in, the table would let a subscriber take a free slot without a rebuild of the publisher.</td></tr>
-<tr><td>partial snapshots</td><td><code>take_copy()</code> and <code>take_snapshot()</code> copy the whole
-sample</td><td>Copy the header, validate it, then copy only the columns in <code>read</code> through the copied
-offsets: {{V:snapshot}} B instead of {{V:buffer}} B per scan.</td></tr>
-<tr><td>a grant per slot</td><td>one <code>kGrant</code> for every slot</td><td>The pool becomes the sum of the
-grants plus <code>kWorking</code>; the vehicle's sizing report above shows the difference.</td></tr>
-<tr><td>history for late subscribers</td><td>a subscriber that joins waits for the next publish</td><td>A field's
-current value for a subscriber that joins late: the topic's <code>history</code>, one buffer more in the isolation
-minimum.</td></tr>
-<tr><td>the layout id at the join</td><td>the type id is zidl's hash of the struct</td><td>Both identities checked
-when a subscriber joins: the type id (they can convert) and the layout id (they can share).</td></tr>
-<tr><td>checked sealing</td><td><code>loan()</code> and <code>publish()</code> ignore the result of
-<code>mprotect</code></td><td>A subscriber in place relies on the seal: a refused <code>mprotect</code> must fail
-the publish, not leave the buffer writable.</td></tr>
-<tr><td>a generation check for subscribers in place</td><td>nothing tells a subscriber that its buffer was lent
-again</td><td>The seal does not stop the library itself: with corrupted bookkeeping, the driver can lend a buffer that
-a subscriber still reads. A generation per buffer, bumped by <code>loan()</code> and compared by the subscriber after
-its computation, would detect it.</td></tr>
+<tr><th>The chain needs</th><th>Where</th><th>How</th></tr>
+<tr><td>slots by identity</td><td>the layer</td><td>The Writer gives its TopicServer an access rule that admits only
+the uids of the slot table, and each generated Reader asks for its own slot. The rule sees the peer's credentials, not
+the slot it asks for: code not generated by zidl, under an admitted uid, could take another admitted slot.</td></tr>
+<tr><td>partial snapshots</td><td>the layer</td><td>The Reader takes the sample in place, copies the header and then,
+per column it reads, as many elements as the copied header counts, at most the capacity; it gives the buffer back, then
+checks the copy: {{V:snapshot}} B instead of {{V:buffer}} B per scan.</td></tr>
+<tr><td>history for late subscribers</td><td>the layer</td><td>The Writer keeps copies of the last samples in its own
+memory and republishes them, with one loan more, to a slot whose subscriber is new. The pool does not grow.</td></tr>
+<tr><td>the layout id at the join</td><td>the layer</td><td>The channel's <code>kTypeId</code> is the layout id, which
+the library checks when a subscriber joins.</td></tr>
+<tr><td>validation and the CRC</td><td>the layer</td><td>Generated checks, run by the Reader before the application
+sees a sample.</td></tr>
+<tr><td>a grant per slot</td><td>the library</td><td>With latest delivery the library replaces offers inside a slot,
+and from outside a pending offer cannot be told from a taken sample; a slot cannot be held back without breaking
+latest delivery. So every slot keeps the channel's grant, and the pool is the isolation minimum with that grant.</td></tr>
+<tr><td>checked sealing</td><td>the library</td><td><code>loan()</code> and <code>publish()</code> ignore the result of
+<code>mprotect</code>. A subscriber in place relies on the seal: a refused <code>mprotect</code> must fail the publish,
+not leave the buffer writable.</td></tr>
+<tr><td>a generation check for subscribers in place</td><td>the library</td><td>The seal does not stop the library
+itself: with corrupted bookkeeping, the driver can lend a buffer that a subscriber still reads. A generation per
+buffer, bumped by <code>loan()</code> and compared by the subscriber after its computation, would detect it.</td></tr>
 </table>
+<p>The conversions to other representations and the network transports are generated code or other libraries, not
+zec_direct; today they are placeholders.</p>
 </section>
 
 <section id="open">
 <h2>Open questions</h2>
 <ul class="tight">
-<li><b>A new subscriber without room.</b> Without <code>slots</code> stated on the topic, a new subscriber changes
+<li><b>Stable protobuf numbers.</b> When zidl generates protobuf, numbering the fields in name order would let a new
+field renumber the fields after it. A recording keeps its schema and stays readable; a link between software versions
+does not. zidl could keep the numbers in a file it updates, or take them from a hash of the name.</li>
+<li><b>A grant per slot</b> needs the library to keep a grant per slot; see <a href="#library">above</a>.</li>
+<li><b>SOME/IP ids.</b> A SOME/IP channel needs a service, an instance and an event id. They could be stated on the
+channel, or taken from the architecture's catalogue.</li>
+<li><b>Where conversions run.</b> In the publisher's thread, in a thread of its own, or in a gateway process that
+subscribes; the first is the simplest, the last keeps the publisher's process small.</li>
+<li><b>A new subscriber without room.</b> Without <code>slots</code> stated on the channel, a new subscriber changes
 <code>kSubscribers</code>, which both sides compile, so every party rebuilds. With room stated, only the subscriber
 and the publisher's slot table change; loading the table at start-up would remove that rebuild too.</li>
 <li><b>Compatibility per subscriber.</b> A new field changes the layout id, although none of the columns the ground
@@ -403,12 +531,9 @@ filter reads moved. If the join compared a hash of only what a subscriber reads,
 rebuilds. This is the starting point for the rules of evolution.</li>
 <li><b>Methods.</b> Request and response stay out of the first version. If they come, a service would group methods
 and channels, and a socket RPC generated from the same files would serve small, rare calls.</li>
-<li><b>Who decides to read in place.</b> The integrator states it on the connection, but it relies on subscriber code
-that reads every value once, which only the subscriber's team knows. A subscriber could state that its code is
-written for it, and the checker could require both.</li>
-<li><b>Logging.</b> Raw bytes plus the IR, or XCDR2 at recording time.</li>
-<li><b>Lua or Starlark.</b> Convenience against determinism guaranteed by the language. In either case, tool
-qualification would rest on checks of the output, not on the interpreter.</li>
+<li><b>Lua or Starlark.</b> Lua gives one language for the files and the tool; Starlark would make determinism a
+property of the language instead of the sandbox. In either case, tool qualification would rest on checks of the
+output, such as the <code>static_assert</code>s, not on the interpreter.</li>
 </ul>
 </section>
 
@@ -417,23 +542,28 @@ qualification would rest on checks of the output, not on the interpreter.</li>
 <table class="files">
 <tr><th>Path</th><th>Contents</th></tr>
 <tr><td><code>idl.html</code></td><td>this page, generated</td></tr>
-<tr><td><code>idl/gen.py</code>, <code>idl/page.html</code></td><td>the generator and the page template</td></tr>
+<tr><td><code>idl/gen.py</code>, <code>idl/page.html</code></td><td>the page's generator and its template</td></tr>
 <tr><td><code>idl/content.html</code>, <code>idl/diagram.py</code></td><td>the text, and the diagram with its
 steps</td></tr>
-<tr><td><code>idl/example/</code></td><td>the example as a vehicle project would hold it: <code>idl/</code>
-(models, representations, channels), <code>apps/</code> (publishers and subscribers, next to the code),
-<code>platform/</code> (transports), <code>deploy/</code> (deployments)</td></tr>
-<tr><td><code>idl/prototype/</code></td><td>the front end (<code>dsl.lua</code>, <code>eval.lua</code>), the checker,
-reports and generators (<code>check.py</code>), the catalogue of mistakes and of changes, and <code>run.sh</code></td></tr>
+<tr><td><code>idl/run.sh</code>, <code>idl/mistakes.sh</code>, <code>idl/changes.sh</code></td><td>run zec_direct's
+zidl on its example, and on copies of it with mistakes and with changes</td></tr>
 <tr><td><code>idl/out/</code></td><td>what <code>run.sh</code> writes; <code>gen.py</code> refuses it while it is older
-than the example or the prototype</td></tr>
-<tr><td><code>idl/sketch/</code></td><td>application code against the generated code, not compiled</td></tr>
+than the example, zidl or the scripts</td></tr>
+<tr><td>zec_direct: <code>examples/idl/</code></td><td>the example as a vehicle project would hold it: <code>idl/</code>
+(models and representations), <code>apps/</code> (publishers and subscribers, next to the code, and the two programs),
+<code>platform/</code> (transports), <code>deploy/</code> (channels and processes per variant)</td></tr>
+<tr><td>zec_direct: <code>tools/zidl/</code></td><td>zidl: <code>zidl.lua</code> (the command line),
+<code>dsl.lua</code> (the vocabulary and the sandbox), <code>check.lua</code> (the checks and everything derived),
+<code>report.lua</code> (the reports), <code>cpp.lua</code> (the generated code), <code>util.lua</code>, and
+<code>test_zidl.lua</code></td></tr>
+<tr><td>zec_direct: <code>include/zc/idl/</code>, <code>cmake/zidl.cmake</code></td><td>what the generated code is
+built from; Lua and <code>zc_idl_generate()</code> for CMake</td></tr>
 </table>
-<p>To change the text or the diagram, edit them and run the page's generator. To change the example or the prototype,
-run the prototype first. It needs Lua 5.4: <code>$LUA</code>, <code>lua5.4</code> on the path, or else it builds one
-from lua.org into <code>idl/prototype/.lua/</code>. The guide's file table counts this page's lines, so its generator
-runs last.</p>
-<pre class="code plain">idl/prototype/run.sh          # evaluates the example; writes idl/out/
+<p>To change the text or the diagram, edit them and run the page's generator. After a change to the example or to zidl,
+run <code>run.sh</code> first. It needs Lua 5.4: <code>$LUA</code>, <code>lua5.4</code> on the path, or else it builds
+one from lua.org into <code>idl/.lua/</code>. The guide's file table counts this page's lines, so its generator runs
+last.</p>
+<pre class="code plain">idl/run.sh                    # runs zidl on zec_direct's example; writes idl/out/
 python3 idl/gen.py            # writes idl.html
 python3 idl/gen.py --check    # exit 1 when idl.html is stale
 python3 guide/gen.py          # the guide lists this page</pre>

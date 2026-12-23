@@ -101,18 +101,18 @@
 <section id="files">
 <h2>11 · Files</h2>
 <h3 id="units">Units and the rule between them</h3>
-<p>The sources are split into <b>eight conceptual units</b>, one folder each under <code>include/zc/direct/</code>. A unit may include only units listed in its row; there is no cycle. Tests and examples mirror the folders (<code>tests/direct/&lt;unit&gt;/</code>).</p>
+<p>The sources are split into <b>seven conceptual units</b>, one folder each under <code>include/zc/direct/</code>. A unit may include only units listed in its row; there is no cycle. Tests and examples mirror the folders (<code>tests/direct/&lt;unit&gt;/</code>).</p>
 <div class="scrollx"><table>
 <tr><th>Unit</th><th>Question it answers</th><th>May include</th><th>Classes</th></tr>
 <tr><td><b>common</b></td><td>What does every other unit need?</td><td>nothing</td><td><code>OnMisuse</code>/<code>MisuseLog</code>, <code>IntrusiveList</code>, hashing, attributes</td></tr>
 <tr><td><b>posix</b></td><td>Which operating-system calls are used?</td><td>common</td><td><code>Fd</code>/<code>Mapping</code> (memfd), futex, <code>PageMemory</code>, unix-socket helpers</td></tr>
 <tr><td><b>config</b></td><td>What is a topic configured with?</td><td>common</td><td><code>Traits</code>, <code>Delivery</code>, <code>Integrity</code>, topic names</td></tr>
-<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>slot_status</code>, mailbox), <code>Arena</code></td></tr>
+<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>slot_status</code>, mailbox), <code>load_once</code></td></tr>
 <tr><td><b>control</b></td><td>Who is joined, in which state?</td><td>common, config, memory</td><td><code>Membership</code>, <code>Subscription</code>, <code>SubscriberState</code>, <code>Rendezvous</code>, <code>ProofOfDeath</code></td></tr>
 <tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>SlotTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
 <tr><td><b>rendezvous</b></td><td>How do the two sides find each other?</td><td>communication, control, memory, posix</td><td><code>LocalDomain</code>, <code>TopicServer</code>/<code>TopicClient</code>, <code>Handshake</code></td></tr>
-<tr><td><b>typed</b></td><td>How do samples get a schema?</td><td>communication, rendezvous (local), memory</td><td><code>TypedTopic</code>, <code>TypedPublisher</code>, <code>TypedSubscriber</code></td></tr>
 </table></div>
+<p>The IDL layer, <code>include/zc/idl/</code>, is not a unit. It uses only the public API of the library, as an application does (<a href="#idl">section 8</a>), and its tests are in <code>tests/idl/</code>.</p>
 
 <h3 id="decomposition">What the two big classes are made of</h3>
 <p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>SlotTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the slot.</p>

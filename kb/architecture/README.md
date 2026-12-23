@@ -10,8 +10,9 @@ tags: [architecture]
 > processes.
 
 ## Key facts
-- Eight units under `include/zc/direct/` (common, posix, config, memory, control, communication, rendezvous, typed);
-  a unit includes only the units below it.
+- Seven units under `include/zc/direct/` (common, posix, config, memory, control, communication, rendezvous); a unit
+  includes only the units below it. The IDL layer, `include/zc/idl/`, sits above them and uses only the library's
+  public API.
 - Four shared objects: the publisher's block, the pool, one block per subscriber incarnation, and one mailbox per
   subscriber. Each is written by one party; the mailbox is the one shared by two.
 - Between processes every object is a sealed memfd, and a party receives write access only to what it writes.
@@ -21,7 +22,7 @@ tags: [architecture]
 ## Notes
 | Note | Answers |
 |---|---|
-| [Units](units.md) | Which folders exist, and which may include which? |
+| [Units](units.md) | Which folders exist, which may include which, and where does the IDL layer sit? |
 | [Shared objects](shared-objects.md) | What lives in shared memory, who writes it, who reads it? |
 | [Components](components.md) | Which classes own which facts, and how do they cooperate? |
 | [Rendezvous](rendezvous.md) | How do publisher and subscribers find each other, in one process and across processes? |

@@ -1,9 +1,9 @@
-perception.PointCloud.columns: 1 982 976 B at most; type id 67422dc9ba8b0469, layout id 942f5abd2e4d08af
-          0        8  stamp                  u64                                line 0 (hot)
-          8       28  points                 count + 6 column offsets           line 0 (hot)
-         36        4  quality                f32                                line 0 (hot)
-         64       12  blocked                count + key and value offsets      line 1
-         76       33  frame                  inline_text(32)                    line 1
+perception.PointCloud.columns: 1 982 976 B at most; type id 1b859bd6718621eb, layout id bf519963791917c0
+          0        8  stamp                  u64              line 0 (hot)
+          8        4  points                 count            line 0 (hot)
+         12        4  quality                f32              line 0 (hot)
+         64        4  blocked                count            line 1
+         68       33  frame                  inline_text(32)  line 1
         128   524288  points[].position.x    f32 column
      524416   524288  points[].position.y    f32 column
     1048704   524288  points[].position.z    f32 column
@@ -12,4 +12,5 @@ perception.PointCloud.columns: 1 982 976 B at most; type id 67422dc9ba8b0469, la
     1966208    16384  points[].valid         bit column
     1982592      128  blocked.key            u8 column
     1982720      256  blocked.value          unorm16 column
-  header 128 B; padding 43 B in all
+  header 128 B; padding 75 B in all
+  plain C instead: 2 622 528 B per buffer, 32% more
