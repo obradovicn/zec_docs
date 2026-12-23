@@ -112,8 +112,6 @@ MOVED = {
     _D + "posix/topic.hpp": [_D + "rendezvous/topic_server.hpp", _D + "rendezvous/topic_client.hpp",
                              _D + "rendezvous/handshake.hpp", _D + "posix/unix_socket.hpp"],
     _D + "topic_name.hpp": [_D + "config/topic_name.hpp"],
-    _D + "arena.hpp": [_D + "memory/arena.hpp"],
-    _D + "typed.hpp": [_D + "typed/typed.hpp"],
     _D + "seal.hpp": [_D + "posix/pages.hpp"],
     "include/zc/containers.hpp": ["include/zc/core/index_ring.hpp"],
 }
@@ -311,34 +309,37 @@ snip("l-members", "LocalDomain: members", D + "local.hpp", r"^  std::array<std::
      r"^  Registration \*all_ = nullptr;", comments=False)
 snip("l-registration", "LocalDomain::Registration: one subscriber incarnation", D + "local.hpp",
      r"^    LocalDomain \*domain;", r"^    Registration \*next = nullptr;", comments=False)
-A = D + "arena.hpp"
-snip("a-seq", "Seq and Str: offsets, never pointers", A, r"^// A field of a sample: .count. elements",
-     r"^using Str = Seq<char>;", comments=False)
-snip("a-view", "SampleView::view", A, r"  // The elements of .field., or nullopt", r"  view\(const Seq<T> &field,",
-     block=True, comments=False, hl=r"load_once|return std::nullopt")
-snip("a-arena", "Arena::allocate", A, r"^// Bump allocator over one loaned buffer",
-     r"  template <class T> T \*allocate\(Seq<T> &field, std::size_t count\)", block=True, comments=False)
-TY = D + "typed.hpp"
-snip("ty-topic", "TypedTopic: the rules of a typed topic", TY, r"^template <class Topic> struct TypedTopic \{",
-     block=True)
-snip("ty-loan", "TypedPublisher::Loan", TY, r"^  class Loan \{", block=True, hl=r"Arena|new \(")
-snip("ty-take", "TypedSubscriber::take", TY, r"  std::optional<Sample> take\(\) \{", block=True,
-     hl=r"rejected_|validate")
-snip("ty-snapshot", "TypedSubscriber::take_snapshot", TY, r"  bool take_snapshot\(Snapshot &into\)",
-     block=True, hl=r"take_copy|validate")
+# the integrity gate
+snip("s-take", "Subscriber::take: zero copy only when the gate allows it", S,
+     r"  std::optional<Sample> take\(\) \{", block=True, hl=r"zero_copy_allowed|kZeroCopyForbidden")
+snip("s-take-copy", "Subscriber::take_copy: a private copy", S,
+     r"  std::optional<CopyInfo> take_copy\(void \*destination, std::size_t capacity\) \{", block=True,
+     hl=r"memcpy|give_back")
 snip("n-check", "check_topic_name", D + "topic_name.hpp", r"^constexpr TopicNameCheck check_topic_name",
      block=True)
 snip("x-seal", "posix/pages.hpp", D + "seal.hpp", None, whole=True)
-snip("i-demo", "idl/demo.zidl", "idl/demo.zidl", None, whole=True)
-snip("i-gen-struct", "Generated: PointCloud and its layout proof", "idl/demo.zidl.hpp", r"^struct PointCloud \{",
-     r"static_assert\(offsetof\(PointCloud, source\) == 36\);", comments=False)
-snip("i-gen-validate", "Generated: validate(PointCloud)", "idl/demo.zidl.hpp",
-     r"^inline bool validate\(const PointCloud &v", block=True)
-snip("i-gen-topic", "Generated: PointCloudTopic", "idl/demo.zidl.hpp", r"^struct PointCloudTopic \{",
-     block=True)
-snip("z-topic", "zidl.py: buffer size and type id", "tools/zidl/zidl.py",
-     r'    t = \{"kind": "struct", "name": topic\["type"\]\}', r'"buffer": buffer, "type_id": fnv1a64',
-     comments=False)
+# the IDL layer above the library: zc::idl uses the public API of zc::direct only
+IO = "include/zc/idl/io.hpp"
+snip("idl-writer", "Writer: a TopicServer and its Publisher", IO,
+     r"^template <class Channel, class View> class Writer \{", r"^  using Pub ",
+     hl=r"posix::TopicServer|direct::Publisher<")
+snip("idl-reader", "Reader: a TopicClient and its Subscriber", IO,
+     r"^template <class Setup, class View> class Reader \{", r"^  using Sub ",
+     hl=r"posix::TopicClient|direct::Subscriber<")
+snip("idl-allow", "Writer::allow: the slot table admits uids", IO,
+     r"^  static bool allow\(const ucred &peer, void \*context\) \{", block=True, hl=r"kSlotTable|s\.uid")
+snip("idl-history", "Writer::give_history: the last samples for a new subscriber", IO,
+     r"^  void give_history\(\) \{", block=True, hl=r"epoch\(s\)|pub_\.loan|pub_\.publish")
+snip("idl-take", "Reader::take: in place, snapshot or partial snapshot", IO, r"^  Taken take\(\) \{", block=True,
+     hl=r"take_copy\(|subscriber\(\)\.take\(\)|copy_read\(|judge\(")
+snip("idl-copy-read", "Reader::copy_read: a partial snapshot", IO,
+     r"^  static void copy_read\(std::byte \*to, const std::byte \*from\) \{", block=True,
+     hl=r"kHeaderBytes|r\.capacity")
+snip("idl-judge", "Reader::judge: the checks before the application", IO,
+     r"^  Verdict judge\(const std::byte \*data, std::size_t size\) const \{", block=True,
+     hl=r"Verdict::k|::check\(")
+snip("idl-list-view", "List::view: the count is read once", "include/zc/idl/plain.hpp",
+     r"^  Span<T> view\(\) const \{", block=True, hl=r"load_once|n < N")
 # examples and tests
 snip("e-thread", "examples/thread_pubsub.cpp", "examples/thread_pubsub.cpp",
      r'  zd::LocalDomain<Cfg> domain\("/demo/readings"\);', r"^  std::thread t_hung", comments=False,
@@ -349,9 +350,6 @@ snip("e-ipc-client", "examples/process_pubsub.cpp: subscriber process", "example
 snip("e-ipc-server", "examples/process_pubsub.cpp: publisher process", "examples/process_pubsub.cpp",
      r"  zp::TopicServer<Cfg> server\(topic\);", r"      \(void\)pub\.publish\(std::move\(loan\), sizeof m\);",
      comments=False, plus=1, hl=r"TopicServer|publisher\(\)|loan\(\)|publish\(")
-snip("e-typed-cloud", "examples/typed_pubsub.cpp: a PointCloud", "examples/typed_pubsub.cpp",
-     r"    Pair<demo::PointCloudTopic> t;", r'"1000 points, 2 detections and the source read in place"\);',
-     comments=False, hl=r"allocate|assign|view\(|text\(")
 TL = "tests/direct/"
 def test(sid, name, path):
     snip(sid, f"test: {name}", TL + path, rf"^ZT_TEST\({name}\)", block=True)
@@ -497,8 +495,8 @@ FFI = [
   "Returns travel only through the subscriber's own block; each entry is checked against private state; a fault cuts off the offender only.",
   ["direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held", "ring_publisher_side_refuses_impossible_returns"], "Memory · Exchange"),
  ("ZC-03", "Critical", "A subscriber checks a sample, then uses it while the publisher can still change it",
-  "Integrity gate: zero copy only from a publisher of sufficient integrity, checked copies otherwise; load_once; SampleView checks every access; sealed publishing.",
-  ["typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots", "typed_a_view_never_leaves_the_sample_even_if_the_field_changes_later", "posix_sealed_publishing_makes_a_published_buffer_read_only_for_the_publisher"], "Exchange"),
+  "Integrity gate: zero copy only from a publisher of sufficient integrity, checked copies otherwise; load_once; sealed publishing. Above the library, the views of zc::idl read each count once and bound it by its capacity.",
+  ["posix_sealed_publishing_makes_a_published_buffer_read_only_for_the_publisher", "idl_plain_c_reads_in_place_and_as_snapshot", "idl_crc32c_and_views_keep_their_bounds"], "Exchange"),
  ("ZC-04", "Critical", "A party shrinks a shared object with ftruncate(), and every peer that maps it dies of SIGBUS",
   "Every object is a memfd sealed against shrink and grow; seals and size are checked before mapping.",
   ["posix_a_received_object_can_be_neither_resized_nor_written"], "Memory · Timing"),
@@ -522,7 +520,7 @@ FFI = [
   ["direct_a_publisher_restart_is_noticed_by_its_subscribers"], "Timing"),
  ("ZC-11", "Low", "Memory another party can write is read as plain C++ objects",
   "Shared words copied once, whole words at a time, into private memory and checked; offsets, never pointers; tag check per object.",
-  ["ring_subscriber_side_refuses_a_descriptor_handed_out_twice", "typed_malformed_samples_are_rejected_before_anyone_reads_them"], "Exchange"),
+  ["ring_subscriber_side_refuses_a_descriptor_handed_out_twice", "idl_checks_reject_what_breaks_the_model"], "Exchange"),
  ("ZC-12", "Low", "Parties built with different layouts or configurations attach to the same objects",
   "Fingerprint over every configuration value, object size and the cache line; every object starts with a checked tag.",
   ["direct_attach_refuses_objects_that_are_not_what_the_layout_expects", "posix_a_subscriber_of_another_layout_type_or_beyond_the_slots_is_refused"], "Memory"),
@@ -533,8 +531,8 @@ FFI = [
   "Move-only RAII loans with a generation; publish() consumes the loan; misuse refused and counted, or trapped.",
   ["direct_loans_are_move_only_and_come_back_when_dropped", "direct_misuse_is_refused_and_counted_never_executed", "direct_a_loan_of_another_publisher_is_refused"], "Memory · Exchange"),
  ("ZC-15", "Medium", "A subscriber relies on a publisher of lower integrity than it needs",
-  "The publisher declares its integrity; a subscriber that needs more reads only checked snapshots. The library enforces the deployment rule.",
-  ["typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots"], "Memory · Exchange"),
+  "The publisher declares its integrity; a subscriber that needs more reads checked copies. The library enforces the level each subscriber states. zidl states it from the deployment, and lets such a subscriber read in place only from a sealed channel.",
+  ["idl_plain_c_reads_in_place_and_as_snapshot", "example mvp_mixed_integrity"], "Memory · Exchange"),
  ("ZC-16", "Low", "A publisher loans more buffers than the isolation rule assumes (kWorking)",
   "loan() refuses a loan beyond kWorking (Misuse::kWorkingExceeded): the premise of the isolation rule holds at run time.",
   ["direct_misuse_is_refused_and_counted_never_executed"], "Memory"),
@@ -568,7 +566,6 @@ FILES = [
  ("include/zc/direct/memory/words.hpp", "magic, version, phases, the status word and the mailbox word"),
  ("include/zc/direct/memory/checked_load.hpp", "load_once: copy a shared word once, then check the copy"),
  ("include/zc/direct/memory/layout.hpp", "the four shared objects and who writes them; tags, fingerprint, check"),
- ("include/zc/direct/memory/arena.hpp", "Seq, Str, Span, SampleView, Arena"),
  ("## control: who is joined, in which state", None),
  ("include/zc/direct/control/membership.hpp", "Membership: slot phases, epochs, status words, masks (publisher side)"),
  ("include/zc/direct/control/subscription.hpp", "Subscription: meet, join, refresh, leave (subscriber side)"),
@@ -588,18 +585,24 @@ FILES = [
  ("include/zc/direct/rendezvous/handshake.hpp", "Handshake results and the Hello and Welcome messages"),
  ("include/zc/direct/rendezvous/topic_server.hpp", "TopicServer: the publisher process's rendezvous"),
  ("include/zc/direct/rendezvous/topic_client.hpp", "TopicClient: the subscriber process's rendezvous"),
- ("## typed: samples with a schema", None),
- ("include/zc/direct/typed/typed.hpp", "TypedTopic, TypedPublisher, TypedSubscriber"),
  ("## core vocabulary (zc/core)", None),
  ("include/zc/core/types.hpp", "Mask, bit, kNone, small shared types"),
  ("include/zc/core/index_ring.hpp", "IndexRing: the FIFO of free buffers"),
  ("include/zc/core/split_ring_layout.hpp", "the split-ring wire structs"),
- ("## IDL", None),
- ("tools/zidl/zidl.py", "the IDL generator"),
- ("tools/zidl/test_zidl.py", "its unit tests"),
- ("idl/demo.zidl", "example IDL"),
- ("idl/demo.zidl.hpp", "the header generated from it (checked by ctest)"),
- ("## tests and examples, mirroring the units", None),
+ ("## the IDL layer above the library: zc::idl uses only the public API of zc::direct", None),
+ ("include/zc/idl/io.hpp", "Writer (TopicServer and Publisher), Reader (TopicClient and Subscriber): slot table, history, CRC, the three ways to take, checks"),
+ ("include/zc/idl/plain.hpp", "the plain C containers List, Text, Map and Optional, and the Span their views return"),
+ ("include/zc/idl/columns.hpp", "what the views of a representation of its own are made of: load and store, encodings, Column, SortedMap"),
+ ("include/zc/idl/crc32c.hpp", "CRC-32C (Castagnoli)"),
+ ("tools/zidl/zidl.lua", "zidl, the IDL compiler (Lua 5.4): the command line"),
+ ("tools/zidl/dsl.lua", "the front end: runs each spec file in a sandbox of its own"),
+ ("tools/zidl/check.lua", "the checks, and every number the reports and the generated code use"),
+ ("tools/zidl/report.lua", "the reports: sizing, flow, layout, cost, impact, facts"),
+ ("tools/zidl/cpp.lua", "the generated C++: models.hpp, channels.hpp, <app>/io.hpp"),
+ ("tools/zidl/util.lua", "helpers that the checker and the generators share"),
+ ("tools/zidl/test_zidl.lua", "zidl's tests"),
+ ("cmake/zidl.cmake", "finds or builds Lua 5.4; zc_idl_generate()"),
+ ("## tests and examples; tests/direct/ mirrors the units", None),
  ("tests/direct/memory/test_layout.cpp", "layout, sizes and words pinned: shared memory must not change by accident"),
  ("tests/direct/common/test_intrusive_list.cpp", "the live-sample list"),
  ("tests/direct/communication/test_ring.cpp", "ring halves against a peer that writes garbage"),
@@ -608,25 +611,41 @@ FILES = [
  ("tests/direct/communication/test_latest.cpp", "latest delivery, threads, wake-ups"),
  ("tests/direct/control/test_membership.cpp", "slot phases, epochs and the join check, driven by hand"),
  ("tests/direct/control/test_lifecycle.cpp", "faults, stale incarnations, refusals"),
- ("tests/direct/typed/test_typed.cpp", "typed topics, arena, views, integrity gate, names"),
  ("tests/direct/posix/test_posix.cpp", "processes: read-only mappings, seals, pidfd recovery, sealed publishing"),
+ ("tests/idl/test_idl.cpp", "zc::idl with the code zidl generates from tests/idl/spec"),
  ("examples/thread_pubsub.cpp", "threads: queue, latest, a hung subscriber and its successor"),
  ("examples/process_pubsub.cpp", "processes: a reader, a crasher and its successor, a vandal"),
- ("examples/typed_pubsub.cpp", "typed samples, a malformed sample, the integrity gate, names"),
+ ("examples/idl/", "the IDL's example: a spec tree, and two programs built from it, lidar_driver and ground_filter"),
+ ("examples/mvp/idl/", "the spec tree of the use cases typed, variable_size and mixed_integrity"),
  ("## benchmarks", None),
  ("bench/bench_direct.cpp", "in-process: cost per sample, slow subscribers"),
  ("bench/bench_ipc.cpp", "processes: streaming and ping-pong over TopicServer / TopicClient"),
  ("bench/run_pingpong_vs_iceoryx2.sh", "builds iceoryx2's benchmark and runs both side by side"),
  ("bench/bench_floor.cpp", "the hardware floor: one cache line passed between two cores"),
 ]
+def file_row(p, d):
+    # A file: its lines. A folder: the lines of every file in it, and how many files that is.
+    path = ROOT / p
+    if path.is_dir():
+        files = [f for f in sorted(path.rglob("*")) if f.is_file() and not f.name.startswith(".")]
+        n, d = sum(len(f.read_text().splitlines()) for f in files), f"{d} ({len(files)} files)"
+    else:
+        n = len(path.read_text().splitlines())
+    return f"<tr><td><a href='{html.escape(href(p))}'><code>{p}</code></a></td><td class='num'>{n}</td><td>{html.escape(d)}</td></tr>"
+
+
 FILES_TABLE = ("<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr>" +
-               "".join(f"<tr><th colspan='3'>{html.escape(p[3:])}</th></tr>" if d is None else
-                       f"<tr><td><a href='{html.escape(href(p))}'><code>{p}</code></a></td><td class='num'>{len((ROOT / p).read_text().splitlines())}</td><td>{html.escape(d)}</td></tr>"
+               "".join(f"<tr><th colspan='3'>{html.escape(p[3:])}</th></tr>" if d is None else file_row(p, d)
                        for p, d in FILES) + "</table>")
 
 DIRECT_TESTS = sum(len(re.findall(r"^ZT_TEST\(", f.read_text(), re.M))
                    for f in sorted((ROOT / "tests/direct").rglob("test_*.cpp")))
-ZIDL_TESTS = len(re.findall(r"^    def test_", (ROOT / "tools/zidl/test_zidl.py").read_text(), re.M))
+IDL_TESTS = sum(len(re.findall(r"^ZT_TEST\(", f.read_text(), re.M))
+                for f in sorted((ROOT / "tests/idl").rglob("test_*.cpp")))
+ZIDL_TESTS = len(re.findall(r"^(?:test|mistake)\(", (ROOT / "tools/zidl/test_zidl.lua").read_text(), re.M))
+# Every test of zec_direct, in tests/ at any depth: the page may name no other.
+TESTS = {name for f in sorted((ROOT / "tests").rglob("*.cpp"))
+         for name in re.findall(r"^ZT_TEST\((\w+)\)", f.read_text(), re.M)}
 
 VALUES = {
  "PP_ZC": f"{ZC:.0f}", "PP_ICE": f"{ICE:.0f}",
@@ -638,7 +657,8 @@ VALUES = {
  "SAT": f"{sat['zc']['rate_mmsg']:.2f}",
  "LATEST_AGE": LATEST_AGE, "QUEUE_AGE": QUEUE_AGE,
  "COST_Q": f"{COST_Q:.0f}", "COST_L": f"{COST_L:.0f}",
- "DIRECT_TESTS": str(DIRECT_TESTS), "ZIDL_TESTS": str(ZIDL_TESTS), "FFI_COUNT": str(len(FFI)),
+ "DIRECT_TESTS": str(DIRECT_TESTS), "IDL_TESTS": str(IDL_TESTS), "ZIDL_TESTS": str(ZIDL_TESTS),
+ "FFI_COUNT": str(len(FFI)),
  "PERF_PINGPONG": PERF_PINGPONG, "PERF_ICE_SIZES": PERF_ICE_SIZES, **W_VALUES,
  "SIZE_REPS": str(sizes["reps"]), "PERF_RATES": PERF_RATES, "PERF_SAT": PERF_SAT, "PERF_SLOW": PERF_SLOW,
  "FFI_TABLE": FFI_TABLE, "FILES_TABLE": FILES_TABLE,
@@ -660,8 +680,10 @@ def library_link(m):
 
 
 body = re.sub(r"\{\{HREF:([\w./-]+)\}\}", library_link, body)
-body = re.sub(r"<code>([a-z0-9]+(?:_[a-z0-9]+){3,})</code>",
-              lambda m: "<code>" + m.group(1).replace("_", "_<wbr>") + "</code>", body)
+# A name of four or more words in <code> is a test, here and in the diagrams: it must be one that zec_direct has.
+TEST_NAME = r"<code>([a-z0-9]+(?:_[a-z0-9]+){3,})</code>"
+named = set(re.findall(TEST_NAME, body))
+body = re.sub(TEST_NAME, lambda m: "<code>" + m.group(1).replace("_", "_<wbr>") + "</code>", body)
 left = re.findall(r"\{\{\w+\}\}", body)
 if left:
     sys.exit(f"unfilled placeholders: {left}")
@@ -676,6 +698,10 @@ known = {s[0] for s in SNIPPETS}
 missing = sorted(refs - known)
 if missing:
     sys.exit(f"snippets referenced but not defined: {missing}")
+named |= set(re.findall(TEST_NAME, models))
+untested = sorted(named - TESTS)
+if untested:
+    sys.exit(f"tests named but not in zec_direct's tests/: {untested}")
 # The hazard badges of the diagrams (models.js) must name rows of the table, coloured as the table does (render.js).
 table = {f[0]: f[1] for f in FFI}
 unknown = sorted(set(re.findall(r'"(ZC-\d\d)"', models)) - table.keys())

@@ -132,22 +132,22 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <body>
 <header>
   <h1>zc::direct — zero-copy publish/subscribe without a broker, free from interference</h1>
-  <p>The design of zec_direct: the library <code>include/zc/direct/</code>, the IDL tool <code>tools/zidl</code>, their tests, examples and benchmarks.</p>
+  <p>The design of zec_direct: the library <code>include/zc/direct/</code>, its tests, examples and benchmarks, and how the IDL layer above it (<code>include/zc/idl/</code>, <code>tools/zidl/</code>) uses it.</p>
   <p>Every claim names the test, example or benchmark behind it.</p>
 </header>
 <nav>
- <a href="#summary">Summary</a><a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#bookkeeping">Bookkeeping</a><a href="#slow">Slow subscribers</a><a href="#api">API</a><a href="#typed">Typed samples</a><a href="#idl">IDL &amp; naming</a><a href="#ffi">Interference</a><a href="#performance">Performance</a><a href="#files">Files</a>
+ <a href="#summary">Summary</a><a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#bookkeeping">Bookkeeping</a><a href="#slow">Slow subscribers</a><a href="#api">API</a><a href="#integrity">Integrity &amp; names</a><a href="#idl">IDL layer</a><a href="#ffi">Interference</a><a href="#performance">Performance</a><a href="#files">Files</a>
 </nav>
 <main>
 <section id="summary">
 <h2>1 · Summary</h2>
-<p>One publisher and up to 32 subscribers share a topic. The publisher writes each sample into a buffer of its own pool, and every subscriber reads that very buffer in place. There is no broker on the data path, no copy, no lock and no system call. All of that holds when a subscriber is faulty too: when it crashes, hangs, scribbles over its own memory or misuses the API. Slow subscribers can choose <b>latest delivery</b>, and <b>typed samples</b> are generated from an IDL.</p>
+<p>One publisher and up to 32 subscribers share a topic. The publisher writes each sample into a buffer of its own pool, and every subscriber reads that very buffer in place. There is no broker on the data path, no copy, no lock and no system call. All of that holds when a subscriber is faulty too: when it crashes, hangs, scribbles over its own memory or misuses the API. Slow subscribers can choose <b>latest delivery</b>. Above the library, an <b>IDL layer</b> generates the typed publishers and subscribers of each application.</p>
 <div class="grid g3k">
  <div class="kpi"><b>16</b>interference hazards, each handled and covered by tests. <a href="#ffi">Traceability</a></div>
  <div class="kpi"><b>180 ns</b>request/response between two processes, half round trip: 2.2× faster than iceoryx2 (391 ns) on the same cores, 1.5× the cost of moving one cache line between them. <a href="#iceoryx2">Comparison</a></div>
  <div class="kpi"><b>0.26 µs</b>age of the sample a slow subscriber takes with latest delivery. With a queue: 69 µs. <a href="#slow">Slow subscribers</a></div>
  <div class="kpi"><b>6.49 M/s</b>64-byte samples received between two processes at saturation. <a href="#performance">Performance</a></div>
- <div class="kpi"><b>68 tests</b>for direct communication, plus 3 example programs that check themselves and 13 IDL tool tests. The full suite is clean under ASan and TSan.</div>
+ <div class="kpi"><b>60 tests</b>for direct communication, plus 9 for the IDL layer, 32 for zidl, and example programs that check themselves. The full suite is clean under ASan and TSan.</div>
  <div class="kpi"><b>0</b>copies, locks or system calls on the data path. Latest delivery adds one atomic exchange per sample.</div>
 </div>
 <h3>Rating</h3>
@@ -156,7 +156,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th>Criterion</th><th class="num">Score</th><th>Why</th></tr>
 <tr><td>Design</td><td class="num score">9</td><td>One writer per shared word; the mailbox word is the only exception, and both sides only exchange it. Membership runs on epochs, every incarnation gets fresh objects, and a slot is recovered only on proof of death. A faulty subscriber can harm only itself, and every interference hazard on this path is handled by construction (<a href="#ffi">table</a>). Not 10: the process rendezvous trusts a socket name that nobody owns, and accepts connections before it checks them (<a href="#limits">limits</a>).</td></tr>
 <tr><td>Freedom from interference</td><td class="num score">6</td><td>The data path holds: a subscriber process can write nothing that another party reads, and a faulty one is cut off alone. The process rendezvous does not hold yet. When the publisher is not running, any local process can take its topic name and feed returning subscribers forged samples. Connections a process never uses stall <code>loan()</code> for milliseconds (<a href="#limits">limits</a>). Fixing these three points would bring this to 9.</td></tr>
-<tr><td>Usability</td><td class="num score">9</td><td>RAII loans and samples; misuse is refused and counted instead of being undefined behaviour; states and refusals are explicit. Two rendezvous cover threads and processes, typed topics come from IDL with checked views, and three example programs check their own claims. Not 10, for two reasons: a publisher that publishes rarely must call <code>collect()</code> now and then to serve joins and leaves, and the process rendezvous is Linux-only (memfd, seals, pidfd, SCM_RIGHTS).</td></tr>
+<tr><td>Usability</td><td class="num score">9</td><td>RAII loans and samples; misuse is refused and counted instead of being undefined behaviour; states and refusals are explicit. Two rendezvous cover threads and processes, an IDL layer generates typed publishers and subscribers with checked views, and the example programs check their own claims. Not 10, for two reasons: a publisher that publishes rarely must call <code>collect()</code> now and then to serve joins and leaves, and the process rendezvous is Linux-only (memfd, seals, pidfd, SCM_RIGHTS).</td></tr>
 <tr><td>Performance</td><td class="num score">9</td><td>Request/response is 2.2× faster than iceoryx2 on the same machine, at 1.5× the cost of moving one cache line between the two cores. The payload size makes no difference, and latest delivery gives slow subscribers sub-microsecond freshness. Not 10: freedom from interference costs CPU time. Loan, publish, take and release take 21 ns on one core (30 ns with latest delivery), which pays for sample numbering, RAII samples and the checks of every descriptor. Between cores this hides behind the cache transfers. <a href="#performance">Details</a></td></tr>
 <tr class="hl"><td><b>Overall</b></td><td class="num score">8</td><td>Held back by the first of the <a href="#limits">limits</a>: three open points in the process rendezvous, found by probing it from another local process. The data path is not affected, and none of the other limits weakens freedom from interference.</td></tr>
 </table>
@@ -168,7 +168,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
  <div class="card"><b>Misuse is refused, never executed.</b> Loans and samples are move-only RAII types. A stale, foreign or double use is refused and counted, or trapped in debug builds.</div>
  <div class="card"><b>Loss is visible.</b> Every sample carries its number on the slot. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
  <div class="card"><b>Queue or latest, per subscriber.</b> Queue delivery gives every sample in order. Latest delivery gives a slow subscriber the newest sample at every take, still zero copy, and the publisher never waits.</div>
- <div class="card"><b>Typed samples from an IDL.</b> <code>zidl</code> generates the types, proofs of their layout, validators and topic descriptions. An arena lays out variable parts; checked views read them.</div>
+ <div class="card"><b>An IDL layer on top.</b> zidl generates the types with proofs of their layout, a Config for each channel, and for each application a class with a Writer or a Reader for each end. <code>zc::idl</code> builds them on the public API of the library.</div>
  <div class="card"><b>Integrity gate.</b> A publisher declares the integrity level it is developed to. A subscriber that needs more reads only checked private copies.</div>
  <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a slot's lifecycle is one word, and returns are collected one cache line at a time.</div>
 </div>
@@ -192,7 +192,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <table>
 <tr><th>Party</th><th>May fail by</th><th>Effect on the others</th><th>Why</th></tr>
 <tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own slot.</td></tr>
-<tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Views check every offset, sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout.</td></tr>
+<tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout. Above the library, the views of <code>zc::idl</code> read each count once and bound it by its capacity.</td></tr>
 <tr><td>Publisher of sufficient integrity</td><td>—</td><td>—</td><td>It is the arbiter of its topic: a topic needs a trusted owner of its buffers. Its bookkeeping is private, and <code>check_invariants()</code> verifies it in every test.</td></tr>
 </table>
 <h3 id="isolation">The isolation rule</h3>
@@ -262,7 +262,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><code>state</code></td><td>atomic u32, <code>BlockState</code></td><td>0 <code>kInitialising</code> while the constructor runs, 1 <code>kReady</code> when everything is set (release store), 2 <code>kClosed</code> from the destructor.</td><td>A subscriber that starts first reads 0 and simply keeps waiting: <code>meet_publisher()</code> returns false and is retried by <code>refresh()</code>.</td><td><code>meet_publisher()</code>, <code>refresh()</code></td></tr>
 <tr><td><code>incarnation</code></td><td>atomic u32</td><td>One more for every <code>Publisher</code> built on these objects. It lives in the shared object so that it survives a restart of the publisher.</td><td>1 for the first publisher, 2 after a restart. A subscriber that met 1 and now reads 2 reports <code>kPublisherGone</code>.</td><td><code>refresh()</code></td></tr>
 <tr><td><code>integrity</code></td><td>u32, <code>Integrity</code></td><td>The integrity the publisher process is developed to: 0 <code>kQM</code>, 1 <code>kA</code>, 2 <code>kB</code>, 3 <code>kC</code>, 4 <code>kD</code>.</td><td>2 (<code>kB</code>). A subscriber with <code>zero_copy_integrity = kD</code> may then only <code>take_copy()</code>.</td><td>the integrity gate</td></tr>
-<tr><td><code>type_id</code></td><td>u64</td><td>Identity of the sample type (FNV-1a over a canonical form, generated by zidl). 0 means untyped.</td><td>Both sides must quote the same value, or the join is refused with <code>kTypeMismatch</code>.</td><td><code>meet_publisher()</code>, handshake</td></tr>
+<tr><td><code>type_id</code></td><td>u64</td><td>Identity of the sample type; 0 means untyped. Code that zidl generates puts the layout id here: FNV-1a 64 over the model and the layout of its representation.</td><td>Both sides must quote the same value, or the join is refused with <code>kTypeMismatch</code>.</td><td><code>meet_publisher()</code>, handshake</td></tr>
 <tr><td><code>topic</code></td><td>char[96]</td><td>The topic name, NUL-terminated, at most 95 characters. For diagnostics: rendezvous finds the topic by name before any object is mapped.</td><td><code>"/chassis/wheel_speed"</code></td><td>tools, debugger</td></tr>
 <tr><th colspan="5">PublisherBlock: <code>slots[c]</code>, one per subscriber</th></tr>
 <tr><td><code>status</code></td><td>atomic u64</td><td><code>(epoch &lt;&lt; 32) | SlotPhase</code>: lifecycle of the slot in one word. Rarely written.</td><td>Epoch 3, serving: <code>0x0000000300000002</code>.</td><td>every <code>refresh()</code></td></tr>
@@ -601,73 +601,20 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 </ul>
 </section>
 
-<section id="typed">
-<h2>7 · Typed samples: blocks, arena, views, integrity</h2>
-<p>The typed layer turns a raw buffer into a sample of type <code>T</code>, with variable parts behind it. Click the blocks.</p>
-<div class="diagram" id="d-sample"></div>
-<h3>Typed publisher and subscriber</h3>
-<p>From <code>examples/typed_pubsub.cpp</code>, with types generated from <code>idl/demo.zidl</code>.</p>
-<div class="snip" data-ref="e-typed-cloud"></div>
-<p>A topic is a struct, generated from IDL or written by hand, holding the type, name, type id and configuration. <code>TypedTopic&lt;Topic&gt;</code> checks once that the type is trivially copyable and standard layout, that it fits the buffer, and that the name follows the rules.</p>
-<div class="snip" data-ref="ty-topic"></div>
-<h3 id="arena">The arena allocator</h3>
-<p>The arena is a bump allocator over the loaned buffer. <code>allocate(field, count)</code> aligns, checks that the part fits, and sets the field's offset and count; <code>assign()</code> copies in a range or a string. Nothing is ever freed: the whole arena goes with the sample, and <code>publish()</code> sends exactly <code>used()</code> bytes. When a part does not fit, <code>allocate()</code> returns nullptr and leaves the field untouched (<code>typed_<wbr>the_<wbr>arena_<wbr>refuses_<wbr>what_<wbr>does_<wbr>not_<wbr>fit</code>).</p>
-<div class="two"><div class="snip" data-ref="a-seq"></div><div class="snip" data-ref="a-arena"></div></div>
-<h3 id="views">Checked views</h3>
-<p>A reader reaches variable parts only through <code>SampleView::view(field, max)</code>. It reads the field once and checks offset, count, alignment and the IDL bound against the sample's size. A sample from a faulty publisher can be wrong, but it can never make the reader read outside the sample, even if the publisher changes the field afterwards (<code>typed_<wbr>a_<wbr>view_<wbr>never_<wbr>leaves_<wbr>the_<wbr>sample_<wbr>even_<wbr>if_<wbr>the_<wbr>field_<wbr>changes_<wbr>later</code>). <code>TypedSubscriber::take()</code> runs the generated <code>validate()</code> first, and gives back and counts whatever fails (<code>typed_<wbr>malformed_<wbr>samples_<wbr>are_<wbr>rejected_<wbr>before_<wbr>anyone_<wbr>reads_<wbr>them</code>).</p>
-<div class="snip" data-ref="a-view"></div>
-<h3 id="integrity">The integrity gate</h3>
+<section id="integrity">
+<h2>7 · Integrity and topic names</h2>
+<h3 id="gate">The integrity gate</h3>
 <p>Zero copy means trusting the publisher not to change a sample while it is read: checking a shared buffer proves nothing about the next read. So a publisher declares the integrity level its process is developed to (<code>kIntegrity</code>, stored in its block), and a subscriber states what it needs in order to read in place (<code>Options::zero_copy_integrity</code>).</p>
 <table>
-<tr><th>Publisher declares</th><th>Example</th><th><code>take()</code></th><th><code>take_copy()</code> / <code>take_snapshot()</code></th></tr>
+<tr><th>Publisher declares</th><th>Example</th><th><code>take()</code></th><th><code>take_copy()</code></th></tr>
 <tr><td>at least what the subscriber needs</td><td>a B subscriber, a B publisher</td><td class="good">allowed: zero copy</td><td class="good">allowed</td></tr>
 <tr><td>less than the subscriber needs</td><td>a D subscriber, a B publisher</td><td class="bad">refused, counted as misuse</td><td class="good">allowed: the copy is checked, and the publisher can no longer change it</td></tr>
 </table>
-<p>Tests: <code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code>; section 3 of <code>examples/typed_pubsub.cpp</code>.</p>
-<div class="snip" data-ref="ty-snapshot"></div>
+<p>The subscriber compares the two levels once, when it meets the publisher. If the publisher declares less, <code>take()</code> refuses, and <code>take_copy()</code> copies the sample into private memory and gives the buffer back at once. Above the library, zidl states <code>zero_copy_integrity</code> for each subscriber from the deployment (<a href="#idl">section 8</a>). Tests: <code>idl_<wbr>plain_<wbr>c_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>as_<wbr>snapshot</code>, in which a D subscriber of a B publisher reads checked copies; the example <a href="https://github.com/obradovicn/zc/blob/master/examples/mvp/mixed_integrity.cpp"><code>mvp_mixed_integrity</code></a>.</p>
+<div class="two"><div class="snip" data-ref="s-meet"></div><div class="snip" data-ref="s-take s-take-copy"></div></div>
 <h3 id="sealing">Sealed publishing</h3>
 <p>With <code>kSealPublished</code>, the publisher's own mapping of a buffer is <code>mprotect</code>ed read-only while the buffer is published, and becomes writable only when it is loaned out again. A publisher bug that writes into a published sample then faults in the publisher instead of changing data under its readers (<code>posix_<wbr>sealed_<wbr>publishing_<wbr>makes_<wbr>a_<wbr>published_<wbr>buffer_<wbr>read_<wbr>only_<wbr>for_<wbr>the_<wbr>publisher</code>). Buffers are page-sized in this mode.</p>
 <div class="snip" data-ref="x-seal"></div>
-</section>
-
-<section id="idl">
-<h2>8 · IDL and topic naming</h2>
-<div class="diagram" id="d-idl"></div>
-<h3>The language</h3>
-<div class="two">
-<div class="snip" data-ref="i-demo"></div>
-<div>
-<table>
-<tr><th>Construct</th><th>Meaning</th></tr>
-<tr><td><code>package a.b;</code></td><td>C++ namespace <code>a::b</code>; part of every type id</td></tr>
-<tr><td><code>u8 u16 u32 u64 i8 … i64 f32 f64 char</code></td><td>primitives; alignment equals size</td></tr>
-<tr><td><code>enum E : u8 { a = 0, … }</code></td><td>fixed underlying type (u8 to i32); values checked by <code>validate()</code></td></tr>
-<tr><td><code>struct S { T field; … }</code></td><td>C++ layout rules; every offset checked against the compiler</td></tr>
-<tr><td><code>T field[N];</code></td><td>fixed-size array</td></tr>
-<tr><td><code>sequence&lt;T, N&gt; field;</code></td><td>up to N elements behind the fixed part: <code>Seq&lt;T&gt;</code> = {offset, count}, 8 bytes, aligned to 4</td></tr>
-<tr><td><code>string&lt;N&gt; field;</code></td><td>up to N bytes of UTF-8: <code>Str</code></td></tr>
-<tr><td><code>topic T : S { … }</code></td><td>a topic of samples of type S, with the properties below</td></tr>
-</table>
-<p class="small"><b>Left out on purpose:</b> <code>bool</code> (not every byte is a valid bool; use u8), pointers, unbounded sequences and strings, and unions. Every type has a bound, so a buffer size can always be computed, and every byte pattern is either a valid value or caught by <code>validate()</code>.</p>
-</div></div>
-<table>
-<tr><th>Topic property</th><th>Meaning</th><th>Default</th></tr>
-<tr><td><code>name</code></td><td>the topic name (rules below)</td><td>required</td></tr>
-<tr><td><code>subscribers</code>, <code>grant</code>, <code>working</code></td><td>kSubscribers, kGrant, kWorking</td><td>required</td></tr>
-<tr><td><code>ring</code></td><td>descriptors per slot</td><td>the smallest power of two ≥ grant</td></tr>
-<tr><td><code>pool</code></td><td>buffers in the pool</td><td>the isolation minimum; less is refused</td></tr>
-<tr><td><code>integrity</code></td><td>QM, A, B, C or D</td><td>QM</td></tr>
-<tr><td><code>seal</code></td><td>sealed publishing</td><td>false</td></tr>
-</table>
-<h3>What the generator derives</h3>
-<ul class="tight">
-<li><b>Layout:</b> its own model of every offset, size and alignment, emitted as <code>static_assert</code>s. If the compiler disagrees, the header does not compile.</li>
-<li><b>Type id:</b> FNV-1a 64 over a canonical form of the type: package, type and field names, field types, array sizes and bounds. A subscriber of another type is refused at join (<code>kTypeMismatch</code>).</li>
-<li><b>Buffer size:</b> the fixed part plus every sequence and string at its bound, rounded up to 64 bytes, or to 4096 with <code>seal = true</code>.</li>
-<li><b>validate():</b> for every type with sequences, strings or enums. It checks that every variable part lies inside the sample and within its bound, and that every enum value is one of its enumerators, recursively.</li>
-</ul>
-<div class="two"><div class="snip" data-ref="i-gen-struct"></div><div class="snip" data-ref="i-gen-validate i-gen-topic"></div></div>
-<p>Command line: <code>python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp</code>. With <code>--check</code> it writes nothing and fails when the output is not current. CMake runs that check (<code>zidl_<wbr>generated_<wbr>header_<wbr>is_<wbr>current</code>) and the generator's unit tests (<code>zidl_tests</code>).</p>
 <h3 id="naming">Topic names</h3>
 <table>
 <tr><th>Rule</th><th>Violated by</th></tr>
@@ -678,13 +625,42 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td>at most 95 characters in total</td><td></td></tr>
 <tr><td><code>/zc/…</code> is reserved for the library</td><td><code>/zc/internal</code></td></tr>
 </table>
-<p>Names are checked at compile time for typed topics (a <code>static_assert</code> in <code>TypedTopic</code>), at generation time by zidl, and at run time by <code>TopicServer</code>/<code>TopicClient</code> (<code>kBadName</code>). The name also determines the operating-system names: the abstract socket <code>"\0zc" + name</code>, and the memfds <code>"zc" + name</code> followed by <code>#block</code>, <code>#pool</code>, <code>#sub</code> or <code>#mailbox&lt;slot&gt;</code>. That makes every object identifiable in <code>/proc/&lt;pid&gt;/maps</code>.</p>
+<p>Names are checked by zidl, when it checks a deployment, and at run time by <code>TopicServer</code>/<code>TopicClient</code> (<code>kBadName</code>). <code>check_topic_name()</code> is <code>constexpr</code>, so a program can check its names at compile time too. The name also determines the operating-system names: the abstract socket <code>"\0zc" + name</code>, and the memfds <code>"zc" + name</code> followed by <code>#block</code>, <code>#pool</code>, <code>#sub</code> or <code>#mailbox&lt;slot&gt;</code>. That makes every object identifiable in <code>/proc/&lt;pid&gt;/maps</code>.</p>
 <div class="snip" data-ref="n-check"></div>
+</section>
+
+<section id="idl">
+<h2>8 · Above the library: the IDL layer</h2>
+<p><code>zc::idl</code> (<a href="https://github.com/obradovicn/zc/tree/master/include/zc/idl"><code>include/zc/idl/</code></a>) is a layer above the library. It uses only the public API of <code>zc::direct</code>, as any application does. The library has no code for it. A <code>Writer</code> publishes one channel through a <code>TopicServer</code> and its <code>Publisher</code>. A <code>Reader</code> subscribes to one channel through a <code>TopicClient</code> and its <code>Subscriber</code>. zidl, the IDL compiler, generates a <code>Writer</code> or a <code>Reader</code> for each end of an application. This section shows how the layer uses the library. <a href="idl.html">idl.html</a> describes the IDL, and the <a href="index.html#idl">guide</a> documents its API.</p>
+<div class="two"><div class="snip" data-ref="idl-writer"></div><div class="snip" data-ref="idl-reader"></div></div>
+<h3>What the layer adds</h3>
+<table>
+<tr><th>Feature</th><th>How the layer does it with the API of the library</th><th>Tests</th></tr>
+<tr><td>Slot table by uid</td><td>The <code>Writer</code> gives its <code>TopicServer</code> an <code>allow</code> callback. The callback admits only the uids in the slot table of the channel. The generated <code>Reader</code> asks for the slot of its uid (<code>kSlot</code>).</td><td><code>idl_<wbr>slot_<wbr>table_<wbr>refuses_<wbr>other_<wbr>uids</code></td></tr>
+<tr><td>History</td><td>The <code>Writer</code> keeps copies of the last N samples in its own memory. A new epoch on a slot means a new subscriber. The <code>Writer</code> then publishes the copies again, only to the slots with a new subscriber, with <code>publish(loan, size, to)</code>. For this, zidl gives <code>kWorking</code> one loan more. A loan can admit a subscriber that joined meanwhile, so the <code>Writer</code> repeats the round until no slot is new: no subscriber gets a sample before the history. The copies are private, so the pool does not grow by N.</td><td><code>idl_<wbr>history_<wbr>reaches_<wbr>a_<wbr>late_<wbr>subscriber</code>, <code>idl_<wbr>history_<wbr>comes_<wbr>first_<wbr>for_<wbr>a_<wbr>subscriber_<wbr>admitted_<wbr>while_<wbr>it_<wbr>is_<wbr>given</code></td></tr>
+<tr><td>CRC-32C</td><td>The <code>Writer</code> writes the CRC into the 4 bytes after the sample. A <code>Reader</code> that checks the CRC compares it before the application sees the sample.</td><td><code>idl_<wbr>checks_<wbr>reject_<wbr>what_<wbr>breaks_<wbr>the_<wbr>model</code>, <code>idl_<wbr>crc32c_<wbr>and_<wbr>views_<wbr>keep_<wbr>their_<wbr>bounds</code></td></tr>
+<tr><td>In place, snapshot, partial snapshot</td><td>In place: <code>take()</code>. Snapshot: <code>take_copy()</code>, which copies the whole sample. Partial snapshot: <code>take()</code>, then a copy of the header and of the columns that the subscriber reads; the buffer goes back before the checks. A partial snapshot copies through <code>take()</code>, so it states the level of the publisher as its <code>zero_copy_integrity</code>. A subscriber above the level of its publisher takes snapshots; it reads in place only from a sealed channel.</td><td><code>idl_<wbr>plain_<wbr>c_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>as_<wbr>snapshot</code>, <code>idl_<wbr>columns_<wbr>read_<wbr>in_<wbr>place_<wbr>and_<wbr>as_<wbr>partial_<wbr>snapshot</code></td></tr>
+<tr><td>Checks</td><td>A <code>Reader</code> checks each sample before the application sees it. It always checks the size and the structure: counts within their capacity, bools 0 or 1, map keys in ascending order. If the subscriber asks for them, it also checks the CRC, the age, and the ranges and enum codes of the fields it reads. It gives back a sample that fails, and counts it in <code>rejected()</code>.</td><td><code>idl_<wbr>checks_<wbr>reject_<wbr>what_<wbr>breaks_<wbr>the_<wbr>model</code></td></tr>
+<tr><td>Hold</td><td>A <code>Reader</code> takes nothing while it holds <code>hold</code> samples, in place or as snapshots. zidl sizes the grant from <code>hold</code>.</td><td><code>idl_<wbr>hold_<wbr>limits_<wbr>what_<wbr>a_<wbr>subscriber_<wbr>keeps</code></td></tr>
+</table>
+<div class="two"><div class="snip" data-ref="idl-allow idl-history"></div><div class="snip" data-ref="idl-take idl-judge"></div></div>
+<h3 id="counts">Counts are read once</h3>
+<p>A sample holds counts that a faulty publisher can write at any time. Each view reads a count once, with <code>load_once</code>, and bounds it by its capacity. A loop over a list or a column therefore cannot run past its end. A partial snapshot copies as many elements as the copied header counts, and the checks then run on the copy.</p>
+<div class="two"><div class="snip" data-ref="idl-list-view"></div><div class="snip" data-ref="idl-copy-read"></div></div>
+<h3>zidl and the generated code</h3>
+<p>zidl (<a href="https://github.com/obradovicn/zc/tree/master/tools/zidl"><code>tools/zidl/</code></a>) is a Lua 5.4 program. It reads a spec tree: models, representations, transports, one <code>io.lua</code> for each application, and deployments. It checks them together. For a deployment, it generates <code>models.hpp</code>, <code>channels.hpp</code> and one <code>&lt;app&gt;/io.hpp</code> for each application:</p>
+<ul class="tight">
+<li><code>models.hpp</code>: each model in plain C, with <code>static_assert</code> checks that pin its layout.</li>
+<li><code>channels.hpp</code>: one <code>zc::direct</code> Config for each channel on zec_direct, with the topic, the slot table, history and CRC. Its <code>kTypeId</code> is the layout id, so the library refuses a subscriber of another layout when it joins.</li>
+<li><code>&lt;app&gt;/io.hpp</code>: the views, a Setup for each subscriber, and class <code>Io</code> with a member for each end.</li>
+</ul>
+<p>CMake runs zidl through <code>zc_idl_generate()</code> (<a href="https://github.com/obradovicn/zc/blob/master/cmake/zidl.cmake"><code>cmake/zidl.cmake</code></a>). ctest runs the 32 tests of zidl (<code>zidl_tests</code>) and the 9 tests of the layer (<code>zc_idl_tests</code>). <a href="https://github.com/obradovicn/zc/tree/master/examples/idl"><code>examples/idl/</code></a> is a complete spec tree, with two programs built from it. An end that a deployment does not connect, or whose transport is a placeholder (SOME/IP, gRPC, UDP), is an <code>UnconnectedWriter</code> or an <code>UnconnectedReader</code>: it builds, and nothing reaches it (<code>idl_<wbr>unconnected_<wbr>and_<wbr>placeholder_<wbr>ends_<wbr>do_<wbr>nothing</code>).</p>
+<p><b>Limits.</b> The <code>allow</code> callback of <code>TopicServer</code> sees the credentials of a peer, not the slot that the peer asks for. Code that zidl did not generate, running under an admitted uid, can therefore ask for the slot of another admitted uid. All slots of a channel share one grant: a grant per slot needs a change to the library.</p>
 </section>
 <section id="ffi">
 <h2>9 · Freedom from interference: traceability</h2>
 <p>Each hazard of interference between the parties is listed with how the library handles it and the tests that fail without that handling. ISO 26262-6 Annex D classes: memory, timing and execution, exchange of information.</p>
-<div class='scrollx'><table><tr><th colspan='2'>Hazard</th><th>How it is handled</th><th>Evidence: tests that fail without it</th><th>Annex D</th></tr><tr class='ffirow' id='ffi-ZC-01'><td><span class='sev Critical'>ZC-01</span></td><td>A party writes shared memory that another party reads</td><td>Memory split by writer; the publisher&#x27;s objects reach subscribers only through read-only file descriptions; each pair has its own mailbox.</td><td class='small'><code>posix_<wbr>a_<wbr>subscriber_<wbr>process_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>cannot_<wbr>write_<wbr>anything_<wbr>shared</code><br><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code><br>example ipc_direct_pubsub (vandal)</td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-02'><td><span class='sev High'>ZC-02</span></td><td>A subscriber forges returns: buffers it does not hold, or on another subscriber&#x27;s ring</td><td>Returns travel only through the subscriber&#x27;s own block; each entry is checked against private state; a fault cuts off the offender only.</td><td class='small'><code>direct_<wbr>a_<wbr>forged_<wbr>return_<wbr>cuts_<wbr>off_<wbr>only_<wbr>the_<wbr>offender_<wbr>and_<wbr>frees_<wbr>what_<wbr>it_<wbr>held</code><br><code>ring_<wbr>publisher_<wbr>side_<wbr>refuses_<wbr>impossible_<wbr>returns</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-03'><td><span class='sev Critical'>ZC-03</span></td><td>A subscriber checks a sample, then uses it while the publisher can still change it</td><td>Integrity gate: zero copy only from a publisher of sufficient integrity, checked copies otherwise; load_once; SampleView checks every access; sealed publishing.</td><td class='small'><code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code><br><code>typed_<wbr>a_<wbr>view_<wbr>never_<wbr>leaves_<wbr>the_<wbr>sample_<wbr>even_<wbr>if_<wbr>the_<wbr>field_<wbr>changes_<wbr>later</code><br><code>posix_<wbr>sealed_<wbr>publishing_<wbr>makes_<wbr>a_<wbr>published_<wbr>buffer_<wbr>read_<wbr>only_<wbr>for_<wbr>the_<wbr>publisher</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-04'><td><span class='sev Critical'>ZC-04</span></td><td>A party shrinks a shared object with ftruncate(), and every peer that maps it dies of SIGBUS</td><td>Every object is a memfd sealed against shrink and grow; seals and size are checked before mapping.</td><td class='small'><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code></td><td class='small'>Memory · Timing</td></tr><tr class='ffirow' id='ffi-ZC-05'><td><span class='sev High'>ZC-05</span></td><td>A slot is recovered without proof that its subscriber is gone</td><td>Fresh objects and a new epoch per incarnation; reset only with a ProofOfDeath for the current epoch (pidfd from the socket).</td><td class='small'><code>posix_<wbr>a_<wbr>killed_<wbr>subscriber_<wbr>process_<wbr>is_<wbr>reset_<wbr>by_<wbr>a_<wbr>verified_<wbr>proof</code><br><code>direct_<wbr>reset_<wbr>needs_<wbr>a_<wbr>proof_<wbr>for_<wbr>the_<wbr>current_<wbr>incarnation</code><br><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-06'><td><span class='sev High'>ZC-06</span></td><td>The subscriber&#x27;s half of the ring trusts what it is given: a flooded index, a descriptor handed out twice, a double release</td><td>RxRing: take() bounded by what can be out, duplicate ids refused, give_back() guarded by its own held set.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>flooded_<wbr>avail_<wbr>index_<wbr>at_<wbr>once</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>drops_<wbr>double_<wbr>and_<wbr>foreign_<wbr>releases</code></td><td class='small'>Timing · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-07'><td><span class='sev High'>ZC-07</span></td><td>A subscriber claims a slot by itself, or changes who is connected</td><td>Slots assigned by the rendezvous; a join quotes the epoch in the subscriber&#x27;s own block and is admitted by the publisher.</td><td class='small'><code>direct_<wbr>a_<wbr>second_<wbr>subscriber_<wbr>for_<wbr>a_<wbr>taken_<wbr>slot_<wbr>is_<wbr>refused</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-08'><td><span class='sev Medium'>ZC-08</span></td><td>Samples are lost silently</td><td>Sample numbers in descriptor tags (exact beyond 65534 through a side table); Sample::skipped(); shared dropped and superseded counters.</td><td class='small'><code>direct_<wbr>loss_<wbr>is_<wbr>visible_<wbr>to_<wbr>the_<wbr>subscriber_<wbr>itself</code><br><code>direct_<wbr>a_<wbr>gap_<wbr>too_<wbr>long_<wbr>for_<wbr>the_<wbr>descriptor_<wbr>tag_<wbr>is_<wbr>still_<wbr>exact</code><br><code>threads_<wbr>queue_<wbr>subscribers_<wbr>get_<wbr>samples_<wbr>intact_<wbr>in_<wbr>order_<wbr>and_<wbr>accounted</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-09'><td><span class='sev Medium'>ZC-09</span></td><td>Waking a subscriber blocks the publisher on a lock, or does not reach another process</td><td>Futex on a word of the publisher&#x27;s block; the publisher never blocks, and wakes only subscribers that announced they sleep.</td><td class='small'><code>threads_<wbr>a_<wbr>sleeping_<wbr>subscriber_<wbr>is_<wbr>woken_<wbr>for_<wbr>every_<wbr>sample</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-10'><td><span class='sev Medium'>ZC-10</span></td><td>Subscribers do not notice that their publisher restarted</td><td>Incarnation in the header; slot status words closed on shutdown; publisher_alive() watches the socket.</td><td class='small'><code>direct_<wbr>a_<wbr>publisher_<wbr>restart_<wbr>is_<wbr>noticed_<wbr>by_<wbr>its_<wbr>subscribers</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-11'><td><span class='sev Low'>ZC-11</span></td><td>Memory another party can write is read as plain C++ objects</td><td>Shared words copied once, whole words at a time, into private memory and checked; offsets, never pointers; tag check per object.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>typed_<wbr>malformed_<wbr>samples_<wbr>are_<wbr>rejected_<wbr>before_<wbr>anyone_<wbr>reads_<wbr>them</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-12'><td><span class='sev Low'>ZC-12</span></td><td>Parties built with different layouts or configurations attach to the same objects</td><td>Fingerprint over every configuration value, object size and the cache line; every object starts with a checked tag.</td><td class='small'><code>direct_<wbr>attach_<wbr>refuses_<wbr>objects_<wbr>that_<wbr>are_<wbr>not_<wbr>what_<wbr>the_<wbr>layout_<wbr>expects</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-13'><td><span class='sev Medium'>ZC-13</span></td><td>Shared memory is re-initialised while a party still uses it, as when a reset races a join</td><td>Shared memory is never re-initialised under a party; a successor brings new objects and is attached only to a free slot.</td><td class='small'><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code><br><code>direct_<wbr>leave_<wbr>returns_<wbr>everything_<wbr>and_<wbr>frees_<wbr>the_<wbr>slot</code></td><td class='small'>Exchange · Timing</td></tr><tr class='ffirow' id='ffi-ZC-14'><td><span class='sev High'>ZC-14</span></td><td>A loan is used after it was published, twice, or with another publisher</td><td>Move-only RAII loans with a generation; publish() consumes the loan; misuse refused and counted, or trapped.</td><td class='small'><code>direct_<wbr>loans_<wbr>are_<wbr>move_<wbr>only_<wbr>and_<wbr>come_<wbr>back_<wbr>when_<wbr>dropped</code><br><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code><br><code>direct_<wbr>a_<wbr>loan_<wbr>of_<wbr>another_<wbr>publisher_<wbr>is_<wbr>refused</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-15'><td><span class='sev Medium'>ZC-15</span></td><td>A subscriber relies on a publisher of lower integrity than it needs</td><td>The publisher declares its integrity; a subscriber that needs more reads only checked snapshots. The library enforces the deployment rule.</td><td class='small'><code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-16'><td><span class='sev Low'>ZC-16</span></td><td>A publisher loans more buffers than the isolation rule assumes (kWorking)</td><td>loan() refuses a loan beyond kWorking (Misuse::kWorkingExceeded): the premise of the isolation rule holds at run time.</td><td class='small'><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code></td><td class='small'>Memory</td></tr></table></div>
+<div class='scrollx'><table><tr><th colspan='2'>Hazard</th><th>How it is handled</th><th>Evidence: tests that fail without it</th><th>Annex D</th></tr><tr class='ffirow' id='ffi-ZC-01'><td><span class='sev Critical'>ZC-01</span></td><td>A party writes shared memory that another party reads</td><td>Memory split by writer; the publisher&#x27;s objects reach subscribers only through read-only file descriptions; each pair has its own mailbox.</td><td class='small'><code>posix_<wbr>a_<wbr>subscriber_<wbr>process_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>cannot_<wbr>write_<wbr>anything_<wbr>shared</code><br><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code><br>example ipc_direct_pubsub (vandal)</td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-02'><td><span class='sev High'>ZC-02</span></td><td>A subscriber forges returns: buffers it does not hold, or on another subscriber&#x27;s ring</td><td>Returns travel only through the subscriber&#x27;s own block; each entry is checked against private state; a fault cuts off the offender only.</td><td class='small'><code>direct_<wbr>a_<wbr>forged_<wbr>return_<wbr>cuts_<wbr>off_<wbr>only_<wbr>the_<wbr>offender_<wbr>and_<wbr>frees_<wbr>what_<wbr>it_<wbr>held</code><br><code>ring_<wbr>publisher_<wbr>side_<wbr>refuses_<wbr>impossible_<wbr>returns</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-03'><td><span class='sev Critical'>ZC-03</span></td><td>A subscriber checks a sample, then uses it while the publisher can still change it</td><td>Integrity gate: zero copy only from a publisher of sufficient integrity, checked copies otherwise; load_once; sealed publishing. Above the library, the views of zc::idl read each count once and bound it by its capacity.</td><td class='small'><code>posix_<wbr>sealed_<wbr>publishing_<wbr>makes_<wbr>a_<wbr>published_<wbr>buffer_<wbr>read_<wbr>only_<wbr>for_<wbr>the_<wbr>publisher</code><br><code>idl_<wbr>plain_<wbr>c_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>as_<wbr>snapshot</code><br><code>idl_<wbr>crc32c_<wbr>and_<wbr>views_<wbr>keep_<wbr>their_<wbr>bounds</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-04'><td><span class='sev Critical'>ZC-04</span></td><td>A party shrinks a shared object with ftruncate(), and every peer that maps it dies of SIGBUS</td><td>Every object is a memfd sealed against shrink and grow; seals and size are checked before mapping.</td><td class='small'><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code></td><td class='small'>Memory · Timing</td></tr><tr class='ffirow' id='ffi-ZC-05'><td><span class='sev High'>ZC-05</span></td><td>A slot is recovered without proof that its subscriber is gone</td><td>Fresh objects and a new epoch per incarnation; reset only with a ProofOfDeath for the current epoch (pidfd from the socket).</td><td class='small'><code>posix_<wbr>a_<wbr>killed_<wbr>subscriber_<wbr>process_<wbr>is_<wbr>reset_<wbr>by_<wbr>a_<wbr>verified_<wbr>proof</code><br><code>direct_<wbr>reset_<wbr>needs_<wbr>a_<wbr>proof_<wbr>for_<wbr>the_<wbr>current_<wbr>incarnation</code><br><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-06'><td><span class='sev High'>ZC-06</span></td><td>The subscriber&#x27;s half of the ring trusts what it is given: a flooded index, a descriptor handed out twice, a double release</td><td>RxRing: take() bounded by what can be out, duplicate ids refused, give_back() guarded by its own held set.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>flooded_<wbr>avail_<wbr>index_<wbr>at_<wbr>once</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>drops_<wbr>double_<wbr>and_<wbr>foreign_<wbr>releases</code></td><td class='small'>Timing · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-07'><td><span class='sev High'>ZC-07</span></td><td>A subscriber claims a slot by itself, or changes who is connected</td><td>Slots assigned by the rendezvous; a join quotes the epoch in the subscriber&#x27;s own block and is admitted by the publisher.</td><td class='small'><code>direct_<wbr>a_<wbr>second_<wbr>subscriber_<wbr>for_<wbr>a_<wbr>taken_<wbr>slot_<wbr>is_<wbr>refused</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-08'><td><span class='sev Medium'>ZC-08</span></td><td>Samples are lost silently</td><td>Sample numbers in descriptor tags (exact beyond 65534 through a side table); Sample::skipped(); shared dropped and superseded counters.</td><td class='small'><code>direct_<wbr>loss_<wbr>is_<wbr>visible_<wbr>to_<wbr>the_<wbr>subscriber_<wbr>itself</code><br><code>direct_<wbr>a_<wbr>gap_<wbr>too_<wbr>long_<wbr>for_<wbr>the_<wbr>descriptor_<wbr>tag_<wbr>is_<wbr>still_<wbr>exact</code><br><code>threads_<wbr>queue_<wbr>subscribers_<wbr>get_<wbr>samples_<wbr>intact_<wbr>in_<wbr>order_<wbr>and_<wbr>accounted</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-09'><td><span class='sev Medium'>ZC-09</span></td><td>Waking a subscriber blocks the publisher on a lock, or does not reach another process</td><td>Futex on a word of the publisher&#x27;s block; the publisher never blocks, and wakes only subscribers that announced they sleep.</td><td class='small'><code>threads_<wbr>a_<wbr>sleeping_<wbr>subscriber_<wbr>is_<wbr>woken_<wbr>for_<wbr>every_<wbr>sample</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-10'><td><span class='sev Medium'>ZC-10</span></td><td>Subscribers do not notice that their publisher restarted</td><td>Incarnation in the header; slot status words closed on shutdown; publisher_alive() watches the socket.</td><td class='small'><code>direct_<wbr>a_<wbr>publisher_<wbr>restart_<wbr>is_<wbr>noticed_<wbr>by_<wbr>its_<wbr>subscribers</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-11'><td><span class='sev Low'>ZC-11</span></td><td>Memory another party can write is read as plain C++ objects</td><td>Shared words copied once, whole words at a time, into private memory and checked; offsets, never pointers; tag check per object.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>idl_<wbr>checks_<wbr>reject_<wbr>what_<wbr>breaks_<wbr>the_<wbr>model</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-12'><td><span class='sev Low'>ZC-12</span></td><td>Parties built with different layouts or configurations attach to the same objects</td><td>Fingerprint over every configuration value, object size and the cache line; every object starts with a checked tag.</td><td class='small'><code>direct_<wbr>attach_<wbr>refuses_<wbr>objects_<wbr>that_<wbr>are_<wbr>not_<wbr>what_<wbr>the_<wbr>layout_<wbr>expects</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-13'><td><span class='sev Medium'>ZC-13</span></td><td>Shared memory is re-initialised while a party still uses it, as when a reset races a join</td><td>Shared memory is never re-initialised under a party; a successor brings new objects and is attached only to a free slot.</td><td class='small'><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code><br><code>direct_<wbr>leave_<wbr>returns_<wbr>everything_<wbr>and_<wbr>frees_<wbr>the_<wbr>slot</code></td><td class='small'>Exchange · Timing</td></tr><tr class='ffirow' id='ffi-ZC-14'><td><span class='sev High'>ZC-14</span></td><td>A loan is used after it was published, twice, or with another publisher</td><td>Move-only RAII loans with a generation; publish() consumes the loan; misuse refused and counted, or trapped.</td><td class='small'><code>direct_<wbr>loans_<wbr>are_<wbr>move_<wbr>only_<wbr>and_<wbr>come_<wbr>back_<wbr>when_<wbr>dropped</code><br><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code><br><code>direct_<wbr>a_<wbr>loan_<wbr>of_<wbr>another_<wbr>publisher_<wbr>is_<wbr>refused</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-15'><td><span class='sev Medium'>ZC-15</span></td><td>A subscriber relies on a publisher of lower integrity than it needs</td><td>The publisher declares its integrity; a subscriber that needs more reads checked copies. The library enforces the level each subscriber states. zidl states it from the deployment, and lets such a subscriber read in place only from a sealed channel.</td><td class='small'><code>idl_<wbr>plain_<wbr>c_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>as_<wbr>snapshot</code><br>example mvp_mixed_integrity</td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-16'><td><span class='sev Low'>ZC-16</span></td><td>A publisher loans more buffers than the isolation rule assumes (kWorking)</td><td>loan() refuses a loan beyond kWorking (Misuse::kWorkingExceeded): the premise of the isolation rule holds at run time.</td><td class='small'><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code></td><td class='small'>Memory</td></tr></table></div>
 <h3>A faulty subscriber, case by case</h3>
 <table>
 <tr><th>The subscriber…</th><th>What the publisher does</th><th>Effect on the others</th><th>Evidence</th></tr>
@@ -784,18 +760,18 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <section id="files">
 <h2>11 · Files</h2>
 <h3 id="units">Units and the rule between them</h3>
-<p>The sources are split into <b>eight conceptual units</b>, one folder each under <code>include/zc/direct/</code>. A unit may include only units listed in its row; there is no cycle. Tests and examples mirror the folders (<code>tests/direct/&lt;unit&gt;/</code>).</p>
+<p>The sources are split into <b>seven conceptual units</b>, one folder each under <code>include/zc/direct/</code>. A unit may include only units listed in its row; there is no cycle. Tests and examples mirror the folders (<code>tests/direct/&lt;unit&gt;/</code>).</p>
 <div class="scrollx"><table>
 <tr><th>Unit</th><th>Question it answers</th><th>May include</th><th>Classes</th></tr>
 <tr><td><b>common</b></td><td>What does every other unit need?</td><td>nothing</td><td><code>OnMisuse</code>/<code>MisuseLog</code>, <code>IntrusiveList</code>, hashing, attributes</td></tr>
 <tr><td><b>posix</b></td><td>Which operating-system calls are used?</td><td>common</td><td><code>Fd</code>/<code>Mapping</code> (memfd), futex, <code>PageMemory</code>, unix-socket helpers</td></tr>
 <tr><td><b>config</b></td><td>What is a topic configured with?</td><td>common</td><td><code>Traits</code>, <code>Delivery</code>, <code>Integrity</code>, topic names</td></tr>
-<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>slot_status</code>, mailbox), <code>Arena</code></td></tr>
+<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>slot_status</code>, mailbox), <code>load_once</code></td></tr>
 <tr><td><b>control</b></td><td>Who is joined, in which state?</td><td>common, config, memory</td><td><code>Membership</code>, <code>Subscription</code>, <code>SubscriberState</code>, <code>Rendezvous</code>, <code>ProofOfDeath</code></td></tr>
 <tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>SlotTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
 <tr><td><b>rendezvous</b></td><td>How do the two sides find each other?</td><td>communication, control, memory, posix</td><td><code>LocalDomain</code>, <code>TopicServer</code>/<code>TopicClient</code>, <code>Handshake</code></td></tr>
-<tr><td><b>typed</b></td><td>How do samples get a schema?</td><td>communication, rendezvous (local), memory</td><td><code>TypedTopic</code>, <code>TypedPublisher</code>, <code>TypedSubscriber</code></td></tr>
 </table></div>
+<p>The IDL layer, <code>include/zc/idl/</code>, is not a unit. It uses only the public API of the library, as an application does (<a href="#idl">section 8</a>), and its tests are in <code>tests/idl/</code>.</p>
 
 <h3 id="decomposition">What the two big classes are made of</h3>
 <p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>SlotTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the slot.</p>
@@ -811,7 +787,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <p>The layout of the shared objects is pinned by a test (fingerprints, sizes, status and mailbox words): a change to these classes that alters shared memory fails it.</p>
 
 <h3>All files</h3>
-<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr><tr><th colspan='3'>zc::direct, by conceptual unit (each unit depends only on the ones before it)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/direct.hpp'><code>include/zc/direct/direct.hpp</code></a></td><td class='num'>27</td><td>umbrella header and unit overview</td></tr><tr><th colspan='3'>common: nothing below it</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/basics.hpp'><code>include/zc/direct/common/basics.hpp</code></a></td><td class='num'>19</td><td>ZC_COLD, ZC_HOT_INLINE, kPageSize</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/hash.hpp'><code>include/zc/direct/common/hash.hpp</code></a></td><td class='num'>21</td><td>FNV-1a, for fingerprints and type ids</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/misuse.hpp'><code>include/zc/direct/common/misuse.hpp</code></a></td><td class='num'>80</td><td>Misuse kinds, the misuse log and its policy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/intrusive_list.hpp'><code>include/zc/direct/common/intrusive_list.hpp</code></a></td><td class='num'>67</td><td>IntrusiveList: the live Samples of a subscriber</td></tr><tr><th colspan='3'>posix: the operating-system calls</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp'><code>include/zc/direct/posix/memfd.hpp</code></a></td><td class='num'>132</td><td>sealed memfds, read-only reopening, checked mappings</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/futex.hpp'><code>include/zc/direct/posix/futex.hpp</code></a></td><td class='num'>50</td><td>futex wait and wake</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/pages.hpp'><code>include/zc/direct/posix/pages.hpp</code></a></td><td class='num'>87</td><td>PageMemory and mprotect for sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp'><code>include/zc/direct/posix/unix_socket.hpp</code></a></td><td class='num'>107</td><td>abstract socket names, descriptor passing, pidfd of a peer</td></tr><tr><th colspan='3'>config: what a topic is configured with</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/config.hpp'><code>include/zc/direct/config/config.hpp</code></a></td><td class='num'>35</td><td>the Config contract, Delivery, Integrity</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/traits.hpp'><code>include/zc/direct/config/traits.hpp</code></a></td><td class='num'>81</td><td>Traits: the configuration rules, checked once</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp'><code>include/zc/direct/config/topic_name.hpp</code></a></td><td class='num'>124</td><td>topic naming rules</td></tr><tr><th colspan='3'>memory: the shared objects and the words in them</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp'><code>include/zc/direct/memory/words.hpp</code></a></td><td class='num'>65</td><td>magic, version, phases, the status word and the mailbox word</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/checked_load.hpp'><code>include/zc/direct/memory/checked_load.hpp</code></a></td><td class='num'>53</td><td>load_once: copy a shared word once, then check the copy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp'><code>include/zc/direct/memory/layout.hpp</code></a></td><td class='num'>196</td><td>the four shared objects and who writes them; tags, fingerprint, check</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp'><code>include/zc/direct/memory/arena.hpp</code></a></td><td class='num'>146</td><td>Seq, Str, Span, SampleView, Arena</td></tr><tr><th colspan='3'>control: who is joined, in which state</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp'><code>include/zc/direct/control/membership.hpp</code></a></td><td class='num'>150</td><td>Membership: slot phases, epochs, status words, masks (publisher side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp'><code>include/zc/direct/control/subscription.hpp</code></a></td><td class='num'>164</td><td>Subscription: meet, join, refresh, leave (subscriber side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscriber_state.hpp'><code>include/zc/direct/control/subscriber_state.hpp</code></a></td><td class='num'>50</td><td>SubscriberState and Refusal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/rendezvous.hpp'><code>include/zc/direct/control/rendezvous.hpp</code></a></td><td class='num'>26</td><td>the Rendezvous interface a publisher is served by</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/proof_of_death.hpp'><code>include/zc/direct/control/proof_of_death.hpp</code></a></td><td class='num'>44</td><td>ProofOfDeath</td></tr><tr><th colspan='3'>communication: moving samples</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp'><code>include/zc/direct/communication/tx_ring.hpp</code></a></td><td class='num'>135</td><td>TxRing: the publisher&#x27;s half of a slot&#x27;s split ring</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp'><code>include/zc/direct/communication/rx_ring.hpp</code></a></td><td class='num'>125</td><td>RxRing: the subscriber&#x27;s half</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp'><code>include/zc/direct/communication/buffer_ledger.hpp</code></a></td><td class='num'>133</td><td>BufferLedger: free, loaned or held, for every buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp'><code>include/zc/direct/communication/slot_tx.hpp</code></a></td><td class='num'>235</td><td>SlotTx: one slot&#x27;s delivery; SlotStats</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/wake_protocol.hpp'><code>include/zc/direct/communication/wake_protocol.hpp</code></a></td><td class='num'>69</td><td>WakeProtocol: the sleep and wake halves of wait_for</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp'><code>include/zc/direct/communication/publisher.hpp</code></a></td><td class='num'>392</td><td>Publisher, Loan, PublishResult</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp'><code>include/zc/direct/communication/subscriber.hpp</code></a></td><td class='num'>398</td><td>Subscriber, Sample</td></tr><tr><th colspan='3'>rendezvous: how the two sides find each other</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp'><code>include/zc/direct/rendezvous/local_domain.hpp</code></a></td><td class='num'>275</td><td>LocalDomain: the rendezvous for threads of one process</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/handshake.hpp'><code>include/zc/direct/rendezvous/handshake.hpp</code></a></td><td class='num'>74</td><td>Handshake results and the Hello and Welcome messages</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp'><code>include/zc/direct/rendezvous/topic_server.hpp</code></a></td><td class='num'>302</td><td>TopicServer: the publisher process&#x27;s rendezvous</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp'><code>include/zc/direct/rendezvous/topic_client.hpp</code></a></td><td class='num'>166</td><td>TopicClient: the subscriber process&#x27;s rendezvous</td></tr><tr><th colspan='3'>typed: samples with a schema</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp'><code>include/zc/direct/typed/typed.hpp</code></a></td><td class='num'>219</td><td>TypedTopic, TypedPublisher, TypedSubscriber</td></tr><tr><th colspan='3'>core vocabulary (zc/core)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/types.hpp'><code>include/zc/core/types.hpp</code></a></td><td class='num'>29</td><td>Mask, bit, kNone, small shared types</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/index_ring.hpp'><code>include/zc/core/index_ring.hpp</code></a></td><td class='num'>59</td><td>IndexRing: the FIFO of free buffers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/split_ring_layout.hpp'><code>include/zc/core/split_ring_layout.hpp</code></a></td><td class='num'>48</td><td>the split-ring wire structs</td></tr><tr><th colspan='3'>IDL</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.py'><code>tools/zidl/zidl.py</code></a></td><td class='num'>593</td><td>the IDL generator</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.py'><code>tools/zidl/test_zidl.py</code></a></td><td class='num'>105</td><td>its unit tests</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl'><code>idl/demo.zidl</code></a></td><td class='num'>54</td><td>example IDL</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp'><code>idl/demo.zidl.hpp</code></a></td><td class='num'>137</td><td>the header generated from it (checked by ctest)</td></tr><tr><th colspan='3'>tests and examples, mirroring the units</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/memory/test_layout.cpp'><code>tests/direct/memory/test_layout.cpp</code></a></td><td class='num'>44</td><td>layout, sizes and words pinned: shared memory must not change by accident</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/common/test_intrusive_list.cpp'><code>tests/direct/common/test_intrusive_list.cpp</code></a></td><td class='num'>67</td><td>the live-sample list</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ring.cpp'><code>tests/direct/communication/test_ring.cpp</code></a></td><td class='num'>134</td><td>ring halves against a peer that writes garbage</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ledger.cpp'><code>tests/direct/communication/test_ledger.cpp</code></a></td><td class='num'>119</td><td>buffer ledger: one role per buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp'><code>tests/direct/communication/test_publisher.cpp</code></a></td><td class='num'>355</td><td>delivery, accounting, loans, misuse, membership</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_latest.cpp'><code>tests/direct/communication/test_latest.cpp</code></a></td><td class='num'>237</td><td>latest delivery, threads, wake-ups</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_membership.cpp'><code>tests/direct/control/test_membership.cpp</code></a></td><td class='num'>120</td><td>slot phases, epochs and the join check, driven by hand</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp'><code>tests/direct/control/test_lifecycle.cpp</code></a></td><td class='num'>149</td><td>faults, stale incarnations, refusals</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/typed/test_typed.cpp'><code>tests/direct/typed/test_typed.cpp</code></a></td><td class='num'>156</td><td>typed topics, arena, views, integrity gate, names</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/posix/test_posix.cpp'><code>tests/direct/posix/test_posix.cpp</code></a></td><td class='num'>268</td><td>processes: read-only mappings, seals, pidfd recovery, sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp'><code>examples/thread_pubsub.cpp</code></a></td><td class='num'>205</td><td>threads: queue, latest, a hung subscriber and its successor</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp'><code>examples/process_pubsub.cpp</code></a></td><td class='num'>244</td><td>processes: a reader, a crasher and its successor, a vandal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/typed_pubsub.cpp'><code>examples/typed_pubsub.cpp</code></a></td><td class='num'>128</td><td>typed samples, a malformed sample, the integrity gate, names</td></tr><tr><th colspan='3'>benchmarks</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_direct.cpp'><code>bench/bench_direct.cpp</code></a></td><td class='num'>181</td><td>in-process: cost per sample, slow subscribers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_ipc.cpp'><code>bench/bench_ipc.cpp</code></a></td><td class='num'>532</td><td>processes: streaming and ping-pong over TopicServer / TopicClient</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/run_pingpong_vs_iceoryx2.sh'><code>bench/run_pingpong_vs_iceoryx2.sh</code></a></td><td class='num'>157</td><td>builds iceoryx2&#x27;s benchmark and runs both side by side</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_floor.cpp'><code>bench/bench_floor.cpp</code></a></td><td class='num'>92</td><td>the hardware floor: one cache line passed between two cores</td></tr></table>
+<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr><tr><th colspan='3'>zc::direct, by conceptual unit (each unit depends only on the ones before it)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/direct.hpp'><code>include/zc/direct/direct.hpp</code></a></td><td class='num'>25</td><td>umbrella header and unit overview</td></tr><tr><th colspan='3'>common: nothing below it</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/basics.hpp'><code>include/zc/direct/common/basics.hpp</code></a></td><td class='num'>19</td><td>ZC_COLD, ZC_HOT_INLINE, kPageSize</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/hash.hpp'><code>include/zc/direct/common/hash.hpp</code></a></td><td class='num'>21</td><td>FNV-1a, for fingerprints and type ids</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/misuse.hpp'><code>include/zc/direct/common/misuse.hpp</code></a></td><td class='num'>80</td><td>Misuse kinds, the misuse log and its policy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/intrusive_list.hpp'><code>include/zc/direct/common/intrusive_list.hpp</code></a></td><td class='num'>67</td><td>IntrusiveList: the live Samples of a subscriber</td></tr><tr><th colspan='3'>posix: the operating-system calls</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp'><code>include/zc/direct/posix/memfd.hpp</code></a></td><td class='num'>132</td><td>sealed memfds, read-only reopening, checked mappings</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/futex.hpp'><code>include/zc/direct/posix/futex.hpp</code></a></td><td class='num'>50</td><td>futex wait and wake</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/pages.hpp'><code>include/zc/direct/posix/pages.hpp</code></a></td><td class='num'>87</td><td>PageMemory and mprotect for sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp'><code>include/zc/direct/posix/unix_socket.hpp</code></a></td><td class='num'>107</td><td>abstract socket names, descriptor passing, pidfd of a peer</td></tr><tr><th colspan='3'>config: what a topic is configured with</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/config.hpp'><code>include/zc/direct/config/config.hpp</code></a></td><td class='num'>35</td><td>the Config contract, Delivery, Integrity</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/traits.hpp'><code>include/zc/direct/config/traits.hpp</code></a></td><td class='num'>81</td><td>Traits: the configuration rules, checked once</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp'><code>include/zc/direct/config/topic_name.hpp</code></a></td><td class='num'>124</td><td>topic naming rules</td></tr><tr><th colspan='3'>memory: the shared objects and the words in them</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp'><code>include/zc/direct/memory/words.hpp</code></a></td><td class='num'>65</td><td>magic, version, phases, the status word and the mailbox word</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/checked_load.hpp'><code>include/zc/direct/memory/checked_load.hpp</code></a></td><td class='num'>53</td><td>load_once: copy a shared word once, then check the copy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp'><code>include/zc/direct/memory/layout.hpp</code></a></td><td class='num'>196</td><td>the four shared objects and who writes them; tags, fingerprint, check</td></tr><tr><th colspan='3'>control: who is joined, in which state</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp'><code>include/zc/direct/control/membership.hpp</code></a></td><td class='num'>150</td><td>Membership: slot phases, epochs, status words, masks (publisher side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp'><code>include/zc/direct/control/subscription.hpp</code></a></td><td class='num'>164</td><td>Subscription: meet, join, refresh, leave (subscriber side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscriber_state.hpp'><code>include/zc/direct/control/subscriber_state.hpp</code></a></td><td class='num'>50</td><td>SubscriberState and Refusal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/rendezvous.hpp'><code>include/zc/direct/control/rendezvous.hpp</code></a></td><td class='num'>26</td><td>the Rendezvous interface a publisher is served by</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/proof_of_death.hpp'><code>include/zc/direct/control/proof_of_death.hpp</code></a></td><td class='num'>44</td><td>ProofOfDeath</td></tr><tr><th colspan='3'>communication: moving samples</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp'><code>include/zc/direct/communication/tx_ring.hpp</code></a></td><td class='num'>135</td><td>TxRing: the publisher&#x27;s half of a slot&#x27;s split ring</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp'><code>include/zc/direct/communication/rx_ring.hpp</code></a></td><td class='num'>125</td><td>RxRing: the subscriber&#x27;s half</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp'><code>include/zc/direct/communication/buffer_ledger.hpp</code></a></td><td class='num'>133</td><td>BufferLedger: free, loaned or held, for every buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp'><code>include/zc/direct/communication/slot_tx.hpp</code></a></td><td class='num'>235</td><td>SlotTx: one slot&#x27;s delivery; SlotStats</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/wake_protocol.hpp'><code>include/zc/direct/communication/wake_protocol.hpp</code></a></td><td class='num'>69</td><td>WakeProtocol: the sleep and wake halves of wait_for</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp'><code>include/zc/direct/communication/publisher.hpp</code></a></td><td class='num'>392</td><td>Publisher, Loan, PublishResult</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp'><code>include/zc/direct/communication/subscriber.hpp</code></a></td><td class='num'>398</td><td>Subscriber, Sample</td></tr><tr><th colspan='3'>rendezvous: how the two sides find each other</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp'><code>include/zc/direct/rendezvous/local_domain.hpp</code></a></td><td class='num'>275</td><td>LocalDomain: the rendezvous for threads of one process</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/handshake.hpp'><code>include/zc/direct/rendezvous/handshake.hpp</code></a></td><td class='num'>74</td><td>Handshake results and the Hello and Welcome messages</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp'><code>include/zc/direct/rendezvous/topic_server.hpp</code></a></td><td class='num'>302</td><td>TopicServer: the publisher process&#x27;s rendezvous</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp'><code>include/zc/direct/rendezvous/topic_client.hpp</code></a></td><td class='num'>166</td><td>TopicClient: the subscriber process&#x27;s rendezvous</td></tr><tr><th colspan='3'>core vocabulary (zc/core)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/types.hpp'><code>include/zc/core/types.hpp</code></a></td><td class='num'>29</td><td>Mask, bit, kNone, small shared types</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/index_ring.hpp'><code>include/zc/core/index_ring.hpp</code></a></td><td class='num'>59</td><td>IndexRing: the FIFO of free buffers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/split_ring_layout.hpp'><code>include/zc/core/split_ring_layout.hpp</code></a></td><td class='num'>48</td><td>the split-ring wire structs</td></tr><tr><th colspan='3'>the IDL layer above the library: zc::idl uses only the public API of zc::direct</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp'><code>include/zc/idl/io.hpp</code></a></td><td class='num'>606</td><td>Writer (TopicServer and Publisher), Reader (TopicClient and Subscriber): slot table, history, CRC, the three ways to take, checks</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/idl/plain.hpp'><code>include/zc/idl/plain.hpp</code></a></td><td class='num'>158</td><td>the plain C containers List, Text, Map and Optional, and the Span their views return</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/idl/columns.hpp'><code>include/zc/idl/columns.hpp</code></a></td><td class='num'>276</td><td>what the views of a representation of its own are made of: load and store, encodings, Column, SortedMap</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/idl/crc32c.hpp'><code>include/zc/idl/crc32c.hpp</code></a></td><td class='num'>34</td><td>CRC-32C (Castagnoli)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.lua'><code>tools/zidl/zidl.lua</code></a></td><td class='num'>73</td><td>zidl, the IDL compiler (Lua 5.4): the command line</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/dsl.lua'><code>tools/zidl/dsl.lua</code></a></td><td class='num'>282</td><td>the front end: runs each spec file in a sandbox of its own</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/check.lua'><code>tools/zidl/check.lua</code></a></td><td class='num'>993</td><td>the checks, and every number the reports and the generated code use</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/report.lua'><code>tools/zidl/report.lua</code></a></td><td class='num'>434</td><td>the reports: sizing, flow, layout, cost, impact, facts</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/cpp.lua'><code>tools/zidl/cpp.lua</code></a></td><td class='num'>936</td><td>the generated C++: models.hpp, channels.hpp, &lt;app&gt;/io.hpp</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/util.lua'><code>tools/zidl/util.lua</code></a></td><td class='num'>209</td><td>helpers that the checker and the generators share</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.lua'><code>tools/zidl/test_zidl.lua</code></a></td><td class='num'>232</td><td>zidl&#x27;s tests</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/cmake/zidl.cmake'><code>cmake/zidl.cmake</code></a></td><td class='num'>105</td><td>finds or builds Lua 5.4; zc_idl_generate()</td></tr><tr><th colspan='3'>tests and examples; tests/direct/ mirrors the units</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/memory/test_layout.cpp'><code>tests/direct/memory/test_layout.cpp</code></a></td><td class='num'>44</td><td>layout, sizes and words pinned: shared memory must not change by accident</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/common/test_intrusive_list.cpp'><code>tests/direct/common/test_intrusive_list.cpp</code></a></td><td class='num'>67</td><td>the live-sample list</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ring.cpp'><code>tests/direct/communication/test_ring.cpp</code></a></td><td class='num'>134</td><td>ring halves against a peer that writes garbage</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ledger.cpp'><code>tests/direct/communication/test_ledger.cpp</code></a></td><td class='num'>119</td><td>buffer ledger: one role per buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp'><code>tests/direct/communication/test_publisher.cpp</code></a></td><td class='num'>355</td><td>delivery, accounting, loans, misuse, membership</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_latest.cpp'><code>tests/direct/communication/test_latest.cpp</code></a></td><td class='num'>237</td><td>latest delivery, threads, wake-ups</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_membership.cpp'><code>tests/direct/control/test_membership.cpp</code></a></td><td class='num'>120</td><td>slot phases, epochs and the join check, driven by hand</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp'><code>tests/direct/control/test_lifecycle.cpp</code></a></td><td class='num'>149</td><td>faults, stale incarnations, refusals</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/posix/test_posix.cpp'><code>tests/direct/posix/test_posix.cpp</code></a></td><td class='num'>268</td><td>processes: read-only mappings, seals, pidfd recovery, sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/idl/test_idl.cpp'><code>tests/idl/test_idl.cpp</code></a></td><td class='num'>328</td><td>zc::idl with the code zidl generates from tests/idl/spec</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp'><code>examples/thread_pubsub.cpp</code></a></td><td class='num'>205</td><td>threads: queue, latest, a hung subscriber and its successor</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp'><code>examples/process_pubsub.cpp</code></a></td><td class='num'>244</td><td>processes: a reader, a crasher and its successor, a vandal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/tree/master/examples/idl'><code>examples/idl/</code></a></td><td class='num'>366</td><td>the IDL&#x27;s example: a spec tree, and two programs built from it, lidar_driver and ground_filter (16 files)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/tree/master/examples/mvp/idl'><code>examples/mvp/idl/</code></a></td><td class='num'>54</td><td>the spec tree of the use cases typed, variable_size and mixed_integrity (9 files)</td></tr><tr><th colspan='3'>benchmarks</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_direct.cpp'><code>bench/bench_direct.cpp</code></a></td><td class='num'>181</td><td>in-process: cost per sample, slow subscribers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_ipc.cpp'><code>bench/bench_ipc.cpp</code></a></td><td class='num'>532</td><td>processes: streaming and ping-pong over TopicServer / TopicClient</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/run_pingpong_vs_iceoryx2.sh'><code>bench/run_pingpong_vs_iceoryx2.sh</code></a></td><td class='num'>157</td><td>builds iceoryx2&#x27;s benchmark and runs both side by side</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_floor.cpp'><code>bench/bench_floor.cpp</code></a></td><td class='num'>92</td><td>the hardware floor: one cache line passed between two cores</td></tr></table>
 </section>
 </main>
 
@@ -2442,152 +2418,33 @@ inline bool send_with_fds(int sock, const void *data, std::size_t bytes, const i
 
     Registration *next = nullptr;
 </script>
-<script type="text/x-code" id="a-seq" data-title="Seq and Str: offsets, never pointers" data-src="include/zc/direct/memory/arena.hpp:25-31" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp#L25-L31">
-// A field of a sample: `count` elements of T, `offset` bytes from the start of
-// the sample.
-template <class T> struct Seq {
-  std::uint32_t offset = 0;
-  std::uint32_t count  = 0;
-};
-using Str = Seq<char>; // UTF-8 bytes, not NUL-terminated
+<script type="text/x-code" id="s-take" data-title="Subscriber::take: zero copy only when the gate allows it" data-src="include/zc/direct/communication/subscriber.hpp:190-201" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L190-L201" data-hl="zero_copy_allowed|kZeroCopyForbidden">
+  // Queue delivery: the next sample in order. Latest delivery: the newest one.
+  std::optional<Sample> take() {
+    std::optional<Sample> out;
+    Raw                   r;
+
+    if (!subscription_.zero_copy_allowed())
+      misuse_.report(Misuse::kZeroCopyForbidden);
+    else if (take_raw(r))
+      out.emplace(typename Sample::Key{}, this, r.desc, r.data, r.size, r.seq, r.skipped);
+
+    return out;
+  }
 </script>
-<script type="text/x-code" id="a-view" data-title="SampleView::view" data-src="include/zc/direct/memory/arena.hpp:60-77" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp#L60-L77" data-hl="load_once|return std::nullopt">
-  // The elements of `field`, or nullopt when they are not entirely inside the
-  // sample, misaligned, or more than `max_count`.
-  template <class T>
-  std::optional<Span<T>>
-  view(const Seq<T> &field,
-       std::size_t   max_count = std::numeric_limits<std::uint32_t>::max()) const {
-    static_assert(std::is_trivially_copyable_v<T>);
-
-    const Seq<T> f = load_once(field); // the field lives in the shared buffer
-    if (f.count == 0)
-      return Span<T>{};
-
-    if (f.count > max_count || f.offset > size_ || f.offset % alignof(T) != 0 ||
-        f.count > (size_ - f.offset) / sizeof(T))
+<script type="text/x-code" id="s-take-copy" data-title="Subscriber::take_copy: a private copy" data-src="include/zc/direct/communication/subscriber.hpp:203-215" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L203-L215" data-hl="memcpy|give_back">
+  // Copies the next (queue) or newest (latest) sample into private memory and
+  // gives the buffer back at once. The only way to read a publisher of lower
+  // integrity than Options::zero_copy_integrity: check the copy, which the
+  // publisher can no longer change.
+  std::optional<CopyInfo> take_copy(void *destination, std::size_t capacity) {
+    Raw r;
+    if (!take_raw(r))
       return std::nullopt;
 
-    return Span<T>(reinterpret_cast<const T *>(base_ + f.offset), f.count);
-  }
-</script>
-<script type="text/x-code" id="a-arena" data-title="Arena::allocate" data-src="include/zc/direct/memory/arena.hpp:97-122" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp#L97-L122">
-// Bump allocator over one loaned buffer: places variable parts after the fixed
-// part and sets the fields that point at them. Nothing is ever freed; the
-// whole arena goes with the sample.
-class Arena {
-public:
-  constexpr Arena() = default;
-  Arena(std::uint8_t *base, std::size_t capacity, std::size_t used)
-      : base_(base), capacity_(capacity), used_(used) {}
-
-  // Room for `count` elements of T; sets `field` to it. nullptr (and `field`
-  // untouched) when the buffer is full.
-  template <class T> T *allocate(Seq<T> &field, std::size_t count) {
-    static_assert(std::is_trivially_copyable_v<T>);
-
-    const std::size_t start = (used_ + alignof(T) - 1) / alignof(T) * alignof(T);
-
-    if (base_ == nullptr || start > capacity_ || count > (capacity_ - start) / sizeof(T) ||
-        count > std::numeric_limits<std::uint32_t>::max())
-      return nullptr;
-
-    used_        = start + count * sizeof(T);
-    field.offset = static_cast<std::uint32_t>(start);
-    field.count  = static_cast<std::uint32_t>(count);
-
-    return reinterpret_cast<T *>(base_ + start);
-  }
-</script>
-<script type="text/x-code" id="ty-topic" data-title="TypedTopic: the rules of a typed topic" data-src="include/zc/direct/typed/typed.hpp:44-66" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L44-L66">
-// The rules a typed topic must satisfy, checked once.
-template <class Topic> struct TypedTopic {
-  using Type = typename Topic::Type;
-
-  static_assert(std::is_trivially_copyable_v<Type> && std::is_standard_layout_v<Type>,
-                "a sample type must be trivially copyable and standard layout: "
-                "no pointers, virtuals or owning members (use Seq/Str for "
-                "variable parts)");
-  static_assert(sizeof(Type) <= Topic::kBufferSize, "kBufferSize is too small for Type");
-  static_assert(alignof(Type) <= kCacheLine, "Type is aligned beyond a buffer's alignment");
-
-  static_assert(is_valid_topic_name(Topic::kName),
-                "the topic name breaks the naming rules (see topic_name.hpp)");
-  static_assert(Topic::kTypeId != 0, "a typed topic needs a type id");
-
-  // Rejects samples whose variable parts are malformed (generated by zidl).
-  static bool validate(const Type &value, const SampleView &view) {
-    if constexpr (detail::HasValidate<Topic>::value)
-      return Topic::validate(value, view);
-    else
-      return true;
-  }
-};
-</script>
-<script type="text/x-code" id="ty-loan" data-title="TypedPublisher::Loan" data-src="include/zc/direct/typed/typed.hpp:80-103" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L80-L103" data-hl="Arena|new \(">
-  // A Type under construction, value-initialised in the loaned buffer, with
-  // the arena for its variable parts behind it.
-  class Loan {
-  public:
-    Loan() = default;
-
-    explicit operator bool() const { return static_cast<bool>(raw_); }
-    Type    *get() const { return std::launder(reinterpret_cast<Type *>(raw_.data())); }
-    Type    *operator->() const { return get(); }
-    Type    &operator*() const { return *get(); }
-    Arena   &arena() { return arena_; }
-    void     cancel() { raw_.cancel(); }
-
-  private:
-    friend class TypedPublisher;
-
-    explicit Loan(typename Raw::Loan raw)
-        : raw_(std::move(raw)), arena_(raw_.data(), Topic::kBufferSize, sizeof(Type)) {
-      ::new (static_cast<void *>(raw_.data())) Type();
-    }
-
-    typename Raw::Loan raw_;
-    Arena              arena_;
-  };
-</script>
-<script type="text/x-code" id="ty-take" data-title="TypedSubscriber::take" data-src="include/zc/direct/typed/typed.hpp:171-191" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L171-L191" data-hl="rejected_|validate">
-  // Zero copy. Samples too small for Type, or whose variable parts are
-  // malformed, are given back and counted in rejected().
-  std::optional<Sample> take() {
-    while (auto s = raw_.take()) {
-      if (s->size() < sizeof(Type)) {
-        ++rejected_;
-        continue;
-      }
-
-      const SampleView view(s->data(), s->size());
-      if (!TypedTopic<Topic>::validate(*std::launder(reinterpret_cast<const Type *>(s->data())),
-                                       view)) {
-        ++rejected_;
-        continue;
-      }
-
-      return Sample(std::move(*s), view);
-    }
-
-    return std::nullopt;
-  }
-</script>
-<script type="text/x-code" id="ty-snapshot" data-title="TypedSubscriber::take_snapshot" data-src="include/zc/direct/typed/typed.hpp:193-207" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp#L193-L207" data-hl="take_copy|validate">
-  // Copies the next (queue) or newest (latest) sample into `into` and checks
-  // the copy. The way to read a publisher of lower integrity.
-  bool take_snapshot(Snapshot &into) {
-    while (auto info = raw_.take_copy(into.bytes, sizeof into.bytes)) {
-      into.size    = info->size;
-      into.seq     = info->seq;
-      into.skipped = info->skipped;
-
-      if (info->size >= sizeof(Type) && TypedTopic<Topic>::validate(into.value(), into.view()))
-        return true;
-      ++rejected_;
-    }
-
-    return false;
+    std::memcpy(destination, r.data, std::min<std::size_t>(r.size, capacity));
+    ring_.give_back(r.desc, r.size);
+    return CopyInfo{r.size, r.seq, r.skipped};
   }
 </script>
 <script type="text/x-code" id="n-check" data-title="check_topic_name" data-src="include/zc/direct/config/topic_name.hpp:75-118" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp#L75-L118">
@@ -2725,124 +2582,143 @@ inline bool protect(void *p, std::size_t bytes, bool writable) {
 
 } // namespace zc::direct::detail
 </script>
-<script type="text/x-code" id="i-demo" data-title="idl/demo.zidl" data-src="idl/demo.zidl:1-54" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl#L1-L54">
-// Example interface for zc::direct; see zc_direct.html in zec_docs, section "IDL".
-// Regenerate with:  python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp
-package demo;
-
-enum Health : u8 {
-  ok = 0,
-  degraded = 1,
-  failed = 2,
-}
-
-struct Vec3 {
-  f32 x;
-  f32 y;
-  f32 z;
-}
-
-// Fixed size: 32 bytes, read in place.
-struct WheelSpeed {
-  u64 stamp_ns;
-  f32 speed_mps[4];
-  Health health;
-  u8 reserved[3];
-  u32 counter;
-}
-
-// Variable size: the points and the source name follow the fixed part.
-struct Detection {
-  Vec3 position;
-  f32 confidence;
-  Health health;
-}
-
-struct PointCloud {
-  u64 stamp_ns;
-  Vec3 origin;
-  sequence<Vec3, 4096> points;
-  sequence<Detection, 16> detections;
-  string<64> source;
-}
-
-topic WheelSpeedTopic : WheelSpeed {
-  name = "/chassis/wheel_speed";
-  subscribers = 4;
-  grant = 3;
-  working = 2;
-  integrity = B;
-}
-
-topic PointCloudTopic : PointCloud {
-  name = "/perception/lidar/points";
-  subscribers = 2;
-  grant = 2;
-  working = 2;
-}
+<script type="text/x-code" id="idl-writer" data-title="Writer: a TopicServer and its Publisher" data-src="include/zc/idl/io.hpp:145-149" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L145-L149" data-hl="posix::TopicServer|direct::Publisher&lt;">
+// Publishes one channel: a TopicServer and its Publisher, the slot table, history and CRC. Serves joins
+// while you loan (every 10 ms at most) and whenever you call collect().
+template <class Channel, class View> class Writer {
+  using Server = zc::direct::posix::TopicServer<Channel>;
+  using Pub    = zc::direct::Publisher<Channel>;
 </script>
-<script type="text/x-code" id="i-gen-struct" data-title="Generated: PointCloud and its layout proof" data-src="idl/demo.zidl.hpp:57-70" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp#L57-L70">
-struct PointCloud {
-  std::uint64_t stamp_ns;
-  Vec3 origin;
-  zc::direct::Seq<Vec3> points;  // at most 4096
-  zc::direct::Seq<Detection> detections;  // at most 16
-  zc::direct::Str source;  // at most 64 bytes
-};
-static_assert(sizeof(PointCloud) == 48 && alignof(PointCloud) == 8,
-              "zidl layout model and compiler disagree");
-static_assert(offsetof(PointCloud, stamp_ns) == 0);
-static_assert(offsetof(PointCloud, origin) == 8);
-static_assert(offsetof(PointCloud, points) == 20);
-static_assert(offsetof(PointCloud, detections) == 28);
-static_assert(offsetof(PointCloud, source) == 36);
+<script type="text/x-code" id="idl-reader" data-title="Reader: a TopicClient and its Subscriber" data-src="include/zc/idl/io.hpp:315-320" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L315-L320" data-hl="posix::TopicClient|direct::Subscriber&lt;">
+// Subscribes to one channel as Setup states: slot, delivery, wakeups, how it takes a sample, and the
+// checks a sample passes before the application sees it. Connects when constructed.
+template <class Setup, class View> class Reader {
+  using Channel = typename Setup::Channel;
+  using Client  = zc::direct::posix::TopicClient<Channel>;
+  using Sub     = zc::direct::Subscriber<Channel>;
 </script>
-<script type="text/x-code" id="i-gen-validate" data-title="Generated: validate(PointCloud)" data-src="idl/demo.zidl.hpp:88-105" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp#L88-L105">
-// Checks what a reader cannot trust in a PointCloud: variable parts and enum values.
-inline bool validate(const PointCloud &v, const zc::direct::SampleView &view) {
-  (void)view;
-  if (!view.check(v.points, 4096))
+<script type="text/x-code" id="idl-allow" data-title="Writer::allow: the slot table admits uids" data-src="include/zc/idl/io.hpp:251-260" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L251-L260" data-hl="kSlotTable|s\.uid">
+  // The slot table admits uids; which slot each one asks for is up to the generated Reader.
+  static bool allow(const ucred &peer, void *context) {
+    const auto *self = static_cast<const Writer *>(context);
+    if (self->same_user_ && peer.uid == ::geteuid())
+      return true;
+    for (const SlotByUid &s : Channel::kSlotTable)
+      if (s.uid == peer.uid)
+        return true;
     return false;
-  {
-    const auto elements = view.view(v.detections, 16);
-    if (!elements)
-      return false;
-    for (const auto &e : *elements) {
-      if (!validate(e, view))
-        return false;
+  }
+</script>
+<script type="text/x-code" id="idl-history" data-title="Writer::give_history: the last samples for a new subscriber" data-src="include/zc/idl/io.hpp:277-301" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L277-L301" data-hl="epoch\(s\)|pub_\.loan|pub_\.publish">
+  // Republishes the samples kept, oldest first, to the slots whose subscriber is new: a slot's epoch
+  // changes with every subscriber that joins it. A loan can admit a subscriber that joined meanwhile, so
+  // the rounds go on until none is new: no subscriber gets a sample before the history.
+  void give_history() {
+    for (;;) {
+      Mask fresh = 0;
+      for (Mask m = pub_.serving(); m != 0; m &= m - 1) {
+        const auto s = static_cast<unsigned>(__builtin_ctz(m));
+        if (given_[s] != pub_.epoch(s)) {
+          given_[s] = pub_.epoch(s);
+          fresh |= bit(s);
+        }
+      }
+      if (fresh == 0 || kept_ == 0)
+        return;
+      for (unsigned i = 0; i < kept_; ++i) {
+        const unsigned at  = (next_ + Channel::kHistory - kept_ + i) % Channel::kHistory;
+        auto           raw = pub_.loan(); // kWorking has one loan more for this
+        if (!raw)
+          return; // only an overcommitted pool runs dry
+        std::memcpy(raw.data(), history_.get() + std::size_t{at} * kSize, kSize);
+        (void)pub_.publish(std::move(raw), kSize, fresh);
+      }
     }
   }
-  if (!view.check(v.source, 64))
-    return false;
-  return true;
-}
 </script>
-<script type="text/x-code" id="i-gen-topic" data-title="Generated: PointCloudTopic" data-src="idl/demo.zidl.hpp:122-135" data-href="https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp#L122-L135">
-struct PointCloudTopic {
-  using Type = PointCloud;
-  static constexpr std::string_view kName = "/perception/lidar/points";
-  static constexpr std::uint64_t kTypeId = 0xE00AE2FC3A8C90FBull;
-  static constexpr unsigned kSubscribers = 2;
-  static constexpr unsigned kGrant = 2;
-  static constexpr unsigned kWorking = 2;
-  static constexpr std::uint16_t kRing = 2;
-  static constexpr std::size_t kBufferSize = 49600;
-  static constexpr zc::direct::Integrity kIntegrity = zc::direct::Integrity::kQM;
-  static bool validate(const Type &v, const zc::direct::SampleView &view) {
-    return demo::validate(v, view);
+<script type="text/x-code" id="idl-take" data-title="Reader::take: in place, snapshot or partial snapshot" data-src="include/zc/idl/io.hpp:416-467" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L416-L467" data-hl="take_copy\(|subscriber\(\)\.take\(\)|copy_read\(|judge\(">
+  // The next sample (queue) or the newest (latest) that passes the checks; empty when there is none,
+  // or while `hold` samples are held.
+  Taken take() {
+    if (!ok() || held_ >= Setup::kHold)
+      return Taken{};
+    for (;;) {
+      Taken            t;
+      const std::byte *data = nullptr;
+      std::size_t      size = 0;
+
+      if constexpr (Setup::kTake == Take::kSnapshot) {
+        t.buffer_       = free_copy();
+        std::byte *copy = copies_.get() + std::size_t{t.buffer_} * Channel::kBufferSize;
+        const auto info = client_->subscriber().take_copy(copy, Channel::kBufferSize);
+        if (!info)
+          return Taken{};
+        data       = copy;
+        size       = info->size;
+        t.seq_     = info->seq;
+        t.skipped_ = info->skipped;
+      } else {
+        auto s = client_->subscriber().take();
+        if (!s)
+          return Taken{};
+        size       = s->size();
+        t.seq_     = s->seq();
+        t.skipped_ = s->skipped();
+        if constexpr (Setup::kTake == Take::kPartialSnapshot) {
+          t.buffer_       = free_copy();
+          std::byte *copy = copies_.get() + std::size_t{t.buffer_} * Channel::kBufferSize;
+          if (size == kSize)
+            copy_read(copy, detail::bytes(s->data()));
+          data = copy; // s gives the buffer back here, before the checks
+        } else {
+          data = detail::bytes(s->data());
+          t.sample_.emplace(std::move(*s));
+        }
+      }
+
+      const Verdict v = judge(data, size);
+      if (v != Verdict::kOk) {
+        count(v);
+        continue;
+      }
+      t.owner_ = this;
+      t.view_  = H::make(data);
+      ++held_;
+      if constexpr (kCopies)
+        busy_[t.buffer_] = true;
+      return t;
+    }
   }
-};
 </script>
-<script type="text/x-code" id="z-topic" data-title="zidl.py: buffer size and type id" data-src="tools/zidl/zidl.py:436-444" data-href="https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.py#L436-L444">
-    t = {"kind": "struct", "name": topic["type"]}
-    fixed = model.layouts[topic["type"]]["size"]
-    need = fixed + model.dynamic_bytes(t)
-    buffer = align_up(need, PAGE if seal == "true" else CACHE_LINE)
-    if buffer >= 2**32:
-        raise ZidlError(f"topic {name}: samples of up to {need} bytes do not fit 32-bit sizes")
-    return {"name": topic_name, "subscribers": subscribers, "grant": grant, "working": working,
-            "ring": ring, "pool": pool, "integrity": INTEGRITY[integrity], "seal": seal == "true",
-            "buffer": buffer, "type_id": fnv1a64(model.canonical(t))}
+<script type="text/x-code" id="idl-copy-read" data-title="Reader::copy_read: a partial snapshot" data-src="include/zc/idl/io.hpp:501-511" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L501-L511" data-hl="kHeaderBytes|r\.capacity">
+  // The header, then of each column read as many elements as the copied header counts, at most its
+  // capacity: what the copy holds is what its counts say, whatever the publisher does meanwhile.
+  static void copy_read(std::byte *to, const std::byte *from) {
+    std::memcpy(to, from, Setup::kHeaderBytes);
+    for (const Region &r : Setup::kRegions) {
+      std::uint32_t n = load<std::uint32_t>(to + r.count_at);
+      if (n > r.capacity)
+        n = r.capacity;
+      std::memcpy(to + r.offset, from + r.offset, (std::size_t{n} * r.bits + 7) / 8);
+    }
+  }
+</script>
+<script type="text/x-code" id="idl-judge" data-title="Reader::judge: the checks before the application" data-src="include/zc/idl/io.hpp:513-520" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/io.hpp#L513-L520" data-hl="Verdict::k|::check\(">
+  Verdict judge(const std::byte *data, std::size_t size) const {
+    if (size != kSize)
+      return Verdict::kMalformed;
+    if constexpr (Setup::kCheckCrc)
+      if (load<std::uint32_t>(data + Channel::kSampleBytes) != crc32c(data, Channel::kSampleBytes))
+        return Verdict::kCrc;
+    return Setup::check(data, Setup::kMaxAgeNs != 0 ? options_.clock() : 0);
+  }
+</script>
+<script type="text/x-code" id="idl-list-view" data-title="List::view: the count is read once" data-src="include/zc/idl/plain.hpp:46-50" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/idl/plain.hpp#L46-L50" data-hl="load_once|n &lt; N">
+  // The items the count names, at most N: the count is read once.
+  Span<T> view() const {
+    const std::uint32_t n = zc::direct::load_once(count);
+    return Span<T>(items, n < N ? n : N);
+  }
 </script>
 <script type="text/x-code" id="e-thread" data-title="examples/thread_pubsub.cpp" data-src="examples/thread_pubsub.cpp:74-109" data-href="https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp#L74-L109" data-hl="subscribe|publisher\(\)|wait_for|kLatest">
   zd::LocalDomain<Cfg>       domain("/demo/readings");
@@ -2943,36 +2819,6 @@ int read_to_the_end(const std::string &topic, std::uint32_t slot) {
       std::memcpy(loan.data(), &m, sizeof m);
       (void)pub.publish(std::move(loan), sizeof m);
     }
-</script>
-<script type="text/x-code" id="e-typed-cloud" data-title="examples/typed_pubsub.cpp: a PointCloud" data-src="examples/typed_pubsub.cpp:49-76" data-href="https://github.com/obradovicn/zc/blob/master/examples/typed_pubsub.cpp#L49-L76" data-hl="allocate|assign|view\(|text\(">
-    Pair<demo::PointCloudTopic> t;
-
-    auto loan      = t.pub.loan();
-    loan->stamp_ns = 1000;
-    loan->origin   = demo::Vec3{1.f, 2.f, 0.5f};
-
-    demo::Vec3 *points = loan.arena().allocate(loan->points, 1000);
-    for (int i = 0; points != nullptr && i < 1000; ++i)
-      points[i] = demo::Vec3{static_cast<float>(i), 0.f, 1.f};
-
-    demo::Detection *found = loan.arena().allocate(loan->detections, 2);
-    if (found != nullptr) {
-      found[0] = demo::Detection{demo::Vec3{10.f, 0.f, 0.f}, 0.9f, demo::Health::ok};
-      found[1] = demo::Detection{demo::Vec3{0.f, 5.f, 0.f}, 0.4f, demo::Health::degraded};
-    }
-
-    const bool        named = loan.arena().assign(loan->source, "roof");
-    const std::size_t bytes = loan.arena().used();
-    expect(points != nullptr && found != nullptr && named && t.pub.publish(std::move(loan)),
-           "laid out with the arena and published");
-
-    auto       s    = t.sub.take();
-    const auto pts  = s ? s->view().view((*s)->points, 4096) : std::nullopt;
-    const auto dets = s ? s->view().view((*s)->detections, 16) : std::nullopt;
-    const auto src  = s ? s->view().text((*s)->source, 64) : std::nullopt;
-    expect(pts && pts->size() == 1000 && (*pts)[999].x == 999.f && dets && dets->size() == 2 &&
-               (*dets)[1].health == demo::Health::degraded && src && *src == "roof",
-           "1000 points, 2 detections and the source read in place");
 </script>
 <script type="text/x-code" id="t-forged" data-title="test: direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held" data-src="tests/direct/control/test_lifecycle.cpp:54-76" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp#L54-L76">
 ZT_TEST(direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held) {
@@ -3157,8 +3003,8 @@ ZT_TEST(posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shar
 <script>
 "use strict";
 /* ---------------- syntax highlighting & snippets ---------------- */
-const KW=new Set("alignas alignof auto bool break case char class const constexpr continue default delete do else enum explicit false for friend if inline namespace new noexcept nullptr operator override private protected public return sizeof static static_assert static_cast reinterpret_cast const_cast struct switch template this true typename using virtual void volatile while final package topic sequence string".split(" "));
-const TY=new Set("std uint8_t uint16_t uint32_t uint64_t int64_t size_t int unsigned long float double Mask Desc UsedElem Taken Returned Sample Loan Layout Publisher Subscriber Traits Slot PublisherBlock Pool SubscriberBlock Mailbox Tag Header Offer Wiring Options ProofOfDeath LocalDomain TopicServer TopicClient Arena SampleView Seq Str Span TypedPublisher TypedSubscriber Snapshot Delivery Integrity OnMisuse Misuse SubscriberState Refusal Handshake PublishResult PublishStatus SlotStats atomic optional array Fd Mapping TxRing RxRing u8 u16 u32 u64 i8 i16 i32 i64 f32 f64".split(" "));
+const KW=new Set("alignas alignof auto bool break case char class const constexpr continue default delete do else enum explicit false for friend if inline namespace new noexcept nullptr operator override private protected public return sizeof static static_assert static_cast reinterpret_cast const_cast struct switch template this true typename using virtual void volatile while final".split(" "));
+const TY=new Set("std uint8_t uint16_t uint32_t uint64_t int64_t size_t int unsigned long float double Mask Desc UsedElem Taken Returned Sample Loan Layout Publisher Subscriber Traits Slot PublisherBlock Pool SubscriberBlock Mailbox Tag Header Offer Wiring Options ProofOfDeath LocalDomain TopicServer TopicClient Writer Reader Setup Channel View Span List Region Verdict Take SlotByUid Rejected CopyInfo Delivery Integrity OnMisuse Misuse SubscriberState Refusal Handshake PublishResult PublishStatus SlotStats atomic optional array Fd Mapping TxRing RxRing u8 u16 u32 u64 i8 i16 i32 i64 f32 f64".split(" "));
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 function hlLine(line){
   const re=/(\/\/[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])')|(\b0x[0-9A-Fa-f']+(?:ull|u)?\b|\b\d[\w']*\b)|(#\s*\w+)|([A-Za-z_]\w*)|([\s\S])/g;
@@ -3432,51 +3278,6 @@ D.arch={id:"arch",w:1040,h:615,la:"mid",title:"One topic: who maps what",
   {from:"s1",to:"sb0",kind:"bad",label:"not mapped",html:"A subscriber never receives another subscriber's objects, so there is nothing of theirs it could write."},
   {from:"s1",to:"sb1",kind:"rw",label:"garbage → faults",html:"Forged returns, impossible indices, or a mailbox value it was never given: the publisher detects them and cuts off this slot only, taking back what it held.",issues:["ZC-02"],code:["t-forged"]}]};
 
-/* ============================ a typed sample ============================ */
-D.sample={id:"sample",w:960,h:330,la:"mid",title:"A PointCloud sample in its buffer",
- intro:"A typed sample is its fixed part <code>T</code> at the start of the buffer, followed by its variable parts. A sequence field holds an <b>offset and a count relative to the sample</b>, never a pointer, so the sample means the same in every mapping. The publisher lays the parts out with an <code>Arena</code>; the reader reaches them only through a <code>SampleView</code>, which checks each access against the sample's size. The offsets are those of <code>examples/typed_pubsub.cpp</code>.",
- frames:[{x:10,y:24,w:640,h:296,label:"one loaned buffer of 49600 bytes; publish() sends arena.used() = 12092 bytes",color:"#8e24aa"}],
- blocks:[
-  {id:"fixed",x:26,y:54,w:230,h:250,kind:"data",label:"PointCloud",sub:"fixed part, 48 bytes\nstamp_ns · origin\npoints = {48, 1000}\ndetections = {12048, 2}\nsource = {12088, 4}",
-   html:"Constructed in place by <code>TypedPublisher::loan()</code> and value-initialised, so nothing leaks from the buffer's previous use. Fields are plain values: no bool, no pointer, nothing with an invalid bit pattern. Enums are checked by the generated <code>validate()</code>.",code:["i-gen-struct","ty-loan"]},
-  {id:"pts",x:380,y:54,w:250,h:92,kind:"data",label:"points[1000]",sub:"Vec3 × 1000 = 12000 bytes\nat offset 48",
-   html:"<code>loan.arena().allocate(loan-&gt;points, 1000)</code> returns room right after the fixed part, aligned for <code>Vec3</code>, and sets the field's offset and count.",code:["a-arena"]},
-  {id:"det",x:380,y:166,w:250,h:62,kind:"data",label:"detections[2]",sub:"Detection × 2 = 40 bytes\nat offset 12048"},
-  {id:"src",x:380,y:246,w:250,h:58,kind:"data",label:"source",sub:"\"roof\": 4 bytes at 12088"},
-  {id:"view",x:720,y:54,w:220,h:116,kind:"rdv",label:"SampleView",sub:"offset, count, alignment\nand bound checked\non every access",
-   html:"<code>view(field, max)</code> reads the field once and returns a span only when the part lies entirely inside the sample, is aligned, and respects the IDL bound. A faulty publisher can make a sample wrong, but it can never make a reader step outside it. <code>TypedPublisher::publish()</code> sends exactly <code>arena.used()</code> bytes, so a view never reaches past the published size.",issues:["ZC-03","ZC-11"],code:["a-view"]},
-  {id:"val",x:720,y:190,w:220,h:114,kind:"tool",label:"validate()",sub:"generated by zidl:\nsequences in bounds,\nenums in range",
-   html:"Run by <code>TypedSubscriber::take()</code> before the application sees a sample. Samples that fail are given back and counted in <code>rejected()</code>.",code:["i-gen-validate","ty-take"]}],
- arrows:[
-  {from:"fixed",to:"pts",kind:"norm",label:"{48, 1000}",fdy:-62,html:"An offset relative to the sample, so it means the same at whatever address a party maps the pool."},
-  {from:"fixed",to:"det",kind:"norm",label:"{12048, 2}",fdy:18},
-  {from:"fixed",to:"src",kind:"norm",label:"{12088, 4}",fdy:96},
-  {from:"view",to:"pts",kind:"ro",label:"view(points)"},
-  {from:"val",to:"det",kind:"ro",label:"checked first"}]};
-
-/* ============================ IDL pipeline ============================ */
-D.idl={id:"idl",h:300,la:"mid",title:"From IDL to a checked, typed topic",
- intro:"One <code>.zidl</code> file describes the sample types and the topics. <code>zidl.py</code> generates a header with the C++ types, the static_asserts that prove its layout model matches the compiler, the <code>validate()</code> functions, and one topic struct per topic (name, type id, configuration, buffer size).",
- blocks:[
-  {id:"src",x:20,y:40,w:210,h:96,kind:"tool",label:"demo.zidl",sub:"package · enum · struct\nsequence<T,N> · string<N>\ntopic properties",
-   html:"The interface. Every type has a fixed size or a bound; there is no bool and no pointer, so every byte pattern a faulty publisher can write is a valid value or is caught by <code>validate()</code>.",code:["i-demo"]},
-  {id:"gen",x:290,y:40,w:210,h:96,kind:"tool",label:"tools/zidl/zidl.py",sub:"parse · layout model\ntype id (FNV-1a 64)\nbuffer size · name rules",
-   html:"A dependency-free Python script. It computes every offset, size and alignment itself, derives the type id from a canonical form (package, names, fields, bounds), sizes the buffer for the worst case, and refuses topic names that break the naming rules.",code:["z-topic"]},
-  {id:"hdr",x:560,y:40,w:220,h:96,kind:"tool",label:"demo.zidl.hpp",sub:"structs + static_asserts\nvalidate()\nPointCloudTopic, …",
-   html:"Checked in and checked by ctest: <code>zidl_generated_header_is_current</code> fails when the header is not what the IDL generates.",code:["i-gen-topic"]},
-  {id:"typed",x:840,y:40,w:200,h:96,kind:"pub",label:"TypedPublisher /\nTypedSubscriber",sub:"Arena · SampleView\nintegrity gate",
-   html:"The typed layer on top of <code>Publisher</code>/<code>Subscriber</code>: loans that construct <code>T</code> in place with an arena behind it, and takes that validate before the application sees anything.",code:["ty-topic"]},
-  {id:"ct",x:290,y:196,w:210,h:72,kind:"rdv",label:"ctest",sub:"--check: header up to date\n13 generator unit tests"},
-  {id:"cc",x:560,y:196,w:220,h:72,kind:"rdv",label:"C++ compiler",sub:"static_assert: zidl's layout\nmodel equals the real ABI"},
-  {id:"rt",x:840,y:196,w:200,h:72,kind:"rdv",label:"subscribe",sub:"type id and layout\nfingerprint checked at join"}],
- arrows:[
-  {from:"src",to:"gen",kind:"norm",label:"input"},
-  {from:"gen",to:"hdr",kind:"rw",label:"generates"},
-  {from:"hdr",to:"typed",kind:"norm",label:"#include"},
-  {from:"ct",to:"gen",kind:"ctl",label:"--check",la:"right"},
-  {from:"cc",to:"hdr",kind:"ctl",label:"checks offsets",la:"right"},
-  {from:"typed",to:"rt",kind:"ctl",label:"kTypeId, kName",la:"right"}]};
-
 /* ============================ protocols ============================ */
 const L={sub:{name:"Subscriber process",kind:"sub"},srv:{name:"TopicServer (socket)",kind:"rdv"},pub:{name:"Publisher",kind:"pub"},
   shm:{name:"Shared objects",kind:"pobj"},app:{name:"Application",kind:"pub"},mb:{name:"Mailbox (one word)",kind:"mbox"},
@@ -3721,8 +3522,6 @@ document.addEventListener("DOMContentLoaded",()=>{
   fillSnippets(document);
   legend(document.getElementById("lg-arch"),["pub","pobj","sobj","mbox","sub","bad","rdv"]);
   renderDiagram(document.getElementById("d-arch"),D.arch);
-  renderDiagram(document.getElementById("d-sample"),D.sample);
-  renderDiagram(document.getElementById("d-idl"),D.idl);
   ["buf","desc","chan","sub","srv"].forEach(k=>{legendItems(document.getElementById("lg-"+k),STATE_LEGEND);
     renderDiagram(document.getElementById("d-"+k),D[k]);});
   buildTabs(document.getElementById("ptabs"),document.getElementById("ppanes"),PROTO,(host,it)=>renderSeq(host,it));

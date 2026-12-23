@@ -17,10 +17,12 @@ P_LEDGER, P_RX, P_TX = D + "communication/buffer_ledger.hpp", D + "communication
 P_MEMB, P_SUBS, P_POD = D + "control/membership.hpp", D + "control/subscription.hpp", D + "control/proof_of_death.hpp"
 P_RDV, P_STATE = D + "control/rendezvous.hpp", D + "control/subscriber_state.hpp"
 P_DOM, P_SRV, P_CLI = D + "rendezvous/local_domain.hpp", D + "rendezvous/topic_server.hpp", D + "rendezvous/topic_client.hpp"
-P_HS, P_TYPED, P_ARENA = D + "rendezvous/handshake.hpp", D + "typed/typed.hpp", D + "memory/arena.hpp"
+P_HS = D + "rendezvous/handshake.hpp"
 P_LAYOUT, P_WORDS, P_TRAITS = D + "memory/layout.hpp", D + "memory/words.hpp", D + "config/traits.hpp"
 P_MEMFD, P_UNIX, P_PAGES, P_FUTEX = D + "posix/memfd.hpp", D + "posix/unix_socket.hpp", D + "posix/pages.hpp", D + "posix/futex.hpp"
 P_MISUSE = D + "common/misuse.hpp"
+I = "include/zc/idl/"
+P_IO, P_PLAIN = I + "io.hpp", I + "plain.hpp"
 
 
 def fn(path, start, title, comments=True, **more):
@@ -120,18 +122,19 @@ LIB_SNIPPETS = {
                     comments=False),
     "unix.peer_pidfd": fn(P_UNIX, "inline Fd peer_pidfd(int sock, pid_t pid) {", "peer_pidfd"),
     "pages.protect": fn(P_PAGES, "inline bool protect(void *p, std::size_t bytes, bool writable) {", "protect"),
-    # typed, memory, config
-    "typed.topic": fn(P_TYPED, "template <class Topic> struct TypedTopic {", "TypedTopic"),
-    "typed.loan": fn(P_TYPED, "explicit Loan(typename Raw::Loan raw)", "TypedPublisher::Loan::Loan (private)", comments=False),
-    "typed.publish": fn(P_TYPED, "PublishResult publish(Loan &&loan, Mask to = Raw::kEveryone) {", "TypedPublisher::publish"),
-    "typed.take": fn(P_TYPED, "std::optional<Sample> take() {", "TypedSubscriber::take"),
-    "typed.take_snapshot": fn(P_TYPED, "bool take_snapshot(Snapshot &into) {", "TypedSubscriber::take_snapshot"),
-    "typed.snapshot": fn(P_TYPED, "struct Snapshot {", "TypedSubscriber::Snapshot"),
-    "arena.seq": dict(path=P_ARENA, start=lit("// A field of a sample: `count` elements of T"), end=lit("using Str = Seq<char>;"),
-                      title="Seq and Str"),
-    "arena.allocate": fn(P_ARENA, "template <class T> T *allocate(Seq<T> &field, std::size_t count) {", "Arena::allocate"),
-    "arena.view": dict(path=P_ARENA, start=lit("// The elements of `field`, or nullopt"), end=lit("view(const Seq<T> &field,"),
-                       block=True, title="SampleView::view"),
+    # the IDL layer, memory, config
+    "idl.writer.loan": fn(P_IO, "[[nodiscard]] Loan loan() {", "idl::Writer::loan"),
+    "idl.writer.publish": fn(P_IO, "zc::direct::PublishResult publish(Loan &&loan) {", "idl::Writer::publish"),
+    "idl.writer.allow": fn(P_IO, "static bool allow(const ucred &peer, void *context) {", "idl::Writer::allow (private)"),
+    "idl.loan.ctor": dict(path=P_IO, start=lit("explicit Loan(typename Pub::Loan raw)"), end=lit("view_(H::make("),
+                          title="idl::Writer::Loan::Loan (private)"),
+    "idl.write_handle": fn(P_IO, "template <class View, bool = IsAccessor<View>::value> struct WriteHandle {",
+                           "detail::WriteHandle: the struct, in place", comments=False),
+    "idl.reader.connect": fn(P_IO, "bool connect() {", "idl::Reader::connect"),
+    "idl.reader.take": fn(P_IO, "Taken take() {", "idl::Reader::take"),
+    "idl.reader.judge": fn(P_IO, "Verdict judge(const std::byte *data, std::size_t size) const {", "idl::Reader::judge (private)"),
+    "idl.list": fn(P_PLAIN, "template <class T, std::uint32_t N> struct List {", "idl::List"),
+    "idl.text": fn(P_PLAIN, "template <std::uint32_t N> struct Text {", "idl::Text"),
     "layout.objects": dict(path=P_LAYOUT, start=lit("// The shared-memory objects of one direct topic."),
                            end=lit("// every party may map every object at a different address."), title="memory/layout.hpp"),
     "layout.slot": fn(P_LAYOUT, "struct Slot {", "Layout::Slot", comments=False),
@@ -152,16 +155,26 @@ LIB_SNIPPETS = {
 DOC_SNIPPETS = {
     "doc:config": dict(path=D + "config/config.hpp", start=lit("// Config contract"),
                        end=lit("// The rules the contract must satisfy"), title="the Config contract"),
-    "doc:zidl": dict(path="idl/demo.zidl", whole=True, title="idl/demo.zidl"),
-    "doc:zidl.lang": dict(path="tools/zidl/zidl.py", start=lit("package demo.sensors;"),
-                          end=lit("bool (use u8) and enums are checked by the generated validate()."),
-                          title="the zidl language (tools/zidl/zidl.py)"),
-    "doc:zidl.struct": dict(path="idl/demo.zidl.hpp", start=lit("struct WheelSpeed {"),
-                            end=lit("static_assert(offsetof(WheelSpeed, counter) == 28);"), title="generated: WheelSpeed"),
-    "doc:zidl.validate": dict(path="idl/demo.zidl.hpp", start=lit("inline bool validate(const PointCloud &v"), block=True,
-                              title="generated: validate(PointCloud)"),
-    "doc:zidl.topic": dict(path="idl/demo.zidl.hpp", start=lit("struct WheelSpeedTopic {"), block=True,
-                           title="generated: WheelSpeedTopic"),
+    "doc:zidl.cli": dict(path="tools/zidl/zidl.lua", start=lit("-- zidl: evaluates every spec file"),
+                         end=lit("--   lua zidl.lua <root> facts <deployment>"), title="tools/zidl/zidl.lua: the commands"),
+    "doc:zidl.cmake": dict(path="cmake/zidl.cmake", start=lit("#   zc_idl_generate(<target> ROOT <spec tree> DEPLOYMENT <name>)"),
+                           end=lit("# links zc::idl, and builds the headers before anything that links it."),
+                           title="cmake/zidl.cmake: zc_idl_generate()"),
+    "doc:zidl.model": dict(path="examples/idl/idl/perception/model.lua", whole=True,
+                           title="examples/idl/idl/perception/model.lua"),
+    "doc:zidl.io": dict(path="examples/idl/apps/ground_filter/io.lua", whole=True,
+                        title="examples/idl/apps/ground_filter/io.lua"),
+    "doc:zidl.deploy": dict(path="examples/idl/deploy/two_apps.lua", whole=True,
+                            title="examples/idl/deploy/two_apps.lua"),
+    "doc:zidl.program": dict(path="examples/idl/apps/ground_filter/ground_filter.cpp",
+                             start=lit("ground_filter::Io io(options);"),
+                             end=lit("return std::fabs(height + 1.8) < 0.01 ? 0 : 1;"),
+                             title="examples/idl/apps/ground_filter/ground_filter.cpp"),
+    "doc:cmake.idl_mvps": dict(path="CMakeLists.txt", start=lit("foreach(mvp IN ITEMS typed variable_size mixed_integrity)"),
+                               end=lit("endforeach()"), title="CMakeLists.txt: a deployment per use case"),
+    "doc:cmake.idl": dict(path="CMakeLists.txt", start=lit("zc_idl_generate(idl_two_apps ROOT examples/idl DEPLOYMENT two_apps)"),
+                          end=lit("endforeach()"),
+                          title="CMakeLists.txt: a deployment and its programs"),
     "doc:cmake.options": dict(path="CMakeLists.txt", start=lit('set(ZC_SANITIZE "none"'), end=lit("option(ZC_BUILD_BENCH"),
                               title="CMakeLists.txt: options"),
     "doc:cmake.mvps": dict(path="CMakeLists.txt", start=lit("set(ZC_MVPS"), end=lit("endforeach()"),
@@ -371,7 +384,7 @@ passes. <b>Proven by</b> lists the tests that check the guarantees; click one to
 G = "docs/guide/"
 FILES = [
     ("Library: include/zc/direct/ (a unit includes only units above it)", [
-        (D + "direct.hpp", "the umbrella header: threads and typed topics"),
+        (D + "direct.hpp", "the umbrella header: threads"),
         (D + "common/basics.hpp", "attributes (<code>ZC_COLD</code>, <code>ZC_HOT_INLINE</code>), the page size"),
         (D + "common/hash.hpp", "FNV-1a, for layout fingerprints"),
         (D + "common/misuse.hpp", "the misuse policy: trap or count"),
@@ -386,7 +399,6 @@ FILES = [
         (D + "memory/layout.hpp", "the four shared objects, their tags, fingerprint"),
         (D + "memory/words.hpp", "status and offer words, object kinds, phases"),
         (D + "memory/checked_load.hpp", "<code>load_once</code>: one read of shared memory"),
-        (D + "memory/arena.hpp", "<code>Seq</code>, <code>Str</code>, <code>Span</code>, <code>SampleView</code>, <code>Arena</code>"),
         (D + "control/membership.hpp", "the publisher's view of its slots"),
         (D + "control/subscription.hpp", "the subscriber's side of the join protocol"),
         (D + "control/subscriber_state.hpp", "<code>SubscriberState</code>, <code>Refusal</code>"),
@@ -403,7 +415,12 @@ FILES = [
         (D + "rendezvous/topic_server.hpp", "processes: the publisher's side"),
         (D + "rendezvous/topic_client.hpp", "processes: the subscriber's side"),
         (D + "rendezvous/handshake.hpp", "<code>Hello</code>, <code>Welcome</code>, <code>Handshake</code>"),
-        (D + "typed/typed.hpp", "typed topics, typed loans and samples, snapshots"),
+    ]),
+    ("The IDL layer: include/zc/idl/ (uses the library's public API only)", [
+        (I + "io.hpp", "<code>Writer</code>, <code>Reader</code>, <code>Options</code>, <code>Take</code>, <code>Verdict</code>, unconnected ends"),
+        (I + "plain.hpp", "the plain C containers: <code>List</code>, <code>Text</code>, <code>Map</code>, <code>Optional</code>"),
+        (I + "columns.hpp", "<code>Column</code>, <code>SortedMap</code>, encodings: what generated views use"),
+        (I + "crc32c.hpp", "CRC-32C"),
     ]),
     ("Shared headers: include/zc/core/", [
         ("include/zc/core/types.hpp", "<code>Mask</code>, <code>bit()</code>, <code>kNone</code>, <code>kCacheLine</code>"),
@@ -413,7 +430,8 @@ FILES = [
     ("Programs", [("examples/mvp/" + uc["mvp"].split("/")[-1], uc["title"]) for uc in USECASES] + [
         ("examples/thread_pubsub.cpp", "threads, with statistics"),
         ("examples/process_pubsub.cpp", "processes, with a forked subscriber"),
-        ("examples/typed_pubsub.cpp", "typed samples from the IDL"),
+        ("examples/idl/apps/lidar_driver/lidar_driver.cpp", "the IDL's example: a lidar driver, built for two_apps and l2"),
+        ("examples/idl/apps/ground_filter/ground_filter.cpp", "the IDL's example: a ground filter of ASIL B"),
     ]),
     ("Tests", [
         ("tests/testing.hpp", "the test macros"),
@@ -428,14 +446,30 @@ FILES = [
         ("tests/direct/control/test_membership.cpp", "slots, epochs, phases"),
         ("tests/direct/control/test_lifecycle.cpp", "joins, leaves, resets, forged and stale writes"),
         ("tests/direct/posix/test_posix.cpp", "processes, sealing, read-only mappings, pidfds"),
-        ("tests/direct/typed/test_typed.cpp", "typed topics, arena, views, snapshots"),
+        ("tests/idl/test_idl.cpp", "the IDL layer with generated code: reads, snapshots, checks, history, slots"),
+        ("tests/idl/spec/idl/test.lua", "the models of those tests: every kind, and a representation of columns"),
+        ("tests/idl/spec/deploy/features.lua", "their deployment: plain C, columns, history, a CRC, a placeholder"),
         ("tests/compile_fail/overcommitted.cpp", "an overcommitted pool must not compile"),
     ]),
     ("IDL", [
-        ("tools/zidl/zidl.py", "the generator"),
-        ("tools/zidl/test_zidl.py", "its tests"),
-        ("idl/demo.zidl", "the example interface"),
-        ("idl/demo.zidl.hpp", "what zidl generates from it (checked by ctest)"),
+        ("tools/zidl/zidl.lua", "zidl: the commands"),
+        ("tools/zidl/dsl.lua", "runs each spec file in a sandbox and collects what it declares"),
+        ("tools/zidl/check.lua", "checks the declarations together, sizes every channel"),
+        ("tools/zidl/report.lua", "sizing, flow, layout, cost, impact, facts"),
+        ("tools/zidl/cpp.lua", "generates models.hpp, channels.hpp and &lt;app&gt;/io.hpp"),
+        ("tools/zidl/util.lua", "helpers"),
+        ("tools/zidl/test_zidl.lua", "its tests: numbers, generated code, impact, a catalogue of mistakes"),
+        ("cmake/zidl.cmake", "Lua 5.4, found or built; <code>zc_idl_generate()</code>"),
+        ("examples/idl/idl/perception/model.lua", "the example: what a point cloud is"),
+        ("examples/idl/idl/perception/repr.lua", "a representation of columns for it"),
+        ("examples/idl/platform/transports.lua", "the transports: zec_direct, and placeholders"),
+        ("examples/idl/apps/lidar_driver/io.lua", "what the lidar driver publishes"),
+        ("examples/idl/apps/ground_filter/io.lua", "what the ground filter reads, and checks"),
+        ("examples/idl/deploy/two_apps.lua", "the smallest deployment: two processes"),
+        ("examples/idl/deploy/vehicle.lua", "the vehicle's deployments l2 and l3, built by one function"),
+        ("examples/mvp/idl/idl/demo.lua", "the models of the use cases 6 to 8"),
+        ("examples/mvp/idl/deploy/typed.lua", "use case 6: writer and reader of ASIL B"),
+        ("examples/mvp/idl/deploy/mixed_integrity.lua", "use case 8: the same apps, the reader of ASIL D"),
     ]),
     ("Benchmarks and analysis", [
         ("bench/bench_direct.cpp", "threads: latency and throughput"),
@@ -452,8 +486,8 @@ FILES = [
         ("README.md", "overview, layout, build"),
         ("docs/zc_direct.html", "design internals: protocols, bookkeeping, performance"),
         ("docs/src/gen.py", "builds the design internals: <code>python3 src/gen.py</code>"),
-        ("docs/idl.html", "the IDL chain, from model to deployment: a design draft"),
-        ("docs/idl/gen.py", "builds it: <code>python3 idl/gen.py</code>, after <code>idl/prototype/run.sh</code>"),
+        ("docs/idl.html", "the IDL, from model to deployment: what is configured when"),
+        ("docs/idl/gen.py", "builds it: <code>python3 idl/gen.py</code>, after <code>idl/run.sh</code>, which runs zidl"),
         ("docs/kb/README.md", "the knowledge base: the project's decisions and findings, in short notes"),
         (G + "gen.py", "builds this page: <code>python3 guide/gen.py</code>"),
         (G + "site.json", "the checkout the pages are cut from, the repository that source links point to"),

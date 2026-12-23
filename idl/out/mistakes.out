@@ -1,30 +1,40 @@
 == intensity stored in 8 bits
-   idl/perception/repr.lua:17: points[].intensity: unorm8 has a step of 0.0039; the model requires a precision of 0.0001 (model: idl/perception/model.lua:10)
-== a capacity below the model's maximum
-   idl/perception/repr.lua:12: points: capacity 100000 is below the model's maximum 131072 (idl/perception/model.lua:18)
+   idl/perception/repr.lua:15: points[].intensity: unorm8 has a step of 0.0039; the model requires a precision of 0.0001 (model: idl/perception/model.lua:11)
 == the model raises its maximum, the representation does not follow
-   idl/perception/repr.lua:12: points: capacity 131072 is below the model's maximum 262144 (idl/perception/model.lua:18)
+   idl/perception/repr.lua:10: points: capacity 131072 is below the model's maximum 262144 (idl/perception/model.lua:19)
 == a typo in a read path
-   apps/object_tracker/io.lua:2: tracker_input reads "points[].postion": perception.PointCloud has no such field (did you mean points[].position?)
-== a subscriber connected to a topic of another channel
-   deploy/vehicle.lua:19: object_tracker: ego_input is a subscriber of chassis.wheel_speeds, and /lidar_front/points carries lidar.points
-   deploy/vehicle.lua:19: object_tracker: ego_input is a subscriber of chassis.wheel_speeds, and /lidar_rear/points carries lidar.points
-== more subscribers than the topic has slots
-   deploy/vehicle.lua:8: topic /lidar_front/points: slots = 2 is too small: 3 subscribers connect to it
-   deploy/vehicle.lua:8: topic /lidar_rear/points: slots = 2 is too small: 3 subscribers connect to it
+   apps/object_tracker/io.lua:4: tracker_input reads "points[].postion": perception.PointCloud has no such field (did you mean points[].position?)
+== a typo in a channel name
+   apps/ground_filter/io.lua:4: subscriber ground_input: no deployment declares a channel called lidar_driver/front/pionts (did you mean lidar_driver/front/points?)
+   deploy/two_apps.lua:4: channel lidar_driver/front/points: no subscriber in two_apps: state slots to keep room for later ones
+== two channel names that become the same topic
+   deploy/two_apps.lua:4: channels lidar_driver.front.points and lidar_driver/front/points both become LidarDriverFrontPoints in C++ and /lidar_driver/front/points on zec_direct: rename one
+   deploy/two_apps.lua:5: channel lidar_driver.front.points: no process in two_apps publishes it, and on zec_direct the publisher is one of them
+== more subscribers than the channel has slots
+   deploy/vehicle.lua:5: channel lidar_driver/front/points: slots = 2 is too small in l2 and l3: 3 subscribers connect to it
 == the ASIL B filter reads the QM driver in place, unsealed
-   deploy/two_apps.lua:6: ground_filter (B) reads /lidar_front/points in place from lidar_driver (QM): the topic needs a transport that seals, such as shm_sealed
+   apps/ground_filter/io.lua:4: ground_input reads lidar_driver/front/points in place (snapshot = false) from lidar_driver (QM), and ground_filter is ASIL B: in l2, l3 and two_apps the channel needs a transport that seals, such as shm_sealed
+== plain C on a network transport
+   deploy/two_apps.lua:5: channel log:lidar_driver/front/points: logger (grpc) carries protobuf, not c
+== an age check on a model without a time
+   apps/object_tracker/io.lua:17: subscriber status_input: max_age compares a time field with the clock, and LidarStatus has none
+== a CRC check on a channel without a CRC
+   apps/object_tracker/io.lua:11: ego_input checks a CRC, and chassis_gateway/wheels/speeds carries none in l2 and l3: crc = true on the channel
 == a misspelled seal
-   platform/transports.lua:4: transport shm_sealed has no option 'sael' (did you mean seal?)
+   platform/transports.lua:5: transport shm_sealed has no option 'sael' (did you mean seal?)
 == two processes share a uid
-   deploy/two_apps.lua:5: lidar_driver and ground_filter share uid 1201: an allow rule cannot tell them apart
-== an unknown record name
-   idl/perception/model.lua:9: unknown name 'Vec4'
+   deploy/two_apps.lua:6: ground_filter and lidar_driver share uid 1201: an allow rule cannot tell them apart
+== an unknown model name
+   idl/perception/model.lua:10: unknown name 'Vec4'
 == an imported name with a typo
-   idl/perception/model.lua:25: 'common/quantities' has no 'Temprature'
+   idl/perception/model.lua:26: 'common/quantities' has no 'Temprature'
 == a missing comma
-   idl/perception/model.lua:12: '}' expected (to close '{' at line 8) near 'valid'
+   idl/perception/model.lua:13: '}' expected (to close '{' at line 9) near 'valid'
 == a spec that reaches for the operating system
    deploy/l2.lua:2: unknown name 'os'
 == a spec that never ends
    deploy/l3.lua:3: the spec runs too long
+== room on a placeholder channel
+   deploy/two_apps.lua:5: channel log:lidar_driver/front/points: history is an option of zec_direct channels; logger (grpc) is a placeholder
+== one publisher, two channels in shared memory
+   apps/lidar_driver/io.lua:5: publisher scan_writer writes one buffer, and lidar_driver/front/points and log:lidar_driver/front/points are both on zec_direct in two_apps: publish one of them

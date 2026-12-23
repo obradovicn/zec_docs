@@ -51,7 +51,7 @@ exchanges it first owns the offer. Click any part of the diagram.</p>
 <p>Add the project to your build and link the header-only target:</p>
 <pre class="code plain">add_subdirectory(zec_direct)
 target_link_libraries(my_app PRIVATE zc::direct)</pre>
-<pre class="code plain">#include "zc/direct/direct.hpp"                    // threads, typed topics
+<pre class="code plain">#include "zc/direct/direct.hpp"                    // threads
 #include "zc/direct/rendezvous/topic_server.hpp"   // processes: the publisher's side
 #include "zc/direct/rendezvous/topic_client.hpp"   // processes: a subscriber's side</pre>
 <p>The smallest complete program, one publisher thread and one subscriber thread (use case 1):</p>

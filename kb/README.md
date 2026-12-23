@@ -11,8 +11,8 @@ crashed subscriber cannot interfere with the publisher or with the other subscri
 This knowledge base is the condensed memory of the design work: what the library is, why it is built that way,
 what was measured, and what is still open. Read it top-down: this page, then one area, then only the notes you
 need. The generated documentation next to it stays the reference for the API and the diagrams:
-[`index.html`](../index.html) (use cases, API, comparison) and [`zc_direct.html`](../zc_direct.html)
-(design internals).
+[`index.html`](../index.html) (use cases, API, comparison), [`zc_direct.html`](../zc_direct.html)
+(design internals) and [`idl.html`](../idl.html) (the IDL chain).
 
 ## The picture in five lines
 - One publisher and up to 32 subscribers per topic. The publisher lends a buffer from its own pool, the application
@@ -31,7 +31,7 @@ need. The generated documentation next to it stays the reference for the API and
 | [Architecture](architecture/README.md) | what the library is made of: units, shared objects, classes, rendezvous, slots |
 | [Protocols](protocols/README.md) | how a sample moves, comes back and is replaced; how subscribers join and leave |
 | [Freedom from interference](isolation/README.md) | which hazards are handled and how, where the edges are, and the rating |
-| [Typed samples and IDL](typed/README.md) | typed topics, the zidl tool, variable-size samples, IDL technology options |
+| [Typed samples and IDL](typed/README.md) | the IDL layer: zidl, the generated Writers and Readers, representations, snapshots and checks, IDL options |
 | [Performance](performance/README.md) | the numbers, the comparison with iceoryx2, and the design choices behind the speed |
 | [Working on the project](project/README.md) | repository layout, build and tests, documentation generators, use cases, conventions |
 
