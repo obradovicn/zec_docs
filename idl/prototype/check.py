@@ -10,7 +10,17 @@ import re
 import sys
 
 LINE = 64
+PAGE = 4096  # zec_direct's kPageSize: a sealed topic's buffers are whole pages
 LEVELS = ["QM", "A", "B", "C", "D"]
+NODE_KEYS = {"node", "name", "at"}  # what the front end adds to every declaration
+CHANNEL_KEYS = {"event", "field", "repr", "rate"}
+TRANSPORT_KEYS = {"kind", "seal"}
+PUBLISHER_KEYS = {"channel", "working"}
+SUBSCRIBER_KEYS = {"channel", "delivery", "hold", "backlog", "wake", "max_age", "read"}
+TOPIC_KEYS = {"channel", "transport", "slots", "grant", "working", "history", "overcommit", "pool"}
+PROCESS_KEYS = {"integrity", "uid", "connect"}
+CONNECT_KEYS = {"to", "snapshot"}
+RATE = re.compile(r"^[0-9]+(\.[0-9]+)?Hz$")
 ENC = {  # name: (bytes, family, bits)
     "u8": (1, "uint", 8), "u16": (2, "uint", 16), "u32": (4, "uint", 32), "u64": (8, "uint", 64),
     "i8": (1, "int", 8), "i16": (2, "int", 16), "i32": (4, "int", 32), "i64": (8, "int", 64),
@@ -47,6 +57,11 @@ def hz(rate):
     return float(rate[:-2] if rate.endswith("Hz") else rate)
 
 
+def num(value, default):
+    """A whole number from a declaration, or the default when it is missing or wrong (check_specs reports it)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else default
+
+
 def covers(path, leaf):
     return path == "*" or leaf == path or leaf.startswith(path + ".") or leaf.startswith(path + "[]")
 
@@ -54,7 +69,8 @@ def covers(path, leaf):
 class Spec:
     def __init__(self, ir):
         self.records, self.reprs = ir["records"], ir["reprs"]
-        self.interfaces, self.profiles = ir["interfaces"], ir["profiles"]
+        self.channels, self.transports = ir["channels"], ir["transports"]
+        self.publishers, self.subscribers = ir["publishers"], ir["subscribers"]
         self.deployments = ir["deployments"]
         self.errors = []
 
@@ -66,12 +82,12 @@ class Spec:
         hits = [k for k in table if k == short or k.endswith("." + short)]
         return hits[0] if len(hits) == 1 else None
 
-    def element(self, ref):
-        iface, _, el = ref.rpartition(".")
-        name = self.find(self.interfaces, iface)
-        if name is None or el not in self.interfaces[name]["elements"]:
-            return None, None
-        return name, self.interfaces[name]["elements"][el]
+    @staticmethod
+    def carries(channel):
+        """("event" or "field", the record) of a channel, or (None, None) when it does not say."""
+        kinds = [k for k in ("event", "field") if k in channel]
+        data = channel[kinds[0]] if len(kinds) == 1 else None
+        return (kinds[0], data["record"]) if isinstance(data, dict) and "record" in data else (None, None)
 
     # ------------------------------------------------------------------ model
 
@@ -104,8 +120,8 @@ class Spec:
 
         return fnv1a64(canonical(resolve(rec)))
 
-    def check_paths(self, prof, rec, which):
-        paths = prof.get(which)
+    def check_paths(self, e, rec, which):
+        paths = e.get(which)
         if paths is None or paths == "*":
             return
         valid = [p for p, _, _ in self.paths(rec)]
@@ -113,7 +129,7 @@ class Spec:
             if p not in valid:
                 near = difflib.get_close_matches(p, valid, n=1)
                 hint = f" (did you mean {near[0]}?)" if near else ""
-                self.error(prof["at"], f"{prof['name']} {which}s \"{p}\": {rec} has no such field{hint}")
+                self.error(e["at"], f"{e['name']} {which}s \"{p}\": {rec} has no such field{hint}")
 
     # ------------------------------------------------------------------ representations
 
@@ -345,113 +361,203 @@ class Spec:
         out["packed"] = (len(touched), n * sum(offs[c][1] for c in read) / (len(touched) * LINE))
         return out
 
+    # ------------------------------------------------------------------ channels, transports, publishers, subscribers
+
+    def unknown(self, at, what, keys, allowed):
+        for k in sorted(set(keys) - allowed - NODE_KEYS):
+            near = difflib.get_close_matches(k, sorted(allowed), n=1)
+            self.error(at, f"{what} has no option '{k}'" + (f" (did you mean {near[0]}?)" if near else ""))
+
+    def whole(self, at, what, value, least=1):
+        """True when value is a whole number of at least `least`; else reports it."""
+        if isinstance(value, int) and not isinstance(value, bool) and value >= least:
+            return True
+        self.error(at, f"{what} is a whole number of at least {least}, not {value!r}")
+        return False
+
+    def check_specs(self):
+        """Every declaration on its own; topics() checks how a deployment puts them together."""
+        for name, c in sorted(self.channels.items()):
+            self.unknown(c["at"], f"channel {name}", c, CHANNEL_KEYS)
+            _, rec = self.carries(c)
+            if rec is None:
+                self.error(c["at"], f"channel {name} carries one record: event = <record> or field = <record>")
+                continue
+            if "repr" in c:
+                r = self.find(self.reprs, c["repr"])
+                if r is None or self.reprs[r]["of"]["record"] != rec:
+                    self.error(c["at"], f"channel {name}: {c['repr']} is not a representation of {rec}")
+            if "rate" in c and not RATE.match(str(c["rate"])):
+                self.error(c["at"], f'channel {name}: a rate is written like "10Hz", not {c["rate"]!r}')
+        for name, tr in sorted(self.transports.items()):
+            self.unknown(tr["at"], f"transport {name}", tr, TRANSPORT_KEYS)
+            if tr.get("kind") != "zec_direct":
+                self.error(tr["at"], f'transport {name}: kind = "zec_direct" is the only kind so far')
+            if not isinstance(tr.get("seal", False), bool):
+                self.error(tr["at"], f"transport {name}: seal is true or false")
+        for role, table, keys in (("publisher", self.publishers, PUBLISHER_KEYS),
+                                  ("subscriber", self.subscribers, SUBSCRIBER_KEYS)):
+            for name, e in sorted(table.items()):
+                self.unknown(e["at"], f"{role} {name}", e, keys)
+                c = self.channels.get(e.get("channel"))
+                if c is None:
+                    near = difflib.get_close_matches(str(e.get("channel")), sorted(self.channels), n=1)
+                    self.error(e["at"], f"{role} {name}: no channel is called {e.get('channel')!r}"
+                               + (f" (did you mean {near[0]}?)" if near else ""))
+                    continue
+                for k in ("working", "hold", "backlog"):
+                    if k in e:
+                        self.whole(e["at"], f"{role} {name}: {k}", e[k])
+                if role == "subscriber":
+                    rec = self.carries(c)[1]
+                    if rec:
+                        self.check_paths(e, rec, "read")
+                    if e.get("delivery", "latest") not in ("latest", "queue"):
+                        self.error(e["at"], f'subscriber {name}: delivery is "latest" or "queue"')
+                    if e.get("wake", "on_data") != "on_data":
+                        self.error(e["at"], f'subscriber {name}: wake takes "on_data"')
+
     # ------------------------------------------------------------------ deployments
 
     def topics(self, dname):
+        """The topics of a deployment, each with its publisher, its subscribers' slots and its Config."""
         d = self.deployments[dname]
         topics, uids = {}, {}
+        for tname, tp in sorted(d["topics"].items()):
+            self.unknown(tp["at"], f"topic {tname}", tp, TOPIC_KEYS)
+            if not TOPIC.match(tname):
+                self.error(tp["at"], f"{tname} is not a valid topic name")
+            c, tr = self.channels.get(tp.get("channel")), self.transports.get(tp.get("transport"))
+            if c is None or tr is None:
+                missing = "channel" if c is None else "transport"
+                self.error(tp["at"], f"topic {tname}: no {missing} is called {tp.get(missing)!r}")
+                continue
+            topics[tname] = {"name": tname, "spec": tp, "channel": c, "transport": tr, "writers": [], "readers": []}
         for pname in sorted(d["processes"]):
             p = d["processes"][pname]
-            if p["uid"] in uids:
+            self.unknown(p["at"], f"process {pname}", p, PROCESS_KEYS)
+            if p.get("integrity") not in LEVELS:
+                self.error(p["at"], f"{pname}: integrity is one of {', '.join(LEVELS)}")
+                continue
+            if p.get("uid") in uids:
                 self.error(p["at"], f"{pname} and {uids[p['uid']]} share uid {p['uid']}: an allow rule cannot tell them apart")
-            uids[p["uid"]] = pname
-            for prof_name in sorted(p.get("ports", {})):
-                binding = p["ports"][prof_name]
-                prof = self.profiles.get(prof_name)
-                if prof is None:
-                    self.error(p["at"], f"{pname} has a port for {prof_name}, but no profile has that name")
-                    continue
-                iface, el = self.element(prof["on"])
-                if el is None:
-                    self.error(prof["at"], f"{prof_name} is on {prof['on']}, which no interface offers")
-                    continue
-                for inst_name in binding if isinstance(binding, list) else [binding]:
-                    inst = d["instances"].get(inst_name)
-                    if inst is None or self.find(self.interfaces, inst["of"]) != iface:
-                        self.error(p["at"], f"{pname}: {prof_name} needs an instance of {iface}, and {inst_name} is not one")
-                        continue
-                    t = topics.setdefault((inst_name, el["name"]), {
-                        "instance": inst, "element": el, "iface": iface, "writers": [], "readers": []})
-                    t["writers" if "write" in prof else "readers"].append((pname, prof))
-        for spare in d.get("spares", []):
-            iface, el = self.element(spare["element"])
-            for (inst_name, el_name), t in topics.items():
-                if t["iface"] == iface and el_name == el["name"]:
-                    t.setdefault("spares", []).append(spare)
-        for (inst_name, el_name), t in sorted(topics.items()):
-            self.size(dname, d, inst_name, el_name, t)
+            uids[p.get("uid")] = pname
+            for ename in sorted(p.get("connect", {})):
+                self.connect(dname, topics, pname, p, ename, p["connect"][ename])
+        for _, t in sorted(topics.items()):
+            self.size(d, t)
         return topics
 
-    def size(self, dname, d, inst_name, el_name, t):
-        el, inst = t["element"], t["instance"]
-        t["name"] = f"/{inst_name}/{el_name}"
-        if not TOPIC.match(t["name"]):
-            self.error(inst["at"], f"{t['name']} is not a valid topic name")
-        rec = el["data"]["record"]
-        chosen = inst["elements"].get(el_name, {}).get("repr")
-        t["repr"] = self.find(self.reprs, chosen) if chosen else None
-        if chosen and (t["repr"] is None or self.reprs[t["repr"]]["of"]["record"] != rec):
-            self.error(inst["at"], f"{inst_name}.{el_name}: {chosen} is not a representation of {rec}")
-            t["repr"] = None
-        t["record"], t["bytes"] = rec, self.buffer_bytes(t["repr"], rec)
-        for _, prof in t["writers"] + t["readers"]:
-            for which in ("read", "write"):
-                self.check_paths(prof, rec, which)
-        procs = sorted({p for p, _ in t["writers"]})
-        if len(procs) != 1:
-            self.error(inst["at"], f"{t['name']}: {len(procs)} processes write it; a topic has one publisher")
+    def connect(self, dname, topics, pname, p, ename, binding):
+        opts = {}
+        if isinstance(binding, dict):  # { to = <topic or list>, snapshot = <bool> }
+            self.unknown(p["at"], f"{pname}: the connection of {ename}", binding, CONNECT_KEYS)
+            opts = {k: v for k, v in binding.items() if k == "snapshot"}
+            binding = binding.get("to")
+            if binding is None:
+                self.error(p["at"], f"{pname}: the connection of {ename} names no topic: to = ...")
+                return
+        pub, sub = self.publishers.get(ename), self.subscribers.get(ename)
+        e = pub or sub
+        if e is None:
+            self.error(p["at"], f"{pname} connects {ename}, but no publisher or subscriber has that name")
             return
-        t["publisher"] = procs[0]
-        # Stages run in the order their "after" gives.
-        stages, left = [], {prof["name"]: prof for _, prof in t["writers"]}
-        while left:
-            ready = sorted(n for n, prof in left.items() if prof.get("after") not in left)
-            for n in ready:
-                after = left[n].get("after")
-                if after and after not in [s["name"] for s in stages]:
-                    self.error(left[n]["at"], f"{n} runs after {after}, which does not write {t['name']}")
-                stages.append(left.pop(n))
-        t["stages"] = stages
-        written = {}
-        for _, prof in t["writers"]:
-            for leaf in self.leaves(rec):
-                if any(covers(p, leaf) for p in ([prof["write"]] if prof["write"] == "*" else prof["write"])):
-                    written.setdefault(leaf, []).append(prof["name"])
-        for leaf in self.leaves(rec):
-            who = written.get(leaf, [])
-            if not who:
-                at = min(prof["at"] for _, prof in t["writers"])
-                self.error(at, f"no profile writes \"{leaf}\" of {t['name']}: subscribers would read what an earlier sample left there")
-            elif len(who) > 1:
-                self.error(t["writers"][0][1]["at"], f"\"{leaf}\" of {t['name']} is written by {' and '.join(who)}")
-        t["working"] = max(prof.get("working", 1) for _, prof in t["writers"])
-        pub_level = d["processes"][t["publisher"]]["integrity"]
-        slots = []
-        default = "latest" if el["element"] == "field" else "queue"
-        for pname, prof in sorted(t["readers"], key=lambda r: r[0]):
-            slots.append(self.slot(pname, d["processes"][pname]["integrity"], prof, default, pub_level, t))
-        for spare in t.get("spares", []):
-            for _ in range(spare["slots"]):
-                slots.append(self.slot("spare", None, spare, default, pub_level, t))
-        if len(slots) > 32:
-            self.error(inst["at"], f"{t['name']} has {len(slots)} subscribers; a topic holds at most 32")
-        t["slots"] = slots
-        grants = [s["grant"] for s in slots] or [1]
-        t["kGrant"] = max(grants)
-        t["kRing"] = 1 << (t["kGrant"] - 1).bit_length()
-        t["retained"] = 1 if el["element"] == "field" else 0
-        t["pool_one"] = len(slots) * t["kGrant"] + t["working"] + t["retained"]
-        t["pool_each"] = sum(grants) + t["working"] + t["retained"]
+        if "snapshot" in opts and (pub or not isinstance(opts["snapshot"], bool)):
+            self.error(p["at"], f"{pname}: snapshot is true or false, on the connection of a subscriber")
+            opts = {}
+        role = "publisher" if pub else "subscriber"
+        for tname in binding if isinstance(binding, list) else [binding]:
+            t = topics.get(tname)
+            if t is None:
+                self.error(p["at"], f"{pname}: {ename} is connected to {tname}, which is not a topic of {dname}")
+            elif e.get("channel") not in self.channels:
+                pass  # check_specs() reported the unknown channel
+            elif t["channel"]["name"] != e.get("channel"):
+                self.error(p["at"], f"{pname}: {ename} is a {role} of {e.get('channel')}, and {tname} carries "
+                           f"{t['channel']['name']}")
+            else:
+                t["writers" if pub else "readers"].append((pname, e, opts))
 
-    def slot(self, pname, level, prof, default, pub_level, t):
-        delivery = prof.get("delivery", default)
-        hold = prof.get("hold", 1)
-        backlog = prof.get("backlog", 1) if delivery == "queue" else 0
+    def size(self, d, t):
+        c, tr, tp, tname = t["channel"], t["transport"], t["spec"], t["name"]
+        kind, rec = self.carries(c)
+        if rec is None:
+            return  # check_specs() reported the channel
+        t["kind"], t["record"], t["rate"] = kind, rec, c.get("rate")
+        t["repr"] = self.find(self.reprs, c["repr"]) if c.get("repr") else None
+        if t["repr"] and self.reprs[t["repr"]]["of"]["record"] != rec:
+            t["repr"] = None  # check_specs() reported it
+        t["layout_bytes"] = self.buffer_bytes(t["repr"], rec)
+        procs = sorted({p for p, _, _ in t["writers"]})
+        if len(procs) != 1:
+            self.error(tp["at"], f"{tname}: {len(procs)} processes publish it; a topic has one publisher")
+            return
+        if len(t["writers"]) != 1:
+            names = " and ".join(e["name"] for _, e, _ in t["writers"])
+            self.error(d["processes"][procs[0]]["at"], f"{tname}: {names} publish it; a process publishes a topic once")
+            return
+        t["publisher"], t["writer"] = procs[0], t["writers"][0][1]
+        t["seal"] = tr.get("seal") is True
+        t["bytes"] = up(t["layout_bytes"], PAGE) if t["seal"] else t["layout_bytes"]
+        pub_level = d["processes"][t["publisher"]]["integrity"]
+        default = "latest" if kind == "field" else "queue"
+        slots = []
+        for pname, e, opts in sorted(t["readers"], key=lambda r: (r[0], r[1]["name"])):
+            s = self.slot(pname, d["processes"][pname], e, default, pub_level, t, opts)
+            if s["below"] and not s["snapshot"] and not t["seal"]:
+                self.error(d["processes"][pname]["at"], f"{pname} ({s['level']}) reads {tname} in place from "
+                           f"{t['publisher']} ({pub_level}): the topic needs a transport that seals, such as shm_sealed")
+            slots.append(s)
+        t["slots"] = slots
+        # Room. The publisher and the subscribers give what the topic needs; the topic may state more, so that
+        # subscribers can join later without a change to the Config.
+        widest = max(slots, key=lambda s: s["grant"], default=None)
+        working = num(t["writer"].get("working"), 1)
+        needs = {"slots": (len(slots), f"{len(slots)} subscriber{'' if len(slots) == 1 else 's'} connect to it"),
+                 "grant": (widest["grant"] if widest else 1,
+                           f"{widest['sub']} holds up to {widest['grant']}" if widest else "a grant is at least 1"),
+                 "working": (working, f"{t['writer']['name']} holds up to {working} loans at once"),
+                 "history": (1 if kind == "field" else 0, "a field keeps its current value for late subscribers")}
+        t["needs"], room = {k: n for k, (n, _) in needs.items()}, {}
+        for k, (need, why) in needs.items():
+            room[k] = need
+            if k in tp and self.whole(tp["at"], f"topic {tname}: {k}", tp[k], least=0 if k == "history" else 1):
+                if tp[k] < need:
+                    self.error(tp["at"], f"topic {tname}: {k} = {tp[k]} is too small: {why}")
+                else:
+                    room[k] = tp[k]
+        if room["slots"] > 32:
+            self.error(tp["at"], f"{tname} has {room['slots']} slots; a topic holds at most 32")
+        t["kSubscribers"], t["kGrant"], t["working"], t["retained"] = room["slots"], room["grant"], room["working"], room["history"]
+        t["free"] = room["slots"] - len(slots)
+        t["kRing"] = 1 << (t["kGrant"] - 1).bit_length()
+        # The isolation minimum, with one grant for all slots (zec_direct today) and with a grant per slot. A free slot
+        # keeps the whole grant: any subscriber up to it may join.
+        t["pool_one"] = t["kSubscribers"] * t["kGrant"] + t["working"] + t["retained"]
+        t["pool_each"] = sum(s["grant"] for s in slots) + t["free"] * t["kGrant"] + t["working"] + t["retained"]
+        t["overcommit"] = None
+        if "pool" in tp and tp.get("overcommit") is not True:
+            self.error(tp["at"], f"topic {tname}: the pool is derived ({t['pool_one']} buffers); state it only "
+                       f"together with overcommit = true")
+        elif tp.get("overcommit") is True and "pool" not in tp:
+            self.error(tp["at"], f"topic {tname}: overcommit = true needs a pool size")
+        elif "pool" in tp and self.whole(tp["at"], f"topic {tname}: pool", tp["pool"]):
+            t["overcommit"] = t["pool_one"] = t["pool_each"] = tp["pool"]
+
+    def slot(self, pname, proc, e, default, pub_level, t, opts):
+        delivery = e.get("delivery", default)
+        hold = num(e.get("hold"), 1)
+        backlog = num(e.get("backlog"), 1) if delivery == "queue" else 0
         grant = hold + 1 if delivery == "latest" else hold + backlog
-        reads = prof.get("read", "*")
-        snapshot = level is not None and LEVELS.index(level) > LEVELS.index(pub_level)
-        return {"process": pname, "level": level, "profile": prof.get("name", "spare"), "delivery": delivery,
-                "hold": hold, "backlog": backlog, "grant": grant, "reads": reads, "snapshot": snapshot,
+        reads = e.get("read", "*")  # optional: every field
+        level = proc["integrity"]
+        below = LEVELS.index(level) > LEVELS.index(pub_level)
+        snapshot = opts.get("snapshot", below)  # stated on the connection, or derived from the two levels
+        return {"process": pname, "uid": proc.get("uid"), "level": level, "sub": e["name"], "delivery": delivery,
+                "hold": hold, "backlog": backlog, "grant": grant, "reads": reads, "below": below,
+                "snapshot": snapshot, "stated": "snapshot" in opts, "wake": e.get("wake") == "on_data",
+                # Subscriber::Options::zero_copy_integrity: take() is refused from a publisher below it
+                "zero_copy": pub_level if below and not snapshot else level,
                 "snapshot_bytes": self.snapshot_bytes(t["repr"], t["record"], reads) if snapshot else 0}
 
 
@@ -460,57 +566,67 @@ class Spec:
 def sizing(spec, dname):
     topics = spec.topics(dname)
     d = spec.deployments[dname]
-    total_one = sum(t["pool_one"] * t["bytes"] for t in topics.values() if "slots" in t)
-    total_each = sum(t["pool_each"] * t["bytes"] for t in topics.values() if "slots" in t)
+    sized = sorted((t for t in topics.values() if "slots" in t), key=lambda t: t["name"])
+    total_one = sum(t["pool_one"] * t["bytes"] for t in sized)
+    total_each = sum(t["pool_each"] * t["bytes"] for t in sized)
     print(f"deploy {dname}: {len(topics)} topics, {len(d['processes'])} processes; "
           f"pools {mb(total_each)} with a grant per slot ({mb(total_one)} with one grant for all slots)")
-    for _, t in sorted(topics.items(), key=lambda kv: kv[1]["name"]):
-        if "slots" not in t:
-            continue
+    for t in sized:
         repr_name = t["repr"].split(".", 1)[1] if t["repr"] else f"{t['record'].split('.')[-1]} (natural)"
-        kind = "field: the newest value is kept for late joiners" if t["retained"] else "event"
-        print(f"\n{t['name']}  {repr_name}, {g(t['bytes'])} B per buffer; {kind}")
-        writers = ", then ".join(prof["name"] for prof in t["stages"])
+        kind = "field: the current value is kept for late subscribers" if t["kind"] == "field" else "event"
+        sealed = f" (sealed: {g(t['layout_bytes'])} B rounded up to pages)" if t["seal"] else ""
+        print(f"\n{t['name']}  {t['channel']['name']}, {repr_name}, {g(t['bytes'])} B per buffer{sealed}; {kind}")
         pub_level = d["processes"][t["publisher"]]["integrity"]
-        print(f"  publisher  {t['publisher']} ({pub_level}): {writers}; working {t['working']}")
-        rate = t["element"].get("rate")
+        print(f"  publisher  {t['publisher']} ({pub_level}): {t['writer']['name']}; working {t['working']}; "
+              f"transport {t['transport']['name']}")
+        rate = t["rate"]
         hints = []
         for i, s in enumerate(t["slots"]):
             how = (f"{s['delivery']} hold {s['hold']}" + (f" backlog {s['backlog']}" if s["delivery"] == "queue" else ""))
-            if s["level"] is None:
-                read = f"in place up to {pub_level}, else snapshots"
-            elif s["snapshot"]:
+            if s["snapshot"]:
                 n = "the whole sample" if s["reads"] == "*" or not t["repr"] else (
                     f"{len(s['reads'])} field" + ("s" if len(s["reads"]) != 1 else ""))
                 read = f"snapshot of {n}: {g(s['snapshot_bytes'])} B per take"
                 if t["repr"]:
                     share = s["snapshot_bytes"] / t["bytes"]
                     read += f" ({share:.0%})" + (f", {mb(s['snapshot_bytes'] * hz(rate))}/s at {rate}" if rate else "")
-                    if share > 0.5:
+                    if share > 0.5 and s["below"]:
                         hints.append(f"  hint       {s['process']} copies {share:.0%} of every sample: raise {t['publisher']} "
-                                     f"to ASIL {s['level']}, or let {s['profile']} read fewer fields")
+                                     f"to ASIL {s['level']}, let {s['sub']} read fewer fields, or read in place "
+                                     f"(snapshot = false, on a transport that seals)")
+            elif s["below"]:
+                read = f"in place from {pub_level}: snapshot = false, sealed"
             else:
                 read = "in place"
-            print(f"  slot {i}  {s['process']:<15} {s['level'] or 'any':<3} {how:<27} grant {s['grant']:<3} {read}")
-        print(f"  Config     kSubscribers {len(t['slots'])}, kGrant {t['kGrant']}, kRing {t['kRing']}, kWorking {t['working']}, "
-              f"kBufferSize {t['bytes']}, kIntegrity k{d['processes'][t['publisher']]['integrity']}")
-        print(f"  pool       {t['pool_one']} buffers, {mb(t['pool_one'] * t['bytes'])} with one grant for all slots; "
-              f"{t['pool_each']} buffers, {mb(t['pool_each'] * t['bytes'])} with a grant per slot")
+            print(f"  slot {i}  {s['process']:<15} {s['level']:<3} {how:<27} grant {s['grant']:<3} {read}")
+        for i in range(len(t["slots"]), t["kSubscribers"]):
+            print(f"  slot {i}  {'free':<15} {'':<3} {'':<27} grant {t['kGrant']:<3} "
+                  f"for a later subscriber: in place up to {pub_level}, else snapshots")
+        stated = [f"{k} = {t['spec'][k]} (needed: {t['needs'][k]})" for k in ("slots", "grant", "working", "history")
+                  if k in t["spec"]]
+        if stated:
+            print(f"  room       stated on the topic: {', '.join(stated)}")
+        print(f"  Config     kSubscribers {t['kSubscribers']}, kGrant {t['kGrant']}, kRing {t['kRing']}, kWorking {t['working']}, "
+              f"kBufferSize {t['bytes']}, kIntegrity k{pub_level}" + (", kSealPublished true" if t["seal"] else ""))
+        if t["overcommit"] is not None:
+            print(f"  pool       {t['overcommit']} buffers, {mb(t['overcommit'] * t['bytes'])}: overcommitted, stated on the topic")
+        else:
+            print(f"  pool       {t['pool_one']} buffers, {mb(t['pool_one'] * t['bytes'])} with one grant for all slots; "
+                  f"{t['pool_each']} buffers, {mb(t['pool_each'] * t['bytes'])} with a grant per slot")
         print("\n".join(hints)) if hints else None
     return topics
 
 
 def flow_report(spec, dname, topic_name):
     t = next(t for t in spec.topics(dname).values() if t["name"] == topic_name)
-    print(f"{topic_name} in {dname}: who writes and who reads each field")
-    readers = [s for s in t["slots"] if s["level"]]
+    pub_level = spec.deployments[dname]["processes"][t["publisher"]]["integrity"]
+    print(f"{topic_name} in {dname}: {t['publisher']} ({pub_level}) writes every field through {t['writer']['name']}; "
+          f"who reads each field, at which integrity")
     for leaf in sorted(spec.leaves(t["record"])):
-        w = [p["name"] for p in t["stages"] if any(covers(x, leaf) for x in ([p["write"]] if p["write"] == "*" else p["write"]))]
-        r = [p["name"] for p in t["stages"] if p.get("read") and any(covers(x, leaf) for x in p["read"])]
-        r += [s["profile"] for s in readers if any(covers(x, leaf) for x in ([s["reads"]] if s["reads"] == "*" else s["reads"]))]
-        print(f"  {leaf:<22} {', '.join(w):<14} {', '.join(r)}")
-    hot = sorted({leaf.split("[")[0].split(".")[0] for s in readers if s["reads"] != "*" for x in s["reads"]
-                  for leaf in [x]})
+        r = [f"{s['sub']} ({s['level']}{', snapshots' if s['snapshot'] else ''})" for s in t["slots"]
+             if any(covers(x, leaf) for x in ([s["reads"]] if s["reads"] == "*" else s["reads"]))]
+        print(f"  {leaf:<22} {', '.join(r)}")
+    hot = sorted({x.split("[")[0].split(".")[0] for s in t["slots"] if s["reads"] != "*" for x in s["reads"]})
     print(f"  read by the algorithms (not the recorder): {', '.join(hot)}; the representation's hot group: "
           f"{', '.join(spec.reprs[t['repr']]['hot'])}")
 
@@ -529,19 +645,18 @@ def layout_report(spec, rname):
 
 def cost_report(spec, rname, field):
     print(f"cache lines loaded per 1024 points of {rname.split('.', 1)[1]}.{field}, and the share of their bytes used")
-    print(f"  {'profile':<15} {'reads':<44} {'columns (chosen)':>17} {'chunks of 16':>14} {'packed (AoS)':>14}")
-    for name in sorted(spec.profiles):
-        prof = spec.profiles[name]
-        if prof["on"] != "Lidar.points":
+    print(f"  {'subscriber':<15} {'reads':<44} {'columns (chosen)':>17} {'chunks of 16':>14} {'packed (AoS)':>14}")
+    of = spec.reprs[rname]["of"]["record"]
+    for name, e in sorted(spec.subscribers.items()):
+        c = spec.channels.get(e.get("channel"))
+        reads = e.get("read")
+        if c is None or spec.carries(c)[1] != of or not isinstance(reads, list):
+            continue  # another record, or every field
+        cost = spec.cost(rname, field, reads)
+        if cost is None:
             continue
-        reads = prof.get("read", "*")
-        if reads == "*":
-            continue
-        c = spec.cost(rname, field, reads)
-        if c is None:
-            continue
-        cols = ", ".join(p.replace(f"{field}[].", "") for p in reads if p.startswith(f"{field}[]."))
-        cells = " ".join(f"{c[k][0]:>8} ({c[k][1]:>4.0%})" for k in ("columns", "chunks of 16", "packed"))
+        cols = ", ".join(x.replace(f"{field}[].", "") for x in reads if x.startswith(f"{field}[]."))
+        cells = " ".join(f"{cost[k][0]:>8} ({cost[k][1]:>4.0%})" for k in ("columns", "chunks of 16", "packed"))
         print(f"  {name:<15} {cols:<44} {cells}")
 
 
@@ -581,64 +696,81 @@ CXX = {"u8": "std::uint8_t", "u16": "std::uint16_t", "u32": "std::uint32_t", "u6
        "f32": "float", "f64": "double", "unorm8": "Unorm8", "unorm16": "Unorm16", "bit": "Bit"}
 
 
+def cxx_struct(name, fields):
+    """A struct of static constexpr members, aligned: fields are (type, name, value, comment)."""
+    tw, nw = max(len(f[0]) for f in fields), max(len(f[1]) for f in fields)
+    return [f"struct {name} {{"] + [f"  static constexpr {ty:<{tw}} {n:<{nw}} = {v};{c}" for ty, n, v, c in fields] + ["};"]
+
+
 def config_header(spec, dname):
     topics = spec.topics(dname)
     d = spec.deployments[dname]
     out = [f"// Generated by the zidl prototype from deploy/{dname}.lua: do not edit.",
-           "// The Config of each topic, in the contract zec_direct has today, and who may join it.",
+           "// The Config of each topic, in the contract zec_direct has today, who may join it, and how each",
+           "// subscriber is set up.",
            "#pragma once", "", "#include <cstddef>", "#include <cstdint>", "#include <string_view>", "",
            '#include "zc/direct/config/config.hpp"', "", f"namespace {dname} {{", "",
            "// Which uid may join a topic, and in which slot: for TopicServer::Options::allow.",
            "struct SlotByUid {", "  unsigned uid;", "  unsigned slot;", "};"]
-    for _, t in sorted(topics.items(), key=lambda kv: kv[1]["name"]):
+    for t in sorted((t for t in topics.values() if "slots" in t), key=lambda t: t["name"]):
         name = camel(t["name"])
         pub = d["processes"][t["publisher"]]
         repr_name = t["repr"].split(".", 1)[1] if t["repr"] else f"{t['record'].split('.')[-1]}, natural layout"
-        out += ["", f"// {t['name']}: {t['iface'].split('.')[-1]}.{t['element']['name']} of {t['instance']['name']}, {repr_name}",
-                f"//   publisher {t['publisher']} ({pub['integrity']}, uid {pub['uid']}): "
-                f"{', then '.join(p['name'] for p in t['stages'])}"]
+        out += ["", f"// {t['name']}: channel {t['channel']['name']}, {repr_name}, transport {t['transport']['name']}",
+                f"//   publisher {t['publisher']} ({pub['integrity']}, uid {pub['uid']}): {t['writer']['name']}"]
         for i, s in enumerate(t["slots"]):
-            who = f"{s['process']} ({s['level']}, uid {d['processes'][s['process']]['uid']})" if s["level"] else "spare (any)"
             how = f"{s['delivery']}, hold {s['hold']}" + (f", backlog {s['backlog']}" if s["delivery"] == "queue" else "")
-            read = "; snapshots" if s["snapshot"] else ""
-            out.append(f"//   slot {i}    {who}: {how} -> grant {s['grant']}{read}")
+            read = "; snapshots" if s["snapshot"] else f"; in place from {pub['integrity']}, sealed" if s["below"] else ""
+            out.append(f"//   slot {i}    {s['process']} ({s['level']}, uid {s['uid']}): {how} -> grant {s['grant']}{read}")
+        for i in range(len(t["slots"]), t["kSubscribers"]):
+            out.append(f"//   slot {i}    free: for a subscriber that joins later, grant up to {t['kGrant']}")
         fields = [("std::string_view", "kName", f'"{t["name"]}"', ""),
                   ("std::uint64_t", "kTypeId", f"0x{spec.layout_id(t['repr'], t['record']):016x}ull", "  // the layout id"),
-                  ("unsigned", "kSubscribers", str(len(t["slots"])), ""),
+                  ("unsigned", "kSubscribers", str(t["kSubscribers"]), ""),
                   ("unsigned", "kGrant", str(t["kGrant"]), ""),
                   ("unsigned", "kWorking", str(t["working"]), ""),
                   ("std::uint16_t", "kRing", str(t["kRing"]), ""),
                   ("std::size_t", "kBufferSize", str(t["bytes"]), ""),
+                  ("bool", "kSealPublished", "true" if t["seal"] else "false", ""),
                   ("zc::direct::Integrity", "kIntegrity", f"zc::direct::Integrity::k{pub['integrity']}", "")]
-        width = max(len(f[0]) for f in fields)
-        out.append(f"struct {name} {{")
-        out += [f"  static constexpr {ty:<{width}} {n:<12} = {v};{c}" for ty, n, v, c in fields]
-        out.append("};")
-        seats = [(d["processes"][s["process"]]["uid"], i, s["process"]) for i, s in enumerate(t["slots"]) if s["level"]]
+        if t["overcommit"] is not None:
+            fields += [("unsigned", "kPool", str(t["overcommit"]), ""), ("bool", "kOvercommit", "true", "")]
+        out += cxx_struct(name, fields)
         out.append(f"inline constexpr SlotByUid k{name}Slots[] = {{")
-        out += [f"    {{{uid}, {i}}},  // {p}" for uid, i, p in seats]
+        out += [f"    {{{s['uid']}, {i}}},  // {s['process']}" for i, s in enumerate(t["slots"])]
         out.append("};")
+        for s in t["slots"]:
+            if s["snapshot"]:
+                why = f"{pub['integrity']} is below {s['level']}" if s["below"] and not s["stated"] else "stated on the connection"
+                note = f"  // take_snapshot(): {why}"
+            else:
+                note = "  // take(): stated on the connection; the transport seals" if s["below"] else ""
+            out += ["", f"// {s['process']} reads {t['name']} through {s['sub']}: how its subscriber is set up."]
+            out += cxx_struct(name + camel(s["sub"]), [
+                ("zc::direct::Delivery", "kDelivery", f"zc::direct::Delivery::k{s['delivery'].capitalize()}", ""),
+                ("bool", "kWakeups", "true" if s["wake"] else "false", ""),
+                ("zc::direct::Integrity", "kZeroCopyIntegrity", f"zc::direct::Integrity::k{s['zero_copy']}", ""),
+                ("bool", "kSnapshot", "true" if s["snapshot"] else "false", note)])
     out += ["", f"}} // namespace {dname}"]
     print("\n".join(out))
 
 
-def view_class(spec, t, prof):
-    """The view an access profile gets: exactly the fields it declared, read-only unless it writes them."""
+def view_class(spec, t, e, role):
+    """The view of a publisher: every field, writable. Of a subscriber: the fields it reads, read-only; every field
+    when it states no read."""
     rec, rname = t["record"], t["repr"]
     r = spec.reprs[rname]
     model, enc = spec.leaves(rec), spec.encodings(rname)
     tops = {p: v for p, v, _ in spec.paths(rec)}
-
-    def chosen(which):
-        paths = prof.get(which) or []
-        return {leaf for leaf in model if any(covers(p, leaf) for p in ([paths] if paths == "*" else paths))}
-
-    reads, writes = chosen("read"), chosen("write")
-    whole = lambda field: any(p in ("*", field) for p in ([prof["write"]] if prof.get("write") == "*" else prof.get("write") or []))
+    if role == "publisher":
+        reads, writes = set(), set(model)
+    else:
+        paths = e.get("read", "*")
+        reads, writes = {leaf for leaf in model if any(covers(p, leaf) for p in ([paths] if paths == "*" else paths))}, set()
+    whole = lambda field: role == "publisher"
     layout = rname.split(".", 1)[1]
-    what = (f"Writes {t['name']} ({layout})" + (f" after {prof['after']}, on the same loan" if prof.get("after") else "")
-            if writes else f"Reads {t['name']} ({layout})")
-    out = [f"// {prof['name']} · {prof['at']}", f"// {what}.", f"class {camel(prof['name'])} {{", "public:"]
+    what = f"Writes {t['name']} ({layout})" if writes else f"Reads {t['name']} ({layout})"
+    out = [f"// {e['name']} · {e['at']}", f"// {what}.", f"class {camel(e['name'])} {{", "public:"]
     members = []
     for field in r["hot"] + r["cold"]:
         mine = sorted(l for l in reads | writes if l == field or l.startswith(field + "[]") or l.startswith(field + "."))
@@ -686,7 +818,7 @@ def view_class(spec, t, prof):
             members.append((f"  void {field}({ty} value);", note))
         if field in reads:
             members.append((f"  {ty} {field}() const;", note))
-    width = max(len(s) for s, n in members if n)
+    width = max([len(s) for s, n in members if n] or [0])
     out += [s.ljust(width) + f"  // {n}" if n else s for s, n in members]
     out.append("};")
     return out
@@ -695,58 +827,62 @@ def view_class(spec, t, prof):
 def views_header(spec, dname):
     topics = spec.topics(dname)
     out = [f"// Generated by the zidl prototype from deploy/{dname}.lua: do not edit.",
-           "// One class per access profile the deployment binds: the only way its code touches a sample.",
+           "// One class per publisher and subscriber the deployment connects: the only way its code touches a sample.",
            "// Column<T>, Bit, Unorm16 and SortedMap<K, V> would come with the generated code; zec_direct",
            "// has no such types yet.",
            "#pragma once", "", "#include <cstddef>", "#include <cstdint>", "#include <optional>",
            "#include <string_view>", ""]
     namespaces = set()
     for _, t in sorted(topics.items(), key=lambda kv: kv[1]["name"]):
-        if not t["repr"]:
+        if "slots" not in t or not t["repr"]:
             continue
         ns = t["record"].split(".")[0]
         if ns not in namespaces:
             out += [f"namespace {ns} {{", ""]
             namespaces.add(ns)
-        profiles = t["stages"] + [s for s in (spec.profiles.get(x["profile"]) for x in t["slots"] if x["level"]) if s]
-        for prof in profiles:
-            out += view_class(spec, t, prof) + [""]
+        seen = set()
+        for e, role in [(t["writer"], "publisher")] + [(spec.subscribers[s["sub"]], "subscriber") for s in t["slots"]]:
+            if e["name"] not in seen:
+                seen.add(e["name"])
+                out += view_class(spec, t, e, role) + [""]
     out += [f"}} // namespace {ns}" for ns in sorted(namespaces)]
     print("\n".join(out))
 
 
 def values(spec, dname):
-    """The numbers idl.html quotes about the deployment's one topic and its one reader."""
+    """The numbers idl.html quotes about the deployment's one topic and its one subscriber."""
     topics = spec.topics(dname)
     if len(topics) != 1:
         sys.exit(f"values: {dname} has {len(topics)} topics; the page describes a deployment with one")
     t = next(iter(topics.values()))
-    readers = [s for s in t["slots"] if s["level"]]
-    if len(readers) != 1 or len(t["slots"]) != 1:
-        sys.exit(f"values: {t['name']} has {len(t['slots'])} slots; the page describes one reader")
-    s, d = readers[0], spec.deployments[dname]
+    if len(t["slots"]) != 1 or t["kSubscribers"] != 1:
+        sys.exit(f"values: {t['name']} has {t['kSubscribers']} slots; the page describes one subscriber")
+    s, d = t["slots"][0], spec.deployments[dname]
     pub, sub = d["processes"][t["publisher"]], d["processes"][s["process"]]
-    prof = spec.profiles[s["profile"]]
+    e = spec.subscribers[s["sub"]]
     _, header_end, regions, _ = spec.layout(t["repr"])
     column = {label: size for label, _, size, _ in regions}
-    rate = t["element"]["rate"]
+    rate = t["rate"]
     out = {
-        "deployment": dname, "topic": t["name"], "struct": camel(t["name"]),
+        "deployment": dname, "topic": t["name"], "struct": camel(t["name"]), "channel": t["channel"]["name"],
+        "transport": t["transport"]["name"],
         "record": t["record"].split(".")[-1], "repr": t["repr"].split(".", 1)[1],
         "type_id": f"{spec.type_id(t['record']):016x}", "layout_id": f"{spec.layout_id(t['repr'], t['record']):016x}",
         "buffer": g(t["bytes"]), "header": g(header_end),
+        "sealed_buffer": g(up(t["layout_bytes"], PAGE)), "kSealPublished": "true" if t["seal"] else "false",
         "capacity": g(spec.reprs[t["repr"]]["fields"]["points"]["capacity"]),
-        "kSubscribers": str(len(t["slots"])), "kGrant": str(t["kGrant"]), "kRing": str(t["kRing"]),
+        "kSubscribers": str(t["kSubscribers"]), "kGrant": str(t["kGrant"]), "kRing": str(t["kRing"]),
         "kWorking": str(t["working"]), "kIntegrity": f"k{pub['integrity']}",
         "pool": str(t["pool_each"]), "pool_bytes": mb(t["pool_each"] * t["bytes"]),
         "publisher": t["publisher"], "publisher_level": pub["integrity"], "publisher_uid": str(pub["uid"]),
-        "stages": ", then ".join(p["name"] for p in t["stages"]),
+        "writer": t["writer"]["name"],
         "reader": s["process"], "reader_level": s["level"], "reader_uid": str(sub["uid"]), "slot": "0",
-        "profile": s["profile"], "delivery": s["delivery"], "hold": str(s["hold"]),
-        "max_age": prof["max_age"].replace("ms", " ms"), "rate": rate.replace("Hz", " Hz"),
-        "reads": str(len(s["reads"])),
+        "subscriber": s["sub"], "delivery": s["delivery"], "hold": str(s["hold"]),
+        "reader_struct": camel(t["name"]) + camel(s["sub"]), "zero_copy_integrity": f"k{s['zero_copy']}",
+        "max_age": e["max_age"].replace("ms", " ms"), "rate": rate.replace("Hz", " Hz"),
+        "reads": "every" if s["reads"] == "*" else str(len(s["reads"])),
         "snapshot": g(s["snapshot_bytes"]), "snapshot_share": f"{s['snapshot_bytes'] / t['bytes']:.0%}",
-        "snapshot_rate": mb(s["snapshot_bytes"] * hz(rate)) + "/s",
+        "snapshot_rate": mb(s["snapshot_bytes"] * hz(rate)) + "/s", "whole_rate": mb(t["bytes"] * hz(rate)) + "/s",
         "z_column": g(column["points[].position.z"]), "valid_column": g(column["points[].valid"]),
     }
     print(json.dumps(out, indent=1, sort_keys=True))
@@ -754,28 +890,49 @@ def values(spec, dname):
 
 def impact(base, new):
     print("impact of the change:")
+    word = lambda x: str(x).lower() if isinstance(x, bool) else str(x)
+    how = lambda snapshot: "snapshots" if snapshot else "in place"
     for dname in sorted(new.deployments):
-        tb, tn = base.topics(dname), new.topics(dname)
-        for key in sorted(tn):
-            a, b = tb.get(key), tn[key]
-            if a is None or "slots" not in b:
+        tb = base.topics(dname) if dname in base.deployments else {}
+        for key, b in sorted(new.topics(dname).items()):
+            a = tb.get(key)
+            if a is None or "slots" not in a or "slots" not in b:
                 continue
             ida, idb = base.layout_id(a["repr"], a["record"]), new.layout_id(b["repr"], b["record"])
             tya, tyb = base.type_id(a["record"]), new.type_id(b["record"])
-            cfg = lambda t: (len(t["slots"]), t["kGrant"], t["kRing"], t["working"], t["bytes"])
-            if ida == idb and cfg(a) == cfg(b):
+            cfg = lambda t: (t["kSubscribers"], t["kGrant"], t["kRing"], t["working"], t["bytes"], t["seal"])
+            subs = lambda t: {(s["process"], s["sub"]): s for s in t["slots"]}
+            sa, sb = subs(a), subs(b)
+            joined, left = sorted(set(sb) - set(sa)), sorted(set(sa) - set(sb))
+            moved = sorted(k for k in sb if k in sa and sa[k]["snapshot"] != sb[k]["snapshot"])
+            shared = ida != idb or cfg(a) != cfg(b) or a["overcommit"] != b["overcommit"]  # what every party compiles
+            if not (shared or joined or left or moved):
                 continue
-            procs = sorted({b["publisher"]} | {s["process"] for s in b["slots"] if s["level"]})
             print(f"  {dname} {b['name']}:")
             if tya != tyb:
                 print(f"    type id    {tya:016x} -> {tyb:016x}")
             if ida != idb:
                 print(f"    layout id  {ida:016x} -> {idb:016x}")
             if cfg(a) != cfg(b):
-                names = ("kSubscribers", "kGrant", "kRing", "kWorking", "kBufferSize")
-                print("    Config     " + ", ".join(f"{n} {x} -> {y}" for n, x, y in zip(names, cfg(a), cfg(b)) if x != y))
-            print(f"    pool       {mb(a['pool_each'] * a['bytes'])} -> {mb(b['pool_each'] * b['bytes'])} (a grant per slot)")
-            print(f"    rebuild    {', '.join(procs)}")
+                names = ("kSubscribers", "kGrant", "kRing", "kWorking", "kBufferSize", "kSealPublished")
+                print("    Config     " + ", ".join(f"{n} {word(x)} -> {word(y)}"
+                                                    for n, x, y in zip(names, cfg(a), cfg(b)) if x != y))
+            for label, keys, src in (("joins", joined, sb), ("leaves", left, sa)):
+                if keys:
+                    who = ", ".join(f"{p} ({src[(p, e)]['sub']}, uid {src[(p, e)]['uid']})" for p, e in keys)
+                    print(f"    {label:<10} {who}: {len(b['slots'])} of {b['kSubscribers']} slots used")
+            if moved:
+                print("    reading    " + ", ".join(f"{p} {how(sa[(p, e)]['snapshot'])} -> {how(sb[(p, e)]['snapshot'])}"
+                                                    for p, e in moved))
+            if shared:
+                pa, pb = a["pool_each"] * a["bytes"], b["pool_each"] * b["bytes"]
+                small = f"{'+' if pb > pa else '-'}{g(abs(pb - pa))} B; " if pa != pb and mb(pa) == mb(pb) else ""
+                print(f"    pool       {mb(pa)} -> {mb(pb)} ({small}a grant per slot)")
+                print(f"    rebuild    {', '.join(sorted({b['publisher']} | {s['process'] for s in b['slots']}))}")
+            else:
+                own = sorted({p for p, _ in joined} | {p for p, _ in moved})
+                table = f"{b['publisher']} for its slot table" if joined or left else ""
+                print(f"    rebuild    {', '.join(own + ([table] if table else []))}; the Config is unchanged")
 
 
 def main():
@@ -790,11 +947,9 @@ def main():
     spec = Spec(json.load(open(args.ir)))
     for rname in sorted(spec.reprs):
         spec.check_repr(rname)
+    spec.check_specs()
     for dname in sorted(spec.deployments):
         spec.topics(dname)
-    for name, prof in sorted(spec.profiles.items()):
-        if prof.get("after") and prof["after"] not in spec.profiles:
-            spec.error(prof["at"], f"{name} runs after {prof['after']}, which is not a profile")
     if spec.errors:
         print("\n".join(sorted(set(spec.errors))), file=sys.stderr)
         sys.exit(1)

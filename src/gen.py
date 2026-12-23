@@ -100,7 +100,7 @@ _D = "include/zc/direct/"
 MOVED = {
     _D + "objects.hpp": [_D + "memory/layout.hpp", _D + "memory/words.hpp"],
     _D + "config.hpp": [_D + "config/traits.hpp", _D + "config/config.hpp"],
-    _D + "publisher.hpp": [_D + "communication/publisher.hpp", _D + "communication/channel_tx.hpp",
+    _D + "publisher.hpp": [_D + "communication/publisher.hpp", _D + "communication/slot_tx.hpp",
                            _D + "communication/buffer_ledger.hpp", _D + "communication/wake_protocol.hpp",
                            _D + "control/membership.hpp"],
     _D + "subscriber.hpp": [_D + "communication/subscriber.hpp", _D + "control/subscription.hpp",
@@ -188,22 +188,22 @@ snip("p-reset", "Publisher::reset: only with a proof for the current epoch", P,
      r"  bool reset\(const ProofOfDeath &proof\)", block=True)
 snip("p-tend", "Publisher::tend: membership and batched returns", P, r"  void tend\(unsigned batch\)",
      block=True, hl=r"batch")
-snip("p-room", "ChannelTx::room", P, r"  Room room\(Ledger &ledger\)", block=True)
-snip("p-deliver", "ChannelTx::deliver: queue delivery", P, r"  Outcome deliver\(Ledger &ledger, std::uint16_t id",
+snip("p-room", "SlotTx::room", P, r"  Room room\(Ledger &ledger\)", block=True)
+snip("p-deliver", "SlotTx::deliver: queue delivery", P, r"  Outcome deliver\(Ledger &ledger, std::uint16_t id",
      block=True, hl=r"gap|tag|kLongGap")
-snip("p-offer-latest", "ChannelTx::offer_latest", P, r"  Outcome offer_latest\(", block=True,
+snip("p-offer-latest", "SlotTx::offer_latest", P, r"  Outcome offer_latest\(", block=True,
      hl=r"withdraw_offer|pack_offer")
-snip("p-withdraw", "ChannelTx::withdraw_offer: whoever exchanges first owns it", P,
+snip("p-withdraw", "SlotTx::withdraw_offer: whoever exchanges first owns it", P,
      r"  bool withdraw_offer\(Ledger &ledger\)", block=True, hl=r"exchange|revoke|return false")
-snip("p-returns", "ChannelTx::collect_returns", P, r"  bool collect_returns\(Ledger &ledger\)", block=True,
+snip("p-returns", "SlotTx::collect_returns", P, r"  bool collect_returns\(Ledger &ledger\)", block=True,
      hl=r"drop_holder|kCorrupt")
-snip("p-admit", "Publisher::admit: Membership decides, ChannelTx follows", P, r"ZC_COLD void admit\(unsigned c\)",
+snip("p-admit", "Publisher::admit: Membership decides, SlotTx follows", P, r"ZC_COLD void admit\(unsigned c\)",
      block=True, hl=r"membership_|set_delivery|fault")
 snip("p-membership-admit", "Membership::admit: the join is checked against the epoch", P,
      r"  ZC_COLD Admission admit\(unsigned slot, Delivery &delivery\)", block=True,
      hl=r"join_epoch|kBadDelivery")
 snip("p-close", "Publisher::close: an incarnation ends, its buffers come back", P,
-     r"ZC_COLD void close\(unsigned c, ChannelPhase phase\)", block=True)
+     r"ZC_COLD void close\(unsigned c, SlotPhase phase\)", block=True)
 snip("p-wake", "WakeProtocol::wake", P, r"  static void wake\(", block=True, hl=r"fence|sleeping|futex")
 snip("p-dtor", "Publisher destructor", P, r"  ~Publisher\(\) \{", block=True)
 # subscriber
@@ -215,7 +215,7 @@ snip("s-meet", "Subscription::meet_publisher: type and integrity", S, r"  bool m
      block=True, hl=r"zero_copy_|type_id")
 snip("s-join", "Subscription::join", S, r"  void join\(\) \{", block=True)
 snip("s-refresh", "Subscription::refresh: one load while all is well", S,
-     r"  template <class Waiting> SubscriberState refresh", block=True, hl=r"channel_status")
+     r"  template <class Waiting> SubscriberState refresh", block=True, hl=r"slot_status")
 snip("s-wait", "Subscriber::wait_for", S, r"  bool wait_for\(std::chrono::nanoseconds timeout\)", block=True,
      hl=r"sleeping|fence|futex_wait")
 snip("s-leave", "Subscriber::leave", S, r"  void leave\(\) \{", block=True)
@@ -256,8 +256,8 @@ snip("t-connect", "TopicClient::connect", T, r"  Handshake connect\(const Option
 snip("b-pub-members", "Publisher: every private record", P, r"^  Block \*block_;",
      r"^  BufferLedger<Tr::kPool, Tr::kWorking> ledger_;", comments=False,
      hl=r"membership_|tx_|ledger_")
-snip("b-offer", "ChannelTx::Offer: what waits in the mailbox", P, r"^  struct Offer \{", block=True, comments=False)
-snip("b-channel", "ChannelTx: one record per slot", P, r"^  unsigned slot_ = 0;", r"^  ChannelStats stats_;",
+snip("b-offer", "SlotTx::Offer: what waits in the mailbox", P, r"^  struct Offer \{", block=True, comments=False)
+snip("b-slot", "SlotTx: one record per slot", P, r"^  unsigned slot_ = 0;", r"^  SlotStats stats_;",
      comments=False, hl=r"held_|next_seq_|posted_seq_|offer_|delivery_")
 snip("b-ledger", "BufferLedger: the only ways a buffer changes role", P,
      r"^  // ---- loans: the application writes a buffer", r"^  // ---- numbers", until=True, comments=False,
@@ -288,7 +288,7 @@ snip("b-sample-list", "IntrusiveList: the list of live Samples", S, r"^template 
      block=True, hl=r"head_")
 snip("o-header", "Layout::Header: the publisher's identity", D + "objects.hpp", r"^  struct Header \{", block=True,
      comments=False)
-snip("o-channel", "Layout::Channel: the words of one channel", D + "objects.hpp", r"^  struct Channel \{", block=True,
+snip("o-slot", "Layout::Slot: the words of one slot", D + "objects.hpp", r"^  struct Slot \{", block=True,
      comments=False, hl=r"status|wake|dropped|superseded|seq\[")
 snip("c-indexring", "IndexRing: the FIFO of free buffers", "include/zc/containers.hpp",
      r"^template <std::size_t Cap> class IndexRing", block=True, comments=True)
@@ -356,7 +356,7 @@ TL = "tests/direct/"
 def test(sid, name, path):
     snip(sid, f"test: {name}", TL + path, rf"^ZT_TEST\({name}\)", block=True)
 test("t-forged", "direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held", "control/test_lifecycle.cpp")
-test("t-mailbox", "direct_a_corrupted_mailbox_cuts_off_only_that_channel", "control/test_lifecycle.cpp")
+test("t-mailbox", "direct_a_corrupted_mailbox_cuts_off_only_that_slot", "control/test_lifecycle.cpp")
 test("t-stale", "direct_a_stale_incarnation_cannot_disturb_its_successor", "control/test_lifecycle.cpp")
 test("t-restart", "direct_a_publisher_restart_is_noticed_by_its_subscribers", "communication/test_publisher.cpp")
 test("t-drain", "direct_samples_published_before_the_publisher_stops_are_still_taken", "communication/test_publisher.cpp")
@@ -518,7 +518,7 @@ FFI = [
   "Futex on a word of the publisher's block; the publisher never blocks, and wakes only subscribers that announced they sleep.",
   ["threads_a_sleeping_subscriber_is_woken_for_every_sample"], "Timing"),
  ("ZC-10", "Medium", "Subscribers do not notice that their publisher restarted",
-  "Incarnation in the header; channel words closed on shutdown; publisher_alive() watches the socket.",
+  "Incarnation in the header; slot status words closed on shutdown; publisher_alive() watches the socket.",
   ["direct_a_publisher_restart_is_noticed_by_its_subscribers"], "Timing"),
  ("ZC-11", "Low", "Memory another party can write is read as plain C++ objects",
   "Shared words copied once, whole words at a time, into private memory and checked; offsets, never pointers; tag check per object.",
@@ -576,10 +576,10 @@ FILES = [
  ("include/zc/direct/control/rendezvous.hpp", "the Rendezvous interface a publisher is served by"),
  ("include/zc/direct/control/proof_of_death.hpp", "ProofOfDeath"),
  ("## communication: moving samples", None),
- ("include/zc/direct/communication/tx_ring.hpp", "TxRing: the publisher's half of a channel's split ring"),
+ ("include/zc/direct/communication/tx_ring.hpp", "TxRing: the publisher's half of a slot's split ring"),
  ("include/zc/direct/communication/rx_ring.hpp", "RxRing: the subscriber's half"),
  ("include/zc/direct/communication/buffer_ledger.hpp", "BufferLedger: free, loaned or held, for every buffer"),
- ("include/zc/direct/communication/channel_tx.hpp", "ChannelTx: one channel's delivery; ChannelStats"),
+ ("include/zc/direct/communication/slot_tx.hpp", "SlotTx: one slot's delivery; SlotStats"),
  ("include/zc/direct/communication/wake_protocol.hpp", "WakeProtocol: the sleep and wake halves of wait_for"),
  ("include/zc/direct/communication/publisher.hpp", "Publisher, Loan, PublishResult"),
  ("include/zc/direct/communication/subscriber.hpp", "Subscriber, Sample"),

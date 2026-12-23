@@ -1,5 +1,5 @@
 -- idl/chassis/chassis.lua · owner: chassis team
--- The short path: a small fixed-size record, no representation, model and interface in one file.
+-- The short path: a small fixed-size record, no representation, model and channel in one file.
 namespace "chassis"
 local q = import "common/quantities"
 
@@ -14,7 +14,4 @@ record "WheelSpeeds" {
   speed = record "PerWheel" (per_wheel(q.Speed)),
 }
 
-interface "Chassis" {
-  version = "3.0",
-  event "wheel_speeds" { data = WheelSpeeds, rate = "100Hz" },
-}
+channel "chassis.wheel_speeds" { event = WheelSpeeds, rate = "100Hz" }

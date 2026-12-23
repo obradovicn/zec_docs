@@ -30,7 +30,7 @@ tags: [isolation, limits, risks]
 ## Recovery depends on the application
 - A subscriber that breaks the protocol is cut off at once with everything it held: samples it is still reading may
   be reused under it. Only subscribers that keep to the protocol are never harmed.
-- A publisher that dies without destroying its `Publisher` leaves its channels serving.
+- A publisher that dies without destroying its `Publisher` leaves its slots serving.
   → [publisher stop](../protocols/publisher-stop.md)
 - Restarting a publisher on the same memory starts with every buffer free; destroy the old subscriptions first.
 - Without `SO_PEERPIDFD` (Linux 6.5), the server opens the pidfd by pid. A client that dies during its handshake can

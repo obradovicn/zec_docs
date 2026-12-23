@@ -18,8 +18,8 @@ slow_blocks = {
         group("poolg", "Pool: kPool = 2 × 2 + 1 = 5 buffers", 300, 30, 340, 112, "memory",
               "Every grant plus the publisher's loan, the isolation minimum: whatever the subscribers hold, the "
               "publisher still finds a free buffer.", ["mvp:config", "lib:traits.isolation"]),
-        group("pbg", "PublisherBlock", 300, 166, 340, 214, "memory", "One channel per subscriber.",
-              ["api:zd::Layout::Channel"]),
+        group("pbg", "PublisherBlock", 300, 166, 340, 214, "memory", "One slot per subscriber.",
+              ["api:zd::Layout::Slot"]),
     ],
     "blocks": [
         block("pub", "Publisher", 20, 40, 230, 130, "lib",
@@ -30,12 +30,12 @@ slow_blocks = {
         block("b2", "b2", 444, 62, 52, 60, "pubmem", "A buffer of the pool.", sub=""),
         block("b3", "b3", 508, 62, 52, 60, "pubmem", "A buffer of the pool.", sub=""),
         block("b4", "b4", 572, 62, 52, 60, "pubmem", "A buffer of the pool.", sub=""),
-        block("ch0", "channel[0]: fast", 316, 196, 308, 70, "pubmem",
-              "Fast's channel: its grant is never full, every sample arrives.", ["lib:layout.channel"],
+        block("ch0", "slots[0]: fast", 316, 196, 308, 70, "pubmem",
+              "Fast's slot: its grant is never full, every sample arrives.", ["lib:layout.slot"],
               sub="grant 2 · nothing dropped"),
-        block("ch1", "channel[1]: stuck", 316, 292, 308, 76, "pubmem",
-              "Stuck's channel: full while it holds its 2 samples. The shared <code>dropped</code> counter and the "
-              "gap in the next descriptor's tag tell stuck what it lost.", ["lib:layout.channel"],
+        block("ch1", "slots[1]: stuck", 316, 292, 308, 76, "pubmem",
+              "Stuck's slot: full while it holds its 2 samples. The shared <code>dropped</code> counter and the "
+              "gap in the next descriptor's tag tell stuck what it lost.", ["lib:layout.slot"],
               sub="dropped 8 · next tag: gap 8"),
         block("fast", "fast: slot 0", 700, 196, 220, 70, "lib", "Takes and releases at once.", ["mvp:loop"],
               sub="10 of 10"),
@@ -45,9 +45,9 @@ slow_blocks = {
     ],
     "arrows": [
         arrow("a_loan", "pub", "poolg", "write", "loan()", "A free buffer is always there.", ["lib:publisher.loan"]),
-        arrow("a_p0", "pub", "ch0", "write", "post", "Delivered.", ["lib:channel.deliver"]),
+        arrow("a_p0", "pub", "ch0", "write", "post", "Delivered.", ["lib:slot.deliver"]),
         arrow("a_p1", "pub", "ch1", "write", "post or drop", "Delivered while stuck has grant left; dropped for it "
-              "(and counted) while it holds 2.", ["lib:channel.room"]),
+              "(and counted) while it holds 2.", ["lib:slot.room"]),
         arrow("a_r0", "ch0", "fast", "read", "take", "", ["lib:subscriber.take"]),
         arrow("a_r1", "ch1", "stuck", "read", "take", "", ["lib:subscriber.take"]),
     ],
@@ -74,8 +74,8 @@ for it and never takes back a buffer the subscriber may still be reading. Becaus
 publisher's loans ({{API:zd::Traits::kIsolationMinimum|kIsolationMinimum}}), no combination of stuck subscribers can
 exhaust it.</p>
 <p>The other direction is covered too: the publisher reads a subscriber's ring through checks against its own records.
-Returning a buffer the channel does not hold, returning one twice, or an impossible index closes that channel and
-takes its buffers back; other channels do not notice (see the tests).</p>""",
+Returning a buffer the slot does not hold, returning one twice, or an impossible index closes that slot and
+takes its buffers back; other slots do not notice (see the tests).</p>""",
     "mvp": "examples/mvp/slow_subscriber.cpp",
     "snippets": {
         "config": cfg_snippet(comments=False),
@@ -89,7 +89,7 @@ takes its buffers back; other channels do not notice (see the tests).</p>""",
     },
     "blocks": slow_blocks,
     "seq": {
-        "parts": [part("pub", "Publisher"), part("ch", "channels"), part("fast", "fast"), part("stuck", "stuck")],
+        "parts": [part("pub", "Publisher"), part("ch", "slots"), part("fast", "fast"), part("stuck", "stuck")],
         "steps": [
             note(["pub"], "kPool = kSubscribers · kGrant + kWorking",
                  "The pool is at least the isolation minimum: it holds every subscriber's whole grant plus every loan "
@@ -102,36 +102,36 @@ takes its buffers back; other channels do not notice (see the tests).</p>""",
             step("stuck", "ch", "take #1, #2; keep them", "Stuck now holds its whole grant, and hangs.",
                  ["mvp:loop"], ["stuck", "ch1", "a_r1", "b0", "b1"]),
             step("fast", "ch", "take, release", "", ["mvp:loop"], ["fast", "ch0", "a_r0"]),
-            step("pub", "ch", "publish #3: channel 1 full",
+            step("pub", "ch", "publish #3: slot 1 full",
                  "<code>room()</code>: stuck holds 2 of 2. The publisher first takes back any returns, finds none, and "
-                 "drops #3 <i>for stuck only</i>: counted in its statistics and in the channel's shared counter.",
-                 ["lib:channel.room", "lib:channel.deliver"], ["pub", "ch1", "a_p1"]),
-            step("pub", "ch", "#3 to fast", "Fast is not affected.", ["lib:channel.deliver"], ["pub", "ch0", "a_p0"]),
+                 "drops #3 <i>for stuck only</i>: counted in its statistics and in the slot's shared counter.",
+                 ["lib:slot.room", "lib:slot.deliver"], ["pub", "ch1", "a_p1"]),
+            step("pub", "ch", "#3 to fast", "Fast is not affected.", ["lib:slot.deliver"], ["pub", "ch0", "a_p0"]),
             step("pub", "pub", "loan() still succeeds",
                  "The subscribers hold at most 2 + 2 buffers, and the application holds no other loan when it asks "
                  "for this one: of the five buffers, at least one is free. A loan never fails because of a "
                  "subscriber.", ["lib:publisher.loan"], ["pub", "poolg", "a_loan"]),
             note(["pub", "ch", "fast", "stuck"], "#4 to #10: 8 drops for stuck", "", ["mvp:report"], ["ch1"]),
             step("stuck", "stuck", "counters().dropped = 8",
-                 "Stuck can read its loss from the channel's counter even while it is stuck.",
+                 "Stuck can read its loss from the slot's counter even while it is stuck.",
                  ["api:zd::Subscriber::counters"], ["stuck", "ch1"]),
             step("stuck", "ch", "release #1, #2", "It recovers: both buffers go back through its used ring.",
                  ["mvp:recover"], ["stuck", "ch1", "b0", "b1"]),
             step("pub", "ch", "publish #11: tag = gap 8",
                  "The descriptor's tag carries how many samples were not posted since the last one. A gap too long "
-                 "for the tag puts the full sample number into the channel's <code>seq</code> array.",
-                 ["lib:channel.deliver"], ["pub", "ch1", "a_p1"]),
+                 "for the tag puts the full sample number into the slot's <code>seq</code> array.",
+                 ["lib:slot.deliver"], ["pub", "ch1", "a_p1"]),
             step("stuck", "ch", "take: seq 11, skipped 8", "Stuck knows exactly what it missed.",
                  ["mvp:recover", "lib:subscriber.take_raw"], ["stuck", "ch1", "a_r1"]),
         ],
     },
     "api": ["zd::Traits::kIsolationMinimum", "zd::Traits::kIsolated", "zd::Subscriber::counters",
-            "zd::ChannelCounters", "zd::Publisher::stats", "zd::ChannelStats", "zd::Publisher::free_buffers",
+            "zd::SlotCounters", "zd::Publisher::stats", "zd::SlotStats", "zd::Publisher::free_buffers",
             "zd::Subscriber::Sample::seq", "zd::Subscriber::Sample::skipped"],
     "tests": ["direct_a_subscriber_holding_its_grant_costs_nobody_else", "direct_loss_is_visible_to_the_subscriber_itself",
               "direct_a_gap_too_long_for_the_descriptor_tag_is_still_exact",
               "direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held",
-              "direct_a_corrupted_mailbox_cuts_off_only_that_channel",
+              "direct_a_corrupted_mailbox_cuts_off_only_that_slot",
               "ring_publisher_side_refuses_impossible_returns"],
     "pitfalls": [
         "Choose <code>kGrant</code> for the longest a subscriber legitimately holds samples; each unit of grant costs "
@@ -161,8 +161,8 @@ crash_blocks = {
         block("pool", "Pool", 346, 40, 248, 70, "pubmem", "Two buffers pinned by the crasher.",
               ["api:zd::Layout::Pool"], sub="2 buffers pinned"),
         block("pblock", "PublisherBlock", 346, 130, 248, 70, "pubmem",
-              "Channel 0's status word: closed when reset, then open and serving with epoch 2.",
-              ["lib:layout.channel"], sub="channel[0] status"),
+              "Slot 0's status word: closed when reset, then open and serving with epoch 2.",
+              ["lib:layout.slot"], sub="slots[0] status"),
         block("sblock", "SubscriberBlock (crasher)", 346, 220, 248, 70, "submem",
               "Nobody writes it any more; the server unmaps it when it hangs up.",
               ["api:zd::Layout::SubscriberBlock"], sub="no more returns"),
@@ -182,8 +182,8 @@ crash_blocks = {
               "blocking, from <code>serve()</code>.", ["lib:server.watch"]),
         arrow("a_reset", "server", "pub", "call", "reset(proof)", "With a proof for slot 0, epoch 1.",
               ["lib:publisher.reset"]),
-        arrow("a_back", "pub", "pool", "write", "buffers back", "Everything the channel held returns to the ledger.",
-              ["lib:channel.release", "lib:ledger.drop_channel"]),
+        arrow("a_back", "pub", "pool", "write", "buffers back", "Everything the slot held returns to the ledger.",
+              ["lib:slot.release", "lib:ledger.drop_slot"]),
         arrow("a_status", "pub", "pblock", "write", "closed, then epoch 2",
               "The slot is closed, and opened again for the successor.", ["lib:membership.close"]),
         arrow("a_join", "pblock", "successor", "read", "serving", "The successor joins slot 0.",
@@ -243,9 +243,9 @@ In one process, the {{API:zd::LocalDomain}} vouches for a subscriber whose objec
                  ["mvp:crash"], ["crasher", "pool", "a_pin"]),
             step("pub", "pub", "publish: dropped for slot 0",
                  "The publisher keeps publishing. The slot holds its grant, so samples are dropped for it; nothing "
-                 "else changes.", ["mvp:watch", "lib:channel.room"], ["pub"]),
+                 "else changes.", ["mvp:watch", "lib:slot.room"], ["pub"]),
             note(["pub"], "slow or dead?",
-                 "A full channel looks the same whether its subscriber is slow or dead. Taking buffers back from a slow "
+                 "A full slot looks the same whether its subscriber is slow or dead. Taking buffers back from a slow "
                  "one would change data under its reader, so the publisher waits for a proof.", ["lib:pod.from_pidfd"],
                  ["pub"]),
             step("srv", "kern", "poll(pidfd)",
@@ -257,8 +257,8 @@ In one process, the {{API:zd::LocalDomain}} vouches for a subscriber whose objec
                  "<code>reset()</code> accepts it only for the slot's current epoch, so a late proof cannot end a "
                  "successor.", ["lib:pod.from_pidfd", "lib:publisher.reset"], ["server", "pub", "a_reset"]),
             step("pub", "pub", "close: buffers back",
-                 "The channel lets go of its ring and mailbox, and every buffer it held is dropped from the ledger: "
-                 "all three are free again.", ["lib:publisher.close", "lib:channel.release", "lib:ledger.drop_channel"],
+                 "The slot lets go of its ring and mailbox, and every buffer it held is dropped from the ledger: "
+                 "all three are free again.", ["lib:publisher.close", "lib:slot.release", "lib:ledger.drop_slot"],
                  ["pub", "pool", "a_back", "a_status"]),
             step("succ", "srv", "connect", "A successor gets slot 0 with epoch 2.", ["mvp:successor"],
                  ["successor", "server"]),
@@ -266,7 +266,7 @@ In one process, the {{API:zd::LocalDomain}} vouches for a subscriber whose objec
         ],
     },
     "api": ["zd::ProofOfDeath", "zd::ProofOfDeath::from_pidfd", "zd::ProofOfDeath::unverified", "zd::Publisher::reset",
-            "zd::Publisher::slot_free", "zd::Publisher::held", "zd::ChannelStats", "zp::TopicServer"],
+            "zd::Publisher::slot_free", "zd::Publisher::held", "zd::SlotStats", "zp::TopicServer"],
     "tests": ["posix_a_killed_subscriber_process_is_reset_by_a_verified_proof",
               "direct_reset_needs_a_proof_for_the_current_incarnation",
               "direct_a_stale_incarnation_cannot_disturb_its_successor",
@@ -274,7 +274,7 @@ In one process, the {{API:zd::LocalDomain}} vouches for a subscriber whose objec
               "direct_leave_returns_everything_and_frees_the_slot"],
     "pitfalls": [
         "A hung but living subscriber keeps its grant until it is killed: that is the price of never taking buffers "
-        "from a reader. Its loss stays in its own channel (use case 9).",
+        "from a reader. Its loss stays in its own slot (use case 9).",
         "The server checks pidfds from <code>collect()</code> and <code>loan()</code>: a publisher that calls neither "
         "never recovers a slot.",
     ],
@@ -287,7 +287,7 @@ patch(restart_blocks, "pub", label="Publisher<Cfg>", sub="incarnation 1, then 2"
       d="Two publishers, one after the other, on the same block. Each bumps the header's incarnation and continues "
         "the slots' epochs.", code=["lib:publisher.ctor", "lib:membership.restart"])
 patch(restart_blocks, "pblock", sub="state · incarnation · status",
-      d="The header's <code>state</code> and <code>incarnation</code>, and each channel's status word, tell a "
+      d="The header's <code>state</code> and <code>incarnation</code>, and each slot's status word, tell a "
         "subscriber whether its publisher is still the one it joined.", code=["api:zd::Layout::Header"])
 patch(restart_blocks, "sub", sub="kServing → kPublisherGone",
       d="A subscription belongs to one publisher incarnation. It takes what was delivered, then ends.",
@@ -315,7 +315,7 @@ when that publisher is destroyed, the subscriber first takes what it was given, 
 between processes it connects again once {{API:zp::TopicClient::publisher_alive|publisher_alive()}} turns
 false.</p>
 <p>All of this needs the publisher's destructor. A publisher process that dies without running it leaves its
-channels <i>serving</i>: a subscriber's <code>state()</code> does not change, and one asleep in
+slots <i>serving</i>: a subscriber's <code>state()</code> does not change, and one asleep in
 <code>wait_for()</code> wakes only at its timeout. Between processes the kernel closes the connection, so
 <code>publisher_alive()</code> turns false: check it whenever <code>take()</code> finds nothing.</p>""",
     "mvp": "examples/mvp/publisher_restart.cpp",
@@ -341,8 +341,8 @@ channels <i>serving</i>: a subscriber's <code>state()</code> does not change, an
                  "When it meets the publisher, the subscriber remembers its incarnation.",
                  ["mvp:first", "lib:subscription.meet"], ["sub", "pblock", "a_desc"]),
             step("pub1", "mem", "publish #1, #2, #3", "", ["mvp:first"], ["pub", "pblock", "a_post"]),
-            step("pub1", "mem", "~Publisher: closed; channel 0 stopped",
-                 "The header first, then every channel word: serving channels become <i>stopped</i>, the others "
+            step("pub1", "mem", "~Publisher: closed; slot 0 stopped",
+                 "The header first, then every slot's status word: serving slots become <i>stopped</i>, the others "
                  "closed, and sleeping subscribers are woken. Nothing is taken back: what was delivered stays with the "
                  "subscriber.", ["lib:publisher.dtor", "lib:membership.stop_all"], ["pub", "pblock"]),
             step("sub1", "mem", "take #1, #2, #3",
@@ -357,7 +357,7 @@ channels <i>serving</i>: a subscriber's <code>state()</code> does not change, an
                  "A new subscription is a new incarnation with a new epoch; an old subscriber can never be mistaken "
                  "for it.", ["mvp:restart"], ["sub", "sblock"]),
             step("pub2", "sub2", "sample 1 of incarnation 2",
-                 "Sample numbers start at 1 again for each incarnation of a channel.", ["mvp:restart"],
+                 "Sample numbers start at 1 again for each incarnation of a slot.", ["mvp:restart"],
                  ["pub", "sub", "a_post", "a_desc"]),
         ],
     },
@@ -373,7 +373,7 @@ channels <i>serving</i>: a subscriber's <code>state()</code> does not change, an
         "subscriptions first, as the MVP does: samples they still hold could otherwise be overwritten, and samples "
         "still queued for them are lost.",
         "Between processes, a restarted publisher process creates new memfds, so subscribers must connect again.",
-        "Sample numbers start at 1 for each incarnation of a channel.",
+        "Sample numbers start at 1 for each incarnation of a slot.",
     ],
 }
 

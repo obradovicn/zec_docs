@@ -15,7 +15,7 @@ tags: [architecture, units]
 | config | What is a topic configured with? | common | `Traits`, `Delivery`, `Integrity`, topic names |
 | memory | What lives in shared memory, and who writes it? | common, config | `Layout`, the words (status, mailbox), `Arena` |
 | control | Who is joined, in which state? | common, config, memory | `Membership`, `Subscription`, `SubscriberState`, `Rendezvous`, `ProofOfDeath` |
-| communication | How does a sample move? | common, posix, config, memory, control | `Publisher`, `Subscriber`, `BufferLedger`, `ChannelTx`, `TxRing`, `RxRing`, `WakeProtocol` |
+| communication | How does a sample move? | common, posix, config, memory, control | `Publisher`, `Subscriber`, `BufferLedger`, `SlotTx`, `TxRing`, `RxRing`, `WakeProtocol` |
 | rendezvous | How do the two sides find each other? | communication, control, memory, posix | `LocalDomain`, `TopicServer`, `TopicClient`, `Handshake` |
 | typed | How do samples get a schema? | communication, rendezvous (local), memory | `TypedTopic`, `TypedPublisher`, `TypedSubscriber` |
 

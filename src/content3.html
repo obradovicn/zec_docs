@@ -7,8 +7,8 @@
 <tr><th>The subscriber…</th><th>What the publisher does</th><th>Effect on the others</th><th>Evidence</th></tr>
 <tr><td>writes into the pool or the publisher's block</td><td>nothing: the write faults in the subscriber (read-only mapping)</td><td class="good">none</td><td><code>posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared</code>, the vandal in <code>ipc_direct_pubsub</code></td></tr>
 <tr><td>truncates or grows an object</td><td>nothing: seals forbid it, and every receiver checked them before mapping</td><td class="good">none</td><td><code>posix_a_received_object_can_be_neither_resized_nor_written</code></td></tr>
-<tr><td>forges returns or indices in its used ring</td><td>faults that channel, takes back what it held</td><td class="good">none</td><td><code>direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held</code></td></tr>
-<tr><td>writes a mailbox value it was never given</td><td>faults that channel</td><td class="good">none</td><td><code>direct_a_corrupted_mailbox_cuts_off_only_that_channel</code></td></tr>
+<tr><td>forges returns or indices in its used ring</td><td>faults that slot, takes back what it held</td><td class="good">none</td><td><code>direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held</code></td></tr>
+<tr><td>writes a mailbox value it was never given</td><td>faults that slot</td><td class="good">none</td><td><code>direct_a_corrupted_mailbox_cuts_off_only_that_slot</code></td></tr>
 <tr><td>releases a sample twice, or one it never took</td><td>never sees it: the subscriber's ring half refuses and counts it</td><td class="good">none</td><td><code>ring_subscriber_side_drops_double_and_foreign_releases</code></td></tr>
 <tr><td>holds its whole grant forever</td><td>drops further samples for it, and counts them</td><td class="good">none: the pool reserves its grant</td><td><code>direct_a_subscriber_holding_its_grant_costs_nobody_else</code>, slot 2 of <code>thread_direct_pubsub</code></td></tr>
 <tr><td>crashes holding samples</td><td>pidfd readable → reset with proof → buffers back</td><td class="good">none</td><td><code>posix_a_killed_subscriber_process_is_reset_by_a_verified_proof</code>, the crasher in <code>ipc_direct_pubsub</code></td></tr>
@@ -84,7 +84,7 @@
 <tr><th>Decision</th><th>Effect</th></tr>
 <tr><td>Sample numbers ride in the descriptor's 16-bit tag, as the gap before the sample. Only a gap of 65535 or more uses a side table.</td><td>Numbering costs no extra cache line. A separate sequence table, measured as an alternative, cost 55 to 60 ns per hop.</td></tr>
 <tr><td>Returns are collected in batches of <code>kReapBatch</code> = min(8, grant), which is one cache line of used-ring entries.</td><td>The subscriber's used ring stays in its own cache: the publisher reads it once per batch, not on every loan.</td></tr>
-<tr><td>A channel's lifecycle is one 64-bit status word.</td><td>An empty poll costs one load of a line that never changes while the channel serves.</td></tr>
+<tr><td>A slot's lifecycle is one 64-bit status word.</td><td>An empty poll costs one load of a line that never changes while the slot serves.</td></tr>
 <tr><td><code>load_once()</code> copies whole aligned words.</td><td>Byte-wise volatile copies defeat store-to-load forwarding (measured: 5 to 10 ns per sample).</td></tr>
 <tr><td>Samples are constructed in place in the <code>optional</code>; rare paths (<code>close</code>, <code>fault</code>, <code>admit</code>) are cold.</td><td>Fewer instructions and register spills in the hot functions.</td></tr>
 <tr><td>Latest delivery looks at the mailbox before exchanging it.</td><td>Polling an empty mailbox keeps its cache line shared.</td></tr>
@@ -107,19 +107,19 @@
 <tr><td><b>common</b></td><td>What does every other unit need?</td><td>nothing</td><td><code>OnMisuse</code>/<code>MisuseLog</code>, <code>IntrusiveList</code>, hashing, attributes</td></tr>
 <tr><td><b>posix</b></td><td>Which operating-system calls are used?</td><td>common</td><td><code>Fd</code>/<code>Mapping</code> (memfd), futex, <code>PageMemory</code>, unix-socket helpers</td></tr>
 <tr><td><b>config</b></td><td>What is a topic configured with?</td><td>common</td><td><code>Traits</code>, <code>Delivery</code>, <code>Integrity</code>, topic names</td></tr>
-<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>channel_status</code>, mailbox), <code>Arena</code></td></tr>
+<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>slot_status</code>, mailbox), <code>Arena</code></td></tr>
 <tr><td><b>control</b></td><td>Who is joined, in which state?</td><td>common, config, memory</td><td><code>Membership</code>, <code>Subscription</code>, <code>SubscriberState</code>, <code>Rendezvous</code>, <code>ProofOfDeath</code></td></tr>
-<tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>ChannelTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
+<tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>SlotTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
 <tr><td><b>rendezvous</b></td><td>How do the two sides find each other?</td><td>communication, control, memory, posix</td><td><code>LocalDomain</code>, <code>TopicServer</code>/<code>TopicClient</code>, <code>Handshake</code></td></tr>
 <tr><td><b>typed</b></td><td>How do samples get a schema?</td><td>communication, rendezvous (local), memory</td><td><code>TypedTopic</code>, <code>TypedPublisher</code>, <code>TypedSubscriber</code></td></tr>
 </table></div>
 
 <h3 id="decomposition">What the two big classes are made of</h3>
-<p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>ChannelTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the channel.</p>
+<p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>SlotTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the slot.</p>
 <table>
 <tr><th>Class</th><th>Unit</th><th>Owns</th><th>Does not know</th></tr>
-<tr><td><code>BufferLedger</code></td><td>communication</td><td>For every buffer: free, loaned or held (<code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code>, <code>generation_</code>, <code>loans_out_</code>); the audit.</td><td>channels, rings, subscribers</td></tr>
-<tr><td><code>ChannelTx</code></td><td>communication</td><td>One channel's ring, grant count (<code>held_</code>), sample numbers, the latest-delivery offer, statistics; <code>deliver</code>, <code>collect_returns</code>, <code>release</code>.</td><td>phases, epochs; it never closes a channel itself</td></tr>
+<tr><td><code>BufferLedger</code></td><td>communication</td><td>For every buffer: free, loaned or held (<code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code>, <code>generation_</code>, <code>loans_out_</code>); the audit.</td><td>slots, rings, subscribers</td></tr>
+<tr><td><code>SlotTx</code></td><td>communication</td><td>One slot's ring, grant count (<code>held_</code>), sample numbers, the latest-delivery offer, statistics; <code>deliver</code>, <code>collect_returns</code>, <code>release</code>.</td><td>phases, epochs; it never closes a slot itself</td></tr>
 <tr><td><code>Membership</code></td><td>control</td><td>Per slot: phase, epoch, subscriber block; the status word; the masks <code>serving</code>, <code>joining</code>, <code>wakeups</code>; <code>open</code>, <code>admit</code>, <code>close</code>.</td><td>rings, buffers</td></tr>
 <tr><td><code>WakeProtocol</code></td><td>communication</td><td>The sleeping and waking halves of <code>wait_for()</code> with their paired fences.</td><td>everything else</td></tr>
 <tr><td><code>Subscription</code></td><td>control</td><td>The subscriber's join protocol: meet the publisher, join, refresh from the status word, leave; <code>state_</code>, <code>epoch_</code>, <code>incarnation_</code>.</td><td>rings, samples; "something waits" is passed in as a callable</td></tr>

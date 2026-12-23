@@ -9,7 +9,7 @@ tags: [protocols, membership, epochs, recovery]
 > the epoch to join and to leave. A slot comes back at once on leave or fault, and only with a proof of death when
 > its subscriber merely hangs.
 
-## A slot's phases (`ChannelPhase`, mirrored in the channel's status word)
+## A slot's phases (`SlotPhase`, mirrored in the slot's status word)
 `kClosed` (nobody attached) → `kOpen` (attached, waiting to join) → `kServing` (samples flow) → `kClosed` again on
 leave or reset; or `kFaulted` (cut off for breaking the protocol); or `kStopped` (the publisher stopped while serving).
 
@@ -26,9 +26,9 @@ A subscriber created before its publisher simply waits: it meets the publisher o
 
 ## Leave, fault, reset
 - **Leave:** `leave()` or the destructor, deferred until every `Sample` is released. The subscriber stores
-  `leave_epoch`, and the publisher closes the slot and takes back everything the channel held.
+  `leave_epoch`, and the publisher closes the slot and takes back everything the slot held.
 - **Fault:** the subscriber breaks the protocol, for example with a forged return, an impossible index or a mailbox
-  value it was never given. The publisher cuts that channel off at once and takes its buffers back; only the
+  value it was never given. The publisher cuts that slot off at once and takes its buffers back; only the
   offender can be harmed.
 - **Reset:** a subscriber that neither leaves nor breaks the protocol keeps its grant. Its slot is reset only with
   `ProofOfDeath{slot, epoch}` for the current epoch. The proof comes from `from_pidfd()` (the process has exited,

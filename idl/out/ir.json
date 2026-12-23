@@ -1,424 +1,302 @@
 {
+ "channels": {
+  "chassis.wheel_speeds": {
+   "at": "idl/chassis/chassis.lua:17",
+   "event": {
+    "record": "chassis.WheelSpeeds"
+   },
+   "name": "chassis.wheel_speeds",
+   "node": "channel",
+   "rate": "100Hz"
+  },
+  "lidar.points": {
+   "at": "idl/perception/lidar.lua:5",
+   "event": {
+    "record": "perception.PointCloud"
+   },
+   "name": "lidar.points",
+   "node": "channel",
+   "rate": "10Hz",
+   "repr": "PointCloud.columns"
+  },
+  "lidar.status": {
+   "at": "idl/perception/lidar.lua:8",
+   "field": {
+    "record": "perception.LidarStatus"
+   },
+   "name": "lidar.status",
+   "node": "channel"
+  }
+ },
  "deployments": {
   "l2": {
-   "at": "deploy/vehicle.lua:9",
-   "instances": {
-    "chassis": {
-     "at": "deploy/vehicle.lua:10",
-     "elements": {},
-     "name": "chassis",
-     "node": "instance",
-     "of": "Chassis"
-    },
-    "lidar_front": {
-     "at": "deploy/vehicle.lua:6",
-     "elements": {
-      "points": {
-       "repr": "PointCloud.columns"
-      }
-     },
-     "name": "lidar_front",
-     "node": "instance",
-     "of": "Lidar"
-    }
-   },
+   "at": "deploy/vehicle.lua:13",
    "name": "l2",
    "node": "deployment",
    "processes": {
     "chassis_gateway": {
-     "at": "deploy/vehicle.lua:12",
+     "at": "deploy/vehicle.lua:16",
+     "connect": {
+      "wheel_writer": "/chassis/wheel_speeds"
+     },
      "integrity": "B",
      "name": "chassis_gateway",
      "node": "process",
-     "ports": {
-      "wheel_writer": "chassis"
-     },
      "uid": 1101
     },
     "ground_filter": {
-     "at": "deploy/vehicle.lua:16",
+     "at": "deploy/vehicle.lua:18",
+     "connect": {
+      "ground_input": [
+       "/lidar_front/points"
+      ]
+     },
      "integrity": "B",
      "name": "ground_filter",
      "node": "process",
-     "ports": {
-      "ground_input": [
-       "lidar_front"
-      ]
-     },
      "uid": 1202
     },
     "lidar_driver": {
-     "at": "deploy/vehicle.lua:13",
+     "at": "deploy/vehicle.lua:17",
+     "connect": {
+      "scan_writer": [
+       "/lidar_front/points"
+      ],
+      "status_writer": [
+       "/lidar_front/status"
+      ]
+     },
      "integrity": "QM",
      "name": "lidar_driver",
      "node": "process",
-     "ports": {
-      "health_writer": [
-       "lidar_front"
-      ],
-      "scan_writer": [
-       "lidar_front"
-      ],
-      "status_writer": [
-       "lidar_front"
-      ]
-     },
      "uid": 1201
     },
     "object_tracker": {
-     "at": "deploy/vehicle.lua:17",
+     "at": "deploy/vehicle.lua:19",
+     "connect": {
+      "ego_input": "/chassis/wheel_speeds",
+      "status_input": [
+       "/lidar_front/status"
+      ],
+      "tracker_input": [
+       "/lidar_front/points"
+      ]
+     },
      "integrity": "QM",
      "name": "object_tracker",
      "node": "process",
-     "ports": {
-      "ego_input": "chassis",
-      "status_input": [
-       "lidar_front"
-      ],
-      "tracker_input": [
-       "lidar_front"
-      ]
-     },
      "uid": 1203
     },
     "recorder": {
-     "at": "deploy/vehicle.lua:20",
+     "at": "deploy/vehicle.lua:22",
+     "connect": {
+      "record_points": [
+       "/lidar_front/points"
+      ]
+     },
      "integrity": "QM",
      "name": "recorder",
      "node": "process",
-     "ports": {
-      "record_points": [
-       "lidar_front"
-      ]
-     },
      "uid": 1204
     }
    },
-   "spares": [
-    {
-     "at": "deploy/vehicle.lua:21",
-     "delivery": "latest",
-     "element": "Lidar.points",
-     "hold": 1,
-     "node": "spare",
-     "slots": 1
+   "topics": {
+    "/chassis/wheel_speeds": {
+     "at": "deploy/vehicle.lua:14",
+     "channel": "chassis.wheel_speeds",
+     "name": "/chassis/wheel_speeds",
+     "node": "topic",
+     "transport": "shm"
+    },
+    "/lidar_front/points": {
+     "at": "deploy/vehicle.lua:8",
+     "channel": "lidar.points",
+     "name": "/lidar_front/points",
+     "node": "topic",
+     "slots": 4,
+     "transport": "shm"
+    },
+    "/lidar_front/status": {
+     "at": "deploy/vehicle.lua:10",
+     "channel": "lidar.status",
+     "name": "/lidar_front/status",
+     "node": "topic",
+     "transport": "shm"
     }
-   ]
+   }
   },
   "l3": {
-   "at": "deploy/vehicle.lua:9",
-   "instances": {
-    "chassis": {
-     "at": "deploy/vehicle.lua:10",
-     "elements": {},
-     "name": "chassis",
-     "node": "instance",
-     "of": "Chassis"
-    },
-    "lidar_front": {
-     "at": "deploy/vehicle.lua:6",
-     "elements": {
-      "points": {
-       "repr": "PointCloud.columns"
-      }
-     },
-     "name": "lidar_front",
-     "node": "instance",
-     "of": "Lidar"
-    },
-    "lidar_rear": {
-     "at": "deploy/vehicle.lua:6",
-     "elements": {
-      "points": {
-       "repr": "PointCloud.columns"
-      }
-     },
-     "name": "lidar_rear",
-     "node": "instance",
-     "of": "Lidar"
-    }
-   },
+   "at": "deploy/vehicle.lua:13",
    "name": "l3",
    "node": "deployment",
    "processes": {
     "chassis_gateway": {
-     "at": "deploy/vehicle.lua:12",
+     "at": "deploy/vehicle.lua:16",
+     "connect": {
+      "wheel_writer": "/chassis/wheel_speeds"
+     },
      "integrity": "B",
      "name": "chassis_gateway",
      "node": "process",
-     "ports": {
-      "wheel_writer": "chassis"
-     },
      "uid": 1101
     },
     "ground_filter": {
-     "at": "deploy/vehicle.lua:16",
+     "at": "deploy/vehicle.lua:18",
+     "connect": {
+      "ground_input": [
+       "/lidar_front/points",
+       "/lidar_rear/points"
+      ]
+     },
      "integrity": "B",
      "name": "ground_filter",
      "node": "process",
-     "ports": {
-      "ground_input": [
-       "lidar_front",
-       "lidar_rear"
-      ]
-     },
      "uid": 1202
     },
     "lidar_driver": {
-     "at": "deploy/vehicle.lua:13",
+     "at": "deploy/vehicle.lua:17",
+     "connect": {
+      "scan_writer": [
+       "/lidar_front/points",
+       "/lidar_rear/points"
+      ],
+      "status_writer": [
+       "/lidar_front/status",
+       "/lidar_rear/status"
+      ]
+     },
      "integrity": "QM",
      "name": "lidar_driver",
      "node": "process",
-     "ports": {
-      "health_writer": [
-       "lidar_front",
-       "lidar_rear"
-      ],
-      "scan_writer": [
-       "lidar_front",
-       "lidar_rear"
-      ],
-      "status_writer": [
-       "lidar_front",
-       "lidar_rear"
-      ]
-     },
      "uid": 1201
     },
     "object_tracker": {
-     "at": "deploy/vehicle.lua:17",
+     "at": "deploy/vehicle.lua:19",
+     "connect": {
+      "ego_input": "/chassis/wheel_speeds",
+      "status_input": [
+       "/lidar_front/status",
+       "/lidar_rear/status"
+      ],
+      "tracker_input": [
+       "/lidar_front/points",
+       "/lidar_rear/points"
+      ]
+     },
      "integrity": "B",
      "name": "object_tracker",
      "node": "process",
-     "ports": {
-      "ego_input": "chassis",
-      "status_input": [
-       "lidar_front",
-       "lidar_rear"
-      ],
-      "tracker_input": [
-       "lidar_front",
-       "lidar_rear"
-      ]
-     },
      "uid": 1203
     },
     "recorder": {
-     "at": "deploy/vehicle.lua:20",
+     "at": "deploy/vehicle.lua:22",
+     "connect": {
+      "record_points": [
+       "/lidar_front/points",
+       "/lidar_rear/points"
+      ]
+     },
      "integrity": "QM",
      "name": "recorder",
      "node": "process",
-     "ports": {
-      "record_points": [
-       "lidar_front",
-       "lidar_rear"
-      ]
-     },
      "uid": 1204
     }
    },
-   "spares": [
-    {
-     "at": "deploy/vehicle.lua:21",
-     "delivery": "latest",
-     "element": "Lidar.points",
-     "hold": 1,
-     "node": "spare",
-     "slots": 1
+   "topics": {
+    "/chassis/wheel_speeds": {
+     "at": "deploy/vehicle.lua:14",
+     "channel": "chassis.wheel_speeds",
+     "name": "/chassis/wheel_speeds",
+     "node": "topic",
+     "transport": "shm"
+    },
+    "/lidar_front/points": {
+     "at": "deploy/vehicle.lua:8",
+     "channel": "lidar.points",
+     "name": "/lidar_front/points",
+     "node": "topic",
+     "slots": 4,
+     "transport": "shm"
+    },
+    "/lidar_front/status": {
+     "at": "deploy/vehicle.lua:10",
+     "channel": "lidar.status",
+     "name": "/lidar_front/status",
+     "node": "topic",
+     "transport": "shm"
+    },
+    "/lidar_rear/points": {
+     "at": "deploy/vehicle.lua:8",
+     "channel": "lidar.points",
+     "name": "/lidar_rear/points",
+     "node": "topic",
+     "slots": 4,
+     "transport": "shm"
+    },
+    "/lidar_rear/status": {
+     "at": "deploy/vehicle.lua:10",
+     "channel": "lidar.status",
+     "name": "/lidar_rear/status",
+     "node": "topic",
+     "transport": "shm"
     }
-   ]
+   }
   },
   "two_apps": {
    "at": "deploy/two_apps.lua:3",
-   "instances": {
-    "lidar_front": {
-     "at": "deploy/two_apps.lua:4",
-     "elements": {
-      "points": {
-       "repr": "PointCloud.columns"
-      }
-     },
-     "name": "lidar_front",
-     "node": "instance",
-     "of": "Lidar"
-    }
-   },
    "name": "two_apps",
    "node": "deployment",
    "processes": {
     "ground_filter": {
-     "at": "deploy/two_apps.lua:7",
+     "at": "deploy/two_apps.lua:6",
+     "connect": {
+      "ground_input": "/lidar_front/points"
+     },
      "integrity": "B",
      "name": "ground_filter",
      "node": "process",
-     "ports": {
-      "ground_input": "lidar_front"
-     },
      "uid": 1202
     },
     "lidar_driver": {
      "at": "deploy/two_apps.lua:5",
+     "connect": {
+      "scan_writer": "/lidar_front/points"
+     },
      "integrity": "QM",
      "name": "lidar_driver",
      "node": "process",
-     "ports": {
-      "health_writer": "lidar_front",
-      "scan_writer": "lidar_front"
-     },
      "uid": 1201
     }
    },
-   "spares": {}
+   "topics": {
+    "/lidar_front/points": {
+     "at": "deploy/two_apps.lua:4",
+     "channel": "lidar.points",
+     "name": "/lidar_front/points",
+     "node": "topic",
+     "transport": "shm"
+    }
+   }
   }
  },
- "interfaces": {
-  "chassis.Chassis": {
-   "at": "idl/chassis/chassis.lua:17",
-   "elements": {
-    "wheel_speeds": {
-     "at": "idl/chassis/chassis.lua:19",
-     "data": {
-      "record": "chassis.WheelSpeeds"
-     },
-     "element": "event",
-     "name": "wheel_speeds",
-     "node": "element",
-     "rate": "100Hz"
-    }
-   },
-   "name": "chassis.Chassis",
-   "node": "interface",
-   "version": "3.0"
-  },
-  "perception.Lidar": {
-   "at": "idl/perception/lidar.lua:6",
-   "elements": {
-    "points": {
-     "at": "idl/perception/lidar.lua:8",
-     "data": {
-      "record": "perception.PointCloud"
-     },
-     "element": "event",
-     "name": "points",
-     "node": "element",
-     "rate": "10Hz"
-    },
-    "status": {
-     "at": "idl/perception/lidar.lua:9",
-     "data": {
-      "record": "perception.LidarStatus"
-     },
-     "element": "field",
-     "name": "status",
-     "node": "element"
-    }
-   },
-   "name": "perception.Lidar",
-   "node": "interface",
-   "version": "1.2"
-  }
- },
- "profiles": {
-  "ego_input": {
-   "at": "apps/object_tracker/profiles.lua:9",
-   "backlog": 10,
-   "delivery": "queue",
-   "hold": 1,
-   "name": "ego_input",
-   "node": "profile",
-   "on": "Chassis.wheel_speeds",
-   "read": "*"
-  },
-  "ground_input": {
-   "at": "apps/ground_filter/profiles.lua:2",
-   "delivery": "latest",
-   "hold": 1,
-   "max_age": "150ms",
-   "name": "ground_input",
-   "node": "profile",
-   "on": "Lidar.points",
-   "read": [
-    "stamp",
-    "points[].position.z",
-    "points[].valid"
-   ],
-   "wake": "on_data"
-  },
-  "health_writer": {
-   "after": "scan_writer",
-   "at": "apps/lidar_driver/profiles.lua:9",
-   "name": "health_writer",
-   "node": "profile",
-   "on": "Lidar.points",
-   "read": [
-    "points[].ring",
-    "points[].valid"
-   ],
-   "write": [
-    "blocked",
-    "quality"
-   ]
-  },
-  "record_points": {
-   "at": "apps/recorder/profiles.lua:2",
-   "backlog": 4,
-   "delivery": "queue",
-   "hold": 1,
-   "name": "record_points",
-   "node": "profile",
-   "on": "Lidar.points",
-   "read": "*"
-  },
+ "publishers": {
   "scan_writer": {
-   "at": "apps/lidar_driver/profiles.lua:3",
+   "at": "apps/lidar_driver/io.lua:3",
+   "channel": "lidar.points",
    "name": "scan_writer",
-   "node": "profile",
-   "on": "Lidar.points",
-   "working": 2,
-   "write": [
-    "stamp",
-    "frame",
-    "points"
-   ]
-  },
-  "status_input": {
-   "at": "apps/object_tracker/profiles.lua:15",
-   "name": "status_input",
-   "node": "profile",
-   "on": "Lidar.status",
-   "read": [
-    "mode"
-   ]
+   "node": "publisher"
   },
   "status_writer": {
-   "at": "apps/lidar_driver/profiles.lua:16",
+   "at": "apps/lidar_driver/io.lua:4",
+   "channel": "lidar.status",
    "name": "status_writer",
-   "node": "profile",
-   "on": "Lidar.status",
-   "write": "*"
-  },
-  "tracker_input": {
-   "at": "apps/object_tracker/profiles.lua:2",
-   "delivery": "latest",
-   "hold": 2,
-   "max_age": "150ms",
-   "name": "tracker_input",
-   "node": "profile",
-   "on": "Lidar.points",
-   "read": [
-    "stamp",
-    "points[].position",
-    "points[].intensity",
-    "points[].valid",
-    "quality"
-   ]
+   "node": "publisher"
   },
   "wheel_writer": {
-   "at": "apps/chassis_gateway/profiles.lua:2",
+   "at": "apps/chassis_gateway/io.lua:2",
+   "channel": "chassis.wheel_speeds",
    "name": "wheel_writer",
-   "node": "profile",
-   "on": "Chassis.wheel_speeds",
-   "write": "*"
+   "node": "publisher"
   }
  },
  "records": {
@@ -795,6 +673,81 @@
    "of": {
     "record": "perception.PointCloud"
    }
+  }
+ },
+ "subscribers": {
+  "ego_input": {
+   "at": "apps/object_tracker/io.lua:9",
+   "backlog": 10,
+   "channel": "chassis.wheel_speeds",
+   "delivery": "queue",
+   "hold": 1,
+   "name": "ego_input",
+   "node": "subscriber"
+  },
+  "ground_input": {
+   "at": "apps/ground_filter/io.lua:2",
+   "channel": "lidar.points",
+   "delivery": "latest",
+   "hold": 1,
+   "max_age": "150ms",
+   "name": "ground_input",
+   "node": "subscriber",
+   "read": [
+    "stamp",
+    "points[].position.z",
+    "points[].valid"
+   ],
+   "wake": "on_data"
+  },
+  "record_points": {
+   "at": "apps/recorder/io.lua:2",
+   "backlog": 4,
+   "channel": "lidar.points",
+   "delivery": "queue",
+   "hold": 1,
+   "name": "record_points",
+   "node": "subscriber"
+  },
+  "status_input": {
+   "at": "apps/object_tracker/io.lua:14",
+   "channel": "lidar.status",
+   "name": "status_input",
+   "node": "subscriber",
+   "read": [
+    "mode"
+   ]
+  },
+  "tracker_input": {
+   "at": "apps/object_tracker/io.lua:2",
+   "channel": "lidar.points",
+   "delivery": "latest",
+   "hold": 2,
+   "max_age": "150ms",
+   "name": "tracker_input",
+   "node": "subscriber",
+   "read": [
+    "stamp",
+    "points[].position",
+    "points[].intensity",
+    "points[].valid",
+    "quality"
+   ]
+  }
+ },
+ "transports": {
+  "shm": {
+   "at": "platform/transports.lua:3",
+   "kind": "zec_direct",
+   "name": "shm",
+   "node": "transport"
+  },
+  "shm_sealed": {
+   "at": "platform/transports.lua:4",
+   "kind": "zec_direct",
+   "name": "shm_sealed",
+   "node": "transport",
+   "seal": true
   }
  }
 }

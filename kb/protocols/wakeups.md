@@ -14,7 +14,7 @@ tags: [protocols, futex, wait]
 |---|---|
 | `sleeping = 1` | deliver the sample |
 | `fence(seq_cst)` | `fence(seq_cst)` |
-| still nothing to take, and still served? then futex-wait on `channel.wake` with the remaining timeout | for each delivered slot that allows wake-ups: if `sleeping`, bump `wake` and futex-wake |
+| still nothing to take, and still served? then futex-wait on `slot.wake` with the remaining timeout | for each delivered slot that allows wake-ups: if `sleeping`, bump `wake` and futex-wake |
 | `sleeping = 0` | |
 
 The paired fences ensure that either the publisher sees `sleeping`, or the subscriber sees the new sample before it
@@ -22,7 +22,7 @@ sleeps.
 
 ## Details
 - A subscriber asks for wake-ups with `Options::wakeups`; without them, `wait_for()` polls and yields.
-- `wait_for(timeout)` returns true when a sample is there, and false on timeout or once the channel will never
+- `wait_for(timeout)` returns true when a sample is there, and false on timeout or once the slot will never
   deliver again. It notices a publisher that stops while it waits.
 - The futex is not private (`FUTEX_PRIVATE_FLAG` is not set), so it works across processes and on the subscriber's
   read-only mapping.

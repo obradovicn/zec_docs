@@ -1,39 +1,41 @@
-deploy l3: 5 topics, 5 processes; pools 55.5 MB with a grant per slot (87.3 MB with one grant for all slots)
+deploy l3: 5 topics, 5 processes; pools 63.5 MB with a grant per slot (83.3 MB with one grant for all slots)
 
-/chassis/wheel_speeds  WheelSpeeds (natural), 64 B per buffer; event
-  publisher  chassis_gateway (B): wheel_writer; working 1
+/chassis/wheel_speeds  chassis.wheel_speeds, WheelSpeeds (natural), 64 B per buffer; event
+  publisher  chassis_gateway (B): wheel_writer; working 1; transport shm
   slot 0  object_tracker  B   queue hold 1 backlog 10     grant 11  in place
   Config     kSubscribers 1, kGrant 11, kRing 16, kWorking 1, kBufferSize 64, kIntegrity kB
   pool       12 buffers, 768 B with one grant for all slots; 12 buffers, 768 B with a grant per slot
 
-/lidar_front/points  PointCloud.columns, 1 982 976 B per buffer; event
-  publisher  lidar_driver (QM): scan_writer, then health_writer; working 2
+/lidar_front/points  lidar.points, PointCloud.columns, 1 982 976 B per buffer; event
+  publisher  lidar_driver (QM): scan_writer; working 1; transport shm
   slot 0  ground_filter   B   latest hold 1               grant 2   snapshot of 3 fields: 540 800 B per take (27%), 5.4 MB/s at 10Hz
   slot 1  object_tracker  B   latest hold 2               grant 3   snapshot of 5 fields: 1 851 520 B per take (93%), 18.5 MB/s at 10Hz
   slot 2  recorder        QM  queue hold 1 backlog 4      grant 5   in place
-  slot 3  spare           any latest hold 1               grant 2   in place up to QM, else snapshots
-  Config     kSubscribers 4, kGrant 5, kRing 8, kWorking 2, kBufferSize 1982976, kIntegrity kQM
-  pool       22 buffers, 43.6 MB with one grant for all slots; 14 buffers, 27.8 MB with a grant per slot
-  hint       object_tracker copies 93% of every sample: raise lidar_driver to ASIL B, or let tracker_input read fewer fields
+  slot 3  free                                            grant 5   for a later subscriber: in place up to QM, else snapshots
+  room       stated on the topic: slots = 4 (needed: 3)
+  Config     kSubscribers 4, kGrant 5, kRing 8, kWorking 1, kBufferSize 1982976, kIntegrity kQM
+  pool       21 buffers, 41.6 MB with one grant for all slots; 16 buffers, 31.7 MB with a grant per slot
+  hint       object_tracker copies 93% of every sample: raise lidar_driver to ASIL B, let tracker_input read fewer fields, or read in place (snapshot = false, on a transport that seals)
 
-/lidar_front/status  LidarStatus (natural), 64 B per buffer; field: the newest value is kept for late joiners
-  publisher  lidar_driver (QM): status_writer; working 1
+/lidar_front/status  lidar.status, LidarStatus (natural), 64 B per buffer; field: the current value is kept for late subscribers
+  publisher  lidar_driver (QM): status_writer; working 1; transport shm
   slot 0  object_tracker  B   latest hold 1               grant 2   snapshot of the whole sample: 12 B per take
   Config     kSubscribers 1, kGrant 2, kRing 2, kWorking 1, kBufferSize 64, kIntegrity kQM
   pool       4 buffers, 256 B with one grant for all slots; 4 buffers, 256 B with a grant per slot
 
-/lidar_rear/points  PointCloud.columns, 1 982 976 B per buffer; event
-  publisher  lidar_driver (QM): scan_writer, then health_writer; working 2
+/lidar_rear/points  lidar.points, PointCloud.columns, 1 982 976 B per buffer; event
+  publisher  lidar_driver (QM): scan_writer; working 1; transport shm
   slot 0  ground_filter   B   latest hold 1               grant 2   snapshot of 3 fields: 540 800 B per take (27%), 5.4 MB/s at 10Hz
   slot 1  object_tracker  B   latest hold 2               grant 3   snapshot of 5 fields: 1 851 520 B per take (93%), 18.5 MB/s at 10Hz
   slot 2  recorder        QM  queue hold 1 backlog 4      grant 5   in place
-  slot 3  spare           any latest hold 1               grant 2   in place up to QM, else snapshots
-  Config     kSubscribers 4, kGrant 5, kRing 8, kWorking 2, kBufferSize 1982976, kIntegrity kQM
-  pool       22 buffers, 43.6 MB with one grant for all slots; 14 buffers, 27.8 MB with a grant per slot
-  hint       object_tracker copies 93% of every sample: raise lidar_driver to ASIL B, or let tracker_input read fewer fields
+  slot 3  free                                            grant 5   for a later subscriber: in place up to QM, else snapshots
+  room       stated on the topic: slots = 4 (needed: 3)
+  Config     kSubscribers 4, kGrant 5, kRing 8, kWorking 1, kBufferSize 1982976, kIntegrity kQM
+  pool       21 buffers, 41.6 MB with one grant for all slots; 16 buffers, 31.7 MB with a grant per slot
+  hint       object_tracker copies 93% of every sample: raise lidar_driver to ASIL B, let tracker_input read fewer fields, or read in place (snapshot = false, on a transport that seals)
 
-/lidar_rear/status  LidarStatus (natural), 64 B per buffer; field: the newest value is kept for late joiners
-  publisher  lidar_driver (QM): status_writer; working 1
+/lidar_rear/status  lidar.status, LidarStatus (natural), 64 B per buffer; field: the current value is kept for late subscribers
+  publisher  lidar_driver (QM): status_writer; working 1; transport shm
   slot 0  object_tracker  B   latest hold 1               grant 2   snapshot of the whole sample: 12 B per take
   Config     kSubscribers 1, kGrant 2, kRing 2, kWorking 1, kBufferSize 64, kIntegrity kQM
   pool       4 buffers, 256 B with one grant for all slots; 4 buffers, 256 B with a grant per slot

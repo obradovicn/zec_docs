@@ -5,15 +5,19 @@
 == the model raises its maximum, the representation does not follow
    idl/perception/repr.lua:12: points: capacity 131072 is below the model's maximum 262144 (idl/perception/model.lua:18)
 == a typo in a read path
-   apps/object_tracker/profiles.lua:2: tracker_input reads "points[].postion": perception.PointCloud has no such field (did you mean points[].position?)
-== the health stage stops writing quality
-   apps/lidar_driver/profiles.lua:3: no profile writes "quality" of /lidar_front/points: subscribers would read what an earlier sample left there
-   apps/lidar_driver/profiles.lua:3: no profile writes "quality" of /lidar_rear/points: subscribers would read what an earlier sample left there
+   apps/object_tracker/io.lua:2: tracker_input reads "points[].postion": perception.PointCloud has no such field (did you mean points[].position?)
+== a subscriber connected to a topic of another channel
+   deploy/vehicle.lua:19: object_tracker: ego_input is a subscriber of chassis.wheel_speeds, and /lidar_front/points carries lidar.points
+   deploy/vehicle.lua:19: object_tracker: ego_input is a subscriber of chassis.wheel_speeds, and /lidar_rear/points carries lidar.points
+== more subscribers than the topic has slots
+   deploy/vehicle.lua:8: topic /lidar_front/points: slots = 2 is too small: 3 subscribers connect to it
+   deploy/vehicle.lua:8: topic /lidar_rear/points: slots = 2 is too small: 3 subscribers connect to it
+== the ASIL B filter reads the QM driver in place, unsealed
+   deploy/two_apps.lua:6: ground_filter (B) reads /lidar_front/points in place from lidar_driver (QM): the topic needs a transport that seals, such as shm_sealed
+== a misspelled seal
+   platform/transports.lua:4: transport shm_sealed has no option 'sael' (did you mean seal?)
 == two processes share a uid
    deploy/two_apps.lua:5: lidar_driver and ground_filter share uid 1201: an allow rule cannot tell them apart
-== a port bound to an instance of the wrong interface
-   deploy/vehicle.lua:17: object_tracker: ego_input needs an instance of chassis.Chassis, and lidar_front is not one
-   deploy/vehicle.lua:17: object_tracker: ego_input needs an instance of chassis.Chassis, and lidar_rear is not one
 == an unknown record name
    idl/perception/model.lua:9: unknown name 'Vec4'
 == an imported name with a typo

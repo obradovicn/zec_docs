@@ -96,20 +96,20 @@ D_POOL = ("<b>Pool</b>: <code>kPool</code> buffers of <code>kBufferSize</code> b
           "application writes here, through loans; subscribers read samples in place. Between processes "
           "subscribers map it read-only.")
 D_PBLOCK = ("<b>PublisherBlock</b>: the header (state, incarnation, integrity, type id, topic name) and, per "
-            "slot, a <code>Channel</code>: the status word, the wake word, the loss counters and the descriptor "
+            "slot, a <code>Slot</code>: the status word, the wake word, the loss counters and the descriptor "
             "table with its avail ring. Written by the publisher only.")
 D_SBLOCK = ("<b>SubscriberBlock</b>: written by one subscriber incarnation only: the epoch it joins and leaves "
             "with, the delivery it asks for, whether it may sleep, and the <i>used ring</i> through which it gives "
             "buffers back. The publisher checks everything it reads here against its own records.")
-D_MAILBOX = ("<b>Mailbox</b>: one 64-bit word per channel, the only object both sides write. With latest delivery "
+D_MAILBOX = ("<b>Mailbox</b>: one 64-bit word per slot, the only object both sides write. With latest delivery "
              "the publisher offers its newest sample here and the subscriber takes the offer by exchanging the "
              "word with 0. Unused with queue delivery.")
 D_PUB = ("<b>Publisher</b>: owns the pool and decides who gets which buffer. Its bookkeeping lives in its own "
          "memory, out of every subscriber's reach: the <code>BufferLedger</code> (free list, loans, holders of each "
-         "buffer), the <code>Membership</code> (phase and epoch of each slot) and one <code>ChannelTx</code> per slot "
+         "buffer), the <code>Membership</code> (phase and epoch of each slot) and one <code>SlotTx</code> per slot "
          "(ring, grant in use, sample numbers).")
 D_SUB = ("<b>Subscriber</b>: one incarnation in one slot. Its <code>RxRing</code> checks every descriptor before "
-         "use, its <code>Subscription</code> follows the channel's status word, and the samples it handed out are "
+         "use, its <code>Subscription</code> follows the slot's status word, and the samples it handed out are "
          "kept in a list, so that leaving waits until all are released.")
 
 MEMORY_CODE = ["lib:layout.objects", "api:zd::Layout"]
@@ -124,14 +124,14 @@ def _arrows_data_path():
               "The application writes the sample straight into the loaned buffer: the only copy is the one "
               "that produces the data.", ["lib:publisher.loan"]),
         arrow("a_post", "pub", "pblock", "write", "post descriptor",
-              "<code>publish()</code> fills a descriptor <code>{offset, length, flags, tag}</code> in the channel's "
+              "<code>publish()</code> fills a descriptor <code>{offset, length, flags, tag}</code> in the slot's "
               "table and advances the avail ring with a release store. The tag is the number of samples this "
               "subscriber missed before; the buffer's id stays in the publisher's own memory.",
-              ["lib:channel.deliver"]),
+              ["lib:slot.deliver"]),
         arrow("a_reap", "sblock", "pub", "read", "take returns",
               "<code>collect()</code> and <code>loan()</code> read the subscriber's used ring and check each "
-              "returned descriptor against what this channel holds. Garbage cuts off this channel only.",
-              ["lib:channel.collect_returns", "lib:tx.reap"]),
+              "returned descriptor against what this slot holds. Garbage cuts off this slot only.",
+              ["lib:slot.collect_returns", "lib:tx.reap"]),
         arrow("a_desc", "pblock", "sub", "read", "next descriptor",
               "<code>take()</code> reads the avail index (acquire), then the descriptor, and accepts it only if "
               "it names one whole buffer of the pool.", ["lib:subscriber.take_raw", "lib:rx.take"]),
@@ -167,10 +167,10 @@ def threads(pub_label="publisher thread", sub_label="subscriber thread", memory=
                   "The application's publishing code: it borrows a buffer with <code>loan()</code>, writes the "
                   "sample into it and hands it over with <code>publish()</code>.", sub="loan · write · publish"),
             block("pub", "Publisher<Cfg>", 30, 200, 188, 160, "lib", D_PUB, ["api:zd::Publisher"],
-                  sub="ledger · membership · channels"),
+                  sub="ledger · membership · slots"),
             block("pool", "Pool", 374, 58, 192, 64, "pubmem", D_POOL, ["api:zd::Layout::Pool"],
                   sub="kPool × kBufferSize bytes"),
-            block("pblock", "PublisherBlock", 374, 140, 192, 64, "pubmem", D_PBLOCK, ["api:zd::Layout::Channel"],
+            block("pblock", "PublisherBlock", 374, 140, 192, 64, "pubmem", D_PBLOCK, ["api:zd::Layout::Slot"],
                   sub="header · status · descriptors"),
             block("sblock", "SubscriberBlock", 374, 222, 192, 64, "submem", D_SBLOCK,
                   ["api:zd::Layout::SubscriberBlock"], sub="epochs · sleeping · used ring"),
@@ -218,7 +218,7 @@ def processes():
     patch(m, "pool", d=D_POOL + " Mapped read-write by the publisher, read-only by every subscriber.")
     patch(m, "pblock", d=D_PBLOCK + " Mapped read-only by every subscriber.")
     patch(m, "sblock", d=D_SBLOCK + " Created by the subscriber process; the publisher maps it read-only.")
-    patch(m, "mailbox", d=D_MAILBOX + " Created by the server for this one channel, mapped read-write by both.")
+    patch(m, "mailbox", d=D_MAILBOX + " Created by the server for this one slot, mapped read-write by both.")
     add(m,
         block("server", "TopicServer<Cfg>", 24, 370, 210, 86, "lib",
               "The publisher side of the rendezvous: the sealed memfds, the listening socket, and per slot the "
@@ -247,7 +247,7 @@ def processes():
               fp=0.3, tp=0.3),
         arrow("a_welcome", "server", "sock", "signal", "Welcome + 3 fds",
               "<code>Welcome</code> carries the slot and the epoch, and three descriptors: the publisher's block and "
-              "pool, read-only, and the channel's mailbox, read-write.", ["lib:server.welcome"], fp=0.75, tp=0.75),
+              "pool, read-only, and the slot's mailbox, read-write.", ["lib:server.welcome"], fp=0.75, tp=0.75),
         arrow("a_fds", "sock", "client", "signal", "map block · pool · mailbox",
               "The client maps the three objects (checking that they are sealed and large enough) and constructs "
               "the <code>Subscriber</code> with the slot and epoch of the <code>Welcome</code>.",

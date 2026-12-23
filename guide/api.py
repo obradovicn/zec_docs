@@ -27,10 +27,10 @@ UNITS = [
 The library fills in defaults and checks every rule once, in <code>Traits&lt;Cfg&gt;</code>; a Config that breaks a rule does not compile.</p>
 <table class="compact">
 <tr><th>Member</th><th>Required</th><th>Meaning</th></tr>
-<tr><td><code>kSubscribers</code></td><td>yes</td><td>channel slots, 1 to 32</td></tr>
+<tr><td><code>kSubscribers</code></td><td>yes</td><td>slots, 1 to 32</td></tr>
 <tr><td><code>kGrant</code></td><td>yes</td><td>samples one subscriber may hold at once, at least 1</td></tr>
 <tr><td><code>kWorking</code></td><td>yes</td><td>loans the publishing application may hold at once, at least 1</td></tr>
-<tr><td><code>kRing</code></td><td>yes</td><td>descriptors per channel: a power of two, at least <code>kGrant</code></td></tr>
+<tr><td><code>kRing</code></td><td>yes</td><td>descriptors per slot: a power of two, at least <code>kGrant</code></td></tr>
 <tr><td><code>kBufferSize</code></td><td>yes</td><td>bytes per buffer: a multiple of the cache line (of the page size with <code>kSealPublished</code>)</td></tr>
 <tr><td><code>kPool</code></td><td>no</td><td>buffers in the pool; default: the isolation minimum <code>kSubscribers × kGrant + kWorking</code></td></tr>
 <tr><td><code>kIntegrity</code></td><td>no</td><td>the <code>Integrity</code> the publisher process is developed to; default <code>kQM</code></td></tr>
@@ -44,10 +44,10 @@ The library fills in defaults and checks every rule once, in <code>Traits&lt;Cfg
   E("zd::Integrity", "The integrity level a publisher process is developed to: QM or ASIL A to D. The publisher declares it in its Config (<code>kIntegrity</code>); a subscriber that requires more (<code>Subscriber::Options::zero_copy_integrity</code>) may read the topic only through checked private copies.",
     values={"kQM": "quality managed, no ASIL", "kA": "ASIL A", "kB": "ASIL B", "kC": "ASIL C", "kD": "ASIL D"}),
   E("zd::Traits", "The Config with its defaults filled in and every rule checked with <code>static_assert</code>. Every class that takes a Config instantiates it, so a broken Config fails at the first use.", [
-    ("kSubscribers", "<code>Cfg::kSubscribers</code>: channel slots, 1 to 32 (a <code>Mask</code> has 32 bits)."),
+    ("kSubscribers", "<code>Cfg::kSubscribers</code>: slots, 1 to 32 (a <code>Mask</code> has 32 bits)."),
     ("kGrant", "<code>Cfg::kGrant</code>: descriptors one subscriber may hold at once: posted, offered, taken, or returned but not yet collected."),
     ("kWorking", "<code>Cfg::kWorking</code>: loans the publishing application may hold at once."),
-    ("kRing", "<code>Cfg::kRing</code>: descriptors per channel, a power of two of at most 32768 and at least <code>kGrant</code>."),
+    ("kRing", "<code>Cfg::kRing</code>: descriptors per slot, a power of two of at most 32768 and at least <code>kGrant</code>."),
     ("kBufferSize", "<code>Cfg::kBufferSize</code>: bytes per buffer, a multiple of <code>kBufferAlign</code>."),
     ("kPool", "Buffers in the pool: <code>Cfg::kPool</code>, or the isolation minimum. Buffer ids are 16 bit, so fewer than 65535."),
     ("kIntegrity", "<code>Cfg::kIntegrity</code>, or <code>Integrity::kQM</code>."),
@@ -55,7 +55,7 @@ The library fills in defaults and checks every rule once, in <code>Traits&lt;Cfg
     ("kBufferAlign", "Alignment of each buffer: the page size with <code>kSealPublished</code> (single buffers can then be protected), else the cache line."),
     ("kIsolationMinimum", "<code>kSubscribers × kGrant + kWorking</code>: every subscriber's whole grant plus every loan the application may hold. When the application asks for a loan it holds fewer than <code>kWorking</code>, so the publisher finds a free buffer whatever the subscribers hold. No subscriber can then cost another one, or the publisher, a buffer."),
     ("kIsolated", "<code>kPool ≥ kIsolationMinimum</code>. A Config below the minimum does not compile unless it sets <code>kOvercommit = true</code>."),
-    ("kReapBatch", "<code>min(kGrant, 8)</code>: <code>loan()</code> takes a channel's returns back once it holds this many descriptors, one cache line of used-ring entries per look, so the subscriber's writes stay off the publisher's hot path."),
+    ("kReapBatch", "<code>min(kGrant, 8)</code>: <code>loan()</code> takes a slot's returns back once it holds this many descriptors, one cache line of used-ring entries per look, so the subscriber's writes stay off the publisher's hot path."),
   ]),
   E("zd::kTopicCapacity", "Bytes a topic name may occupy, the terminating NUL included: names have at most 95 characters."),
   E("zd::TopicNameError", "Why <code>check_topic_name()</code> rejects a name.", values={
@@ -94,20 +94,20 @@ A Publisher and its Loans belong to one thread at a time.</p>""", [
     (["Block", "Pool", "SubscriberBlock", "Mailbox"], "The <code>Layout&lt;Cfg&gt;</code> objects it works with."),
     ("kSlots", "<code>Traits&lt;Cfg&gt;::kSubscribers</code>."),
     ("kEveryone", "The mask of all slots: the default address of <code>publish()</code>."),
-    ("Publisher", "Checks the tags of its objects, takes the next incarnation number from the block's header, closes every channel (epochs continue from the previous publisher), and puts every buffer on the free list. When an object is not what the layout expects, <code>ok()</code> is <code>false</code> and every call does nothing."),
-    ("~Publisher", "Marks the block closed and every serving channel stopped, then wakes sleeping subscribers: they take what was delivered, then see <code>kPublisherGone</code>. Destroy the publisher before the rendezvous whose objects it uses."),
+    ("Publisher", "Checks the tags of its objects, takes the next incarnation number from the block's header, closes every slot (epochs continue from the previous publisher), and puts every buffer on the free list. When an object is not what the layout expects, <code>ok()</code> is <code>false</code> and every call does nothing."),
+    ("~Publisher", "Marks the block closed and every serving slot stopped, then wakes sleeping subscribers: they take what was delivered, then see <code>kPublisherGone</code>. Destroy the publisher before the rendezvous whose objects it uses."),
     ("ok", "<code>false</code> when its objects were refused at construction."),
     ("loan", "A writable buffer of the pool, or an empty <code>Loan</code> when <code>kWorking</code> loans are already out (misuse) or the pool is empty, which only an overcommitted pool can be. Also serves the rendezvous and takes returns back in batches of <code>kReapBatch</code>."),
     ("publish", "Hands <code>size</code> bytes of the loan to every subscriber in <code>to</code> that is serving and has grant left, and wakes those that sleep. Consumes the loan unless the call is refused: an empty or foreign loan, or a size of 0 or more than <code>kBufferSize</code>."),
-    ("collect", "Serves the rendezvous, takes back everything subscribers returned, admits subscribers that joined, and closes channels whose subscriber left. <code>loan()</code> does the same, but takes returns only in batches. Call it to bring the statistics up to date and, when publishing rarely, now and then so that joins and leaves are served."),
+    ("collect", "Serves the rendezvous, takes back everything subscribers returned, admits subscribers that joined, and closes slots whose subscriber left. <code>loan()</code> does the same, but takes returns only in batches. Call it to bring the statistics up to date and, when publishing rarely, now and then so that joins and leaves are served."),
     ("attach", "Attaches a fresh subscriber incarnation to a free slot: its own block (read-only for the publisher) and the pair's mailbox, both freshly constructed. Returns the epoch the subscriber must quote to join, or 0 when the slot is taken or an object is not what it should be. Called by a rendezvous."),
     ("reset", "Closes a slot whose incarnation is proven gone, and takes back everything it held. A proof for another epoch is ignored. Returns whether the slot was reset."),
     ("slot_free", "No incarnation is attached to the slot (closed or faulted): <code>attach()</code> may use it."),
-    ("phase", "The slot's <code>ChannelPhase</code>."),
+    ("phase", "The slot's <code>SlotPhase</code>."),
     ("epoch", "The epoch of the slot's current or last incarnation."),
     ("delivery", "The delivery the slot's subscriber asked for when it joined."),
     ("held", "Descriptors the slot's subscriber holds: posted, offered, taken, or returned but not yet collected. Exact after <code>collect()</code>."),
-    ("stats", "The slot's <code>ChannelStats</code>."),
+    ("stats", "The slot's <code>SlotStats</code>."),
     ("serving", "Mask of the slots whose subscriber is joined and served."),
     ("free_buffers", "Buffers on the free list."),
     ("loans_out", "Loans the application holds."),
@@ -132,7 +132,7 @@ A Publisher and its Loans belong to one thread at a time.</p>""", [
     ("capacity", "<code>kBufferSize</code>."),
     ("cancel", "Gives the buffer back unpublished; the loan becomes empty."),
   ]),
-  E("zd::ChannelStats", "What the publisher counted for one slot (<code>Publisher::stats()</code>). The first five restart with every incarnation; the last two count over the slot's life.", [
+  E("zd::SlotStats", "What the publisher counted for one slot (<code>Publisher::stats()</code>). The first five restart with every incarnation; the last two count over the slot's life.", [
     ("offered", "samples addressed to the subscriber"),
     ("delivered", "of these, posted to it or offered in its mailbox"),
     ("dropped", "not delivered because it held its whole grant"),
@@ -144,7 +144,7 @@ A Publisher and its Loans belong to one thread at a time.</p>""", [
  ]),
 
  ("subscribing", "Subscribing", "communication/subscriber.hpp", """
-<p>A <code>Subscriber</code> is one subscriber incarnation of one channel. It reads samples in place, through the publisher's read-only pool, and gives them back
+<p>A <code>Subscriber</code> is one subscriber incarnation of one slot. It reads samples in place, through the publisher's read-only pool, and gives them back
 through a ring that only it writes. A Subscriber and its Samples belong to one thread at a time. Normally made by a rendezvous:
 <code>LocalDomain::subscribe()</code> or <code>TopicClient</code>.</p>""", [
   E("zd::SubscriberStats", "What a subscriber counted itself (<code>Subscriber::stats()</code>).", [
@@ -153,7 +153,7 @@ through a ring that only it writes. A Subscriber and its Samples belong to one t
     ("bad_descriptors", "descriptors that named no whole buffer: given back unread"),
     ("out_of_order", "sample numbers that did not increase"),
   ]),
-  E("zd::ChannelCounters", "What the publisher counted for this channel, read from its block (<code>Subscriber::counters()</code>). Losses after the last sample taken show up here before they show up in <code>skipped</code>.", [
+  E("zd::SlotCounters", "What the publisher counted for this slot, read from its block (<code>Subscriber::counters()</code>). Losses after the last sample taken show up here before they show up in <code>skipped</code>.", [
     ("dropped", "samples not delivered because the grant was full"),
     ("superseded", "latest delivery: offers replaced before they were taken"),
   ]),
@@ -161,15 +161,15 @@ through a ring that only it writes. A Subscriber and its Samples belong to one t
     ("size", "bytes of the sample; may exceed what fit into the destination"),
     ("seq", "the sample's number"), ("skipped", "samples missed right before it"),
   ]),
-  E("zd::Subscriber", "One subscriber incarnation of one channel. Not copyable; one thread at a time.", [
+  E("zd::Subscriber", "One subscriber incarnation of one slot. Not copyable; one thread at a time.", [
     (["Block", "Pool", "SubscriberBlock", "Mailbox"], "The <code>Layout&lt;Cfg&gt;</code> objects it works with."),
     ("Subscriber", "Checks its objects, announces its delivery and wake-up wishes in its own block, and joins as soon as the publisher is there: a subscriber may start first. When an object is wrong, or the rendezvous set <code>Wiring::refusal</code>, <code>state()</code> is <code>kRefused</code>."),
     ("~Subscriber", "Empties its live Samples (their buffers stay with this incarnation until it leaves), announces the leave, and tells the rendezvous."),
-    ("take", "Queue delivery: the next sample in order. Latest delivery: the newest. Read in place; the buffer goes back when the <code>Sample</code> is destroyed or released. Empty when nothing waits, when the channel does not serve (it re-reads the lifecycle then), or when zero copy is forbidden for this publisher (misuse)."),
+    ("take", "Queue delivery: the next sample in order. Latest delivery: the newest. Read in place; the buffer goes back when the <code>Sample</code> is destroyed or released. Empty when nothing waits, when the slot does not serve (it re-reads the lifecycle then), or when zero copy is forbidden for this publisher (misuse)."),
     ("take_copy", "Copies the next (queue) or newest (latest) sample into private memory and gives the buffer back at once. Allowed for every publisher integrity: check the copy, which the publisher can no longer change."),
-    ("has_sample", "The channel serves and a delivered sample waits."),
-    ("wait_for", "Blocks until a sample waits, at most <code>timeout</code>. Sleeps on a futex when joined with <code>Options::wakeups</code>, polls otherwise. <code>false</code> when the time ran out or the channel will never deliver again (see <code>state()</code>)."),
-    ("leave", "Leaves the channel. Deferred until every <code>Sample</code> is released, so that no sample changes while it is still read."),
+    ("has_sample", "The slot serves and a delivered sample waits."),
+    ("wait_for", "Blocks until a sample waits, at most <code>timeout</code>. Sleeps on a futex when joined with <code>Options::wakeups</code>, polls otherwise. <code>false</code> when the time ran out or the slot will never deliver again (see <code>state()</code>)."),
+    ("leave", "Leaves the slot. Deferred until every <code>Sample</code> is released, so that no sample changes while it is still read."),
     ("refresh", "Re-reads the lifecycle words and returns the new state. <code>take()</code> does this whenever it finds nothing."),
     ("state", "The <code>SubscriberState</code>."),
     ("refusal", "Why the join was refused, when <code>state()</code> is <code>kRefused</code>."),
@@ -180,7 +180,7 @@ through a ring that only it writes. A Subscriber and its Samples belong to one t
     ("stats", "Its <code>SubscriberStats</code>."),
     ("refused_releases", "Releases its ring refused: a descriptor given back twice, or one it did not hold."),
     ("misuse", "Its <code>MisuseLog</code>."),
-    ("counters", "The publisher's <code>ChannelCounters</code> for this channel."),
+    ("counters", "The publisher's <code>SlotCounters</code> for this slot."),
   ]),
   E("zd::Subscriber::Wiring", "The objects of one subscriber incarnation, as a rendezvous hands them over.", [
     ("block", "the publisher's block, read-only"), ("pool", "the pool, read-only"),
@@ -203,7 +203,7 @@ through a ring that only it writes. A Subscriber and its Samples belong to one t
     ("operator=", "Move assignment: releases what the target held, then takes over the source."),
     ("~Sample", "Releases the buffer."), ("operator bool", "<code>true</code> while it holds a buffer."),
     ("data", "The sample's first byte, in the publisher's buffer, read-only."), ("size", "The sample's size in bytes."),
-    ("seq", "The sample's number on this channel, from 1."), ("skipped", "Samples this subscriber missed right before this one."),
+    ("seq", "The sample's number on this slot, from 1."), ("skipped", "Samples this subscriber missed right before this one."),
     ("release", "Gives the buffer back now; the Sample becomes empty."),
   ]),
   E("zd::Subscriber::Sample::Key", "Passkey: only a <code>Subscriber</code> can make Samples."),
@@ -363,7 +363,7 @@ generates it from IDL (see <a href="#idl">IDL</a>), or you write it by hand:</p>
     ("pending", "Cheap: asked on every <code>collect()</code>. <code>true</code> when <code>serve()</code> has work."),
     ("serve", "Attaches waiting incarnations (<code>Publisher::attach()</code>) and resets slots proven gone (<code>Publisher::reset()</code>)."),
   ]),
-  E("zd::ProofOfDeath", "Proof that a subscriber incarnation can no longer touch its channel. Only with it does <code>Publisher::reset()</code> take back what that incarnation held: taking buffers from a subscriber that is merely slow would change data under it.", [
+  E("zd::ProofOfDeath", "Proof that a subscriber incarnation can no longer touch its slot. Only with it does <code>Publisher::reset()</code> take back what that incarnation held: taking buffers from a subscriber that is merely slow would change data under it.", [
     ("slot", "The slot."), ("epoch", "The incarnation's epoch."),
     ("from_pidfd", "Verifiable: a proof when the pidfd is readable, which it becomes once its process has exited."),
     ("unverified", "The caller vouches for it, for example after joining the thread that ran the subscriber. A wrong claim harms that subscriber."),
@@ -377,7 +377,7 @@ generates it from IDL (see <a href="#idl">IDL</a>), or you write it by hand:</p>
 <tr><td><code>PublisherBlock</code></td><td>the publisher</td><td>every subscriber</td></tr>
 <tr><td><code>Pool</code></td><td>the publisher</td><td>every subscriber</td></tr>
 <tr><td><code>SubscriberBlock</code></td><td>one subscriber incarnation</td><td>the publisher</td></tr>
-<tr><td><code>Mailbox</code></td><td colspan="2">the publisher and the subscriber of one channel: the publisher stores an offer into the empty word, either side takes it with an exchange</td></tr>
+<tr><td><code>Mailbox</code></td><td colspan="2">the publisher and the subscriber of one slot: the publisher stores an offer into the empty word, either side takes it with an exchange</td></tr>
 </table>
 <p>No object contains a pointer: descriptors carry offsets into the pool, so every party may map every object at a different address.</p>""", [
   E("zd::Layout", "The shared objects of a topic with Config <code>Cfg</code>, and how to construct and check them.", [
@@ -400,8 +400,8 @@ generates it from IDL (see <a href="#idl">IDL</a>), or you write it by hand:</p>
     ("integrity", "the <code>Integrity</code> the publisher declares"), ("reserved", "0"),
     ("type_id", "what the samples are; 0: untyped"), ("topic", "the topic name, NUL-terminated"),
   ]),
-  E("zd::Layout::Channel", "The words of one channel, in the publisher's block. Written by the publisher only.", [
-    ("status", "the lifecycle: <code>(epoch &lt;&lt; 32) | ChannelPhase</code>; a subscriber checks both with one load"),
+  E("zd::Layout::Slot", "The words of one slot, in the publisher's block. Written by the publisher only.", [
+    ("status", "the lifecycle: <code>(epoch &lt;&lt; 32) | SlotPhase</code>; a subscriber checks both with one load"),
     ("wake", "futex word: bumped to wake the subscriber when it sleeps in <code>wait_for()</code>"),
     ("dropped", "samples not delivered because the grant was full"),
     ("superseded", "latest delivery: offers replaced before they were taken"),
@@ -410,7 +410,7 @@ generates it from IDL (see <a href="#idl">IDL</a>), or you write it by hand:</p>
     ("seq", "exact sample numbers, used only behind a <code>kLongGap</code> tag"),
   ]),
   E("zd::Layout::PublisherBlock", "Written by the publisher, mapped read-only by every subscriber.", [
-    ("tag", "its tag"), ("header", "the publisher's identity"), ("channel", "one <code>Channel</code> per slot"),
+    ("tag", "its tag"), ("header", "the publisher's identity"), ("slots", "one <code>Slot</code> for each subscriber"),
   ]),
   E("zd::Layout::Buffer", "One sample buffer, aligned to <code>kBufferAlign</code>.", [("bytes", "<code>kBufferSize</code> bytes")]),
   E("zd::Layout::Pool", "The sample buffers. Written by the publisher, mapped read-only by every subscriber.", [
@@ -422,22 +422,22 @@ generates it from IDL (see <a href="#idl">IDL</a>), or you write it by hand:</p>
     ("delivery", "the <code>Delivery</code> it asks for"), ("wakeups", "1: it may sleep in <code>wait_for()</code>"),
     ("sleeping", "1 while it is about to sleep or sleeps"), ("used", "the descriptors it gives back, in the order it releases them"),
   ]),
-  E("zd::Layout::Mailbox", "Shared by the publisher and the subscriber of one channel; latest delivery hands samples over here.", [
-    ("tag", "its tag"), ("slot", "0 when empty, else <code>(sample number &lt;&lt; 16) | descriptor</code>"),
+  E("zd::Layout::Mailbox", "Shared by the publisher and the subscriber of one slot; latest delivery hands samples over here.", [
+    ("tag", "its tag"), ("offer", "0 when empty, else <code>(sample number &lt;&lt; 16) | descriptor</code>"),
   ]),
   E("zd::kMagic", "<code>\"ZDV2\"</code>: the first word of every tag."),
   E("zd::kLayoutVersion", "Bumped whenever the shared layout changes on purpose."),
-  E("zd::kLongGap", "<code>0xFFFF</code>: a descriptor tag that means \"read the exact sample number from <code>Channel::seq</code>\". Smaller tags are the number of samples missed right before this one."),
+  E("zd::kLongGap", "<code>0xFFFF</code>: a descriptor tag that means \"read the exact sample number from <code>Slot::seq</code>\". Smaller tags are the number of samples missed right before this one."),
   E("zd::ObjectKind", "Which object a tag belongs to.", values={
     "kPublisherBlock": "a <code>PublisherBlock</code>", "kPool": "a <code>Pool</code>",
     "kSubscriberBlock": "a <code>SubscriberBlock</code>", "kMailbox": "a <code>Mailbox</code>"}),
   E("zd::BlockState", "The publisher's lifecycle as subscribers see it (<code>Header::state</code>).", values={
     "kInitialising": "the constructor runs", "kReady": "everything is set", "kClosed": "the publisher was destroyed"}),
-  E("zd::ChannelPhase", "A channel's lifecycle as subscribers see it (<code>Publisher::phase()</code>).", values={
+  E("zd::SlotPhase", "A slot's lifecycle as subscribers see it (<code>Publisher::phase()</code>).", values={
     "kClosed": "no subscriber incarnation attached", "kOpen": "attached; waiting for the subscriber to join",
     "kServing": "joined: samples flow", "kFaulted": "the subscriber broke the protocol and was cut off",
     "kStopped": "the publisher stopped while serving: what it delivered stays valid, nothing new comes"}),
-  E("zd::channel_status", "Packs an epoch and a phase into a channel's status word."),
+  E("zd::slot_status", "Packs an epoch and a phase into a slot's status word."),
   E("zd::status_epoch", "The epoch of a status word."),
   E("zd::pack_offer", "Packs a descriptor and a sample number into a mailbox word."),
   E("zd::offer_desc", "The descriptor of a mailbox word."),
@@ -501,21 +501,21 @@ writing, though: whoever holds a descriptor can open the object anew through <co
 # Public headers: everything they declare at public scope is API, except these internal classes.
 PUBLIC_HEADERS = """
 core/types.hpp direct/common/basics.hpp direct/common/hash.hpp direct/common/misuse.hpp
-direct/communication/channel_tx.hpp direct/communication/publisher.hpp direct/communication/subscriber.hpp
+direct/communication/slot_tx.hpp direct/communication/publisher.hpp direct/communication/subscriber.hpp
 direct/config/config.hpp direct/config/topic_name.hpp direct/config/traits.hpp
 direct/control/proof_of_death.hpp direct/control/rendezvous.hpp direct/control/subscriber_state.hpp
 direct/memory/arena.hpp direct/memory/checked_load.hpp direct/memory/layout.hpp direct/memory/words.hpp
 direct/posix/memfd.hpp direct/rendezvous/handshake.hpp direct/rendezvous/local_domain.hpp
 direct/rendezvous/topic_client.hpp direct/rendezvous/topic_server.hpp direct/typed/typed.hpp
 """.split()
-INTERNAL_CLASSES = {"zc::direct::ChannelTx"}
+INTERNAL_CLASSES = {"zc::direct::SlotTx"}
 
 # Headers that only the library uses; listed in the reference so that readers know what they are.
 INTERNAL_HEADERS = [
- ("direct/communication/tx_ring.hpp", "TxRing: the publisher's half of a channel's split ring"),
+ ("direct/communication/tx_ring.hpp", "TxRing: the publisher's half of a slot's split ring"),
  ("direct/communication/rx_ring.hpp", "RxRing: the subscriber's half, which checks everything it reads"),
  ("direct/communication/buffer_ledger.hpp", "BufferLedger: whether each buffer is free, loaned or held"),
- ("direct/communication/channel_tx.hpp", "ChannelTx: one channel's delivery (ChannelStats there is public)"),
+ ("direct/communication/slot_tx.hpp", "SlotTx: one slot's delivery (SlotStats there is public)"),
  ("direct/communication/wake_protocol.hpp", "WakeProtocol: the futex sleep and wake halves of wait_for()"),
  ("direct/control/membership.hpp", "Membership: slot phases, epochs and status words, publisher side"),
  ("direct/control/subscription.hpp", "Subscription: meet, join, refresh and leave, subscriber side"),

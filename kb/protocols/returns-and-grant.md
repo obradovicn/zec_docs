@@ -6,25 +6,25 @@ tags: [protocols, ring, grant, buffers]
 # Returns and grant
 
 > **In one line:** a subscriber returns every buffer through its own used ring, the publisher collects returns in
-> batches, and `held` counts everything a channel has out, up to `kGrant`.
+> batches, and `held` counts everything a slot has out, up to `kGrant`.
 
 ## The way back
 1. `~Sample()` or `Sample::release()` calls `Subscriber::release()`, which calls `RxRing::give_back()`. That checks
    the id against the subscriber's own set of held ids, refusing and counting double or foreign releases, and
    release-stores it into the subscriber's used ring.
 2. `TxRing::reap()` accepts only ids that are out: exposed (queue) or prepared (latest offer). Anything else faults
-   that channel.
-3. `ChannelTx::collect_returns()` does `held − 1` for each return, clears its offer record if the returned id is the
+   that slot.
+3. `SlotTx::collect_returns()` does `held − 1` for each return, clears its offer record if the returned id is the
    current offer, and calls `BufferLedger::drop_holder()`.
 4. A buffer returns to the back of the FIFO free list when its last holder has dropped it.
 
 **When the publisher collects:**
-- `loan()` collects a channel only once it has `kReapBatch = min(kGrant, 8)` out;
+- `loan()` collects a slot only once it has `kReapBatch = min(kGrant, 8)` out;
 - `collect()` collects everything;
 - `room()` collects when the grant looks full.
 
 ## What `held` counts
-Posted, offered, taken, and returned but not yet collected, per channel, at most `kGrant`.
+Posted, offered, taken, and returned but not yet collected, per slot, at most `kGrant`.
 - **Queue:** a full grant means the sample is dropped for that subscriber (`dropped` + 1).
 - **Latest:** each publish first withdraws an untaken offer (`held − 1`, `superseded` + 1), then offers the new
   sample if `room()` allows (`held + 1`). Holding a taken sample therefore uses one unit of grant, and an offer
@@ -49,7 +49,7 @@ The pool has at least `kSubscribers × kGrant + kWorking` buffers, the isolation
 holds its whole grant, the application still finds `kWorking` free buffers.
 
 ## Evidence
-- [`communication/channel_tx.hpp`](https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp)
+- [`communication/slot_tx.hpp`](https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp)
   (`collect_returns`, `room`, `offer_latest`),
   [`communication/buffer_ledger.hpp`](https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp).
 - Tests: `direct_a_subscriber_holding_its_grant_costs_nobody_else`, `latest_respects_the_grant_and_resumes_after_a_release`,

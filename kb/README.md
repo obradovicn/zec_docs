@@ -36,7 +36,7 @@ need. The generated documentation next to it stays the reference for the API and
 | [Working on the project](project/README.md) | repository layout, build and tests, documentation generators, use cases, conventions |
 
 Across all areas:
-- [Glossary](glossary.md): slot, channel, grant, held, epoch, incarnation, offer and the other terms.
+- [Glossary](glossary.md): slot, grant, held, epoch, incarnation, offer and the other terms.
 - [Decisions](decisions.md): every design decision in one line, with its reason.
 - [Open issues](open-issues.md): known gaps and ideas, by priority.
 - [FAQ](faq.md): the questions asked during the design work, answered briefly.

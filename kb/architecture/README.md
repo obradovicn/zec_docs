@@ -16,7 +16,7 @@ tags: [architecture]
   subscriber. Each is written by one party; the mailbox is the one shared by two.
 - Between processes every object is a sealed memfd, and a party receives write access only to what it writes.
 - Everything about a topic is fixed at compile time by its Config; `Traits<Cfg>` checks the rules.
-- A subscriber's slot is the index of its channel; the rendezvous picks the lowest free one unless it is pinned.
+- A subscriber's slot is the index of its part of the publisher's block; the rendezvous picks the lowest free one unless it is pinned.
 
 ## Notes
 | Note | Answers |

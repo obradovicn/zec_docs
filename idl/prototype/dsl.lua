@@ -3,7 +3,8 @@
 local M = {}
 
 local ROOT = "."
-local IR = { records = {}, reprs = {}, interfaces = {}, profiles = {}, deployments = {} }
+local IR = { records = {}, reprs = {}, channels = {}, publishers = {}, subscribers = {}, transports = {},
+             deployments = {} }
 local loaded = {} -- file -> exports
 
 local Kind, Enc, Record = {}, {}, {}
@@ -147,64 +148,57 @@ local function vocabulary(defs, state)
     end
   end
 
-  -- interface
-  V.interface = function(name)
-    local at = where(2)
-    return function(o)
-      local node = { node = "interface", name = qualify(name), version = o.version, elements = {}, at = at }
-      for _, e in ipairs(o) do node.elements[e.name] = e end
-      IR.interfaces[node.name] = node
-      defs[name] = node
-      return node
+  -- channels: what flows. A channel's name is used as written: no namespace.
+  local function declare(section, kind_, what)
+    return function(name)
+      local at = where(2)
+      return function(o)
+        if section[name] then error(string.format("%s %s is defined twice", what, name), 2) end
+        section[name] = copy(o, { node = kind_, name = name, at = at })
+        return section[name]
+      end
     end
   end
-  for _, kind_ in ipairs { "event", "field", "method" } do
+  V.channel = declare(IR.channels, "channel", "channel")
+  V.transport = declare(IR.transports, "transport", "transport")
+
+  -- publishers and subscribers: what the code does with a channel. One set of names, because a
+  -- deployment connects them by name.
+  for _, role in ipairs { "publisher", "subscriber" } do
+    local section = IR[role .. "s"]
+    V[role] = function(name)
+      local at = where(2)
+      return function(o)
+        if IR.publishers[name] or IR.subscribers[name] then
+          error(string.format("%s is defined twice: publishers and subscribers share one set of names", name), 2)
+        end
+        section[name] = copy(o, { node = role, name = name, at = at })
+        return section[name]
+      end
+    end
+  end
+
+  -- deployment: topics (a channel at one place, on one transport) and processes
+  for _, kind_ in ipairs { "topic", "process" } do
     V[kind_] = function(name)
       local at = where(2)
-      return function(o) return copy(o, { node = "element", element = kind_, name = name, at = at }) end
+      return function(o) return copy(o, { node = kind_, name = name, at = at }) end
     end
-  end
-
-  -- access profiles
-  V.access = function(name)
-    local at = where(2)
-    return function(o)
-      if IR.profiles[name] then error(string.format("profile %s is defined twice", name), 2) end
-      IR.profiles[name] = copy(o, { node = "profile", name = name, at = at })
-      return IR.profiles[name]
-    end
-  end
-
-  -- deployment
-  V.instance = function(name)
-    local at = where(2)
-    return function(o)
-      local n = { node = "instance", name = name, at = at, elements = {} }
-      for k, v in pairs(o) do
-        if k == "of" then n.of = v else n.elements[k] = v end
-      end
-      return n
-    end
-  end
-  V.process = function(name)
-    local at = where(2)
-    return function(o) return copy(o, { node = "process", name = name, at = at }) end
-  end
-  V.spare = function(element)
-    local at = where(2)
-    return function(o) return copy(o, { node = "spare", element = element, at = at }) end
   end
   V.deploy = function(name)
     local at = where(2)
     return function(o)
-      local n = { node = "deployment", name = name, at = at, instances = {}, processes = {}, spares = {} }
+      local n = { node = "deployment", name = name, at = at, topics = {}, processes = {} }
       local function add(e)
         if e.node == nil then
           for _, x in ipairs(e) do add(x) end
-        elseif e.node == "instance" then n.instances[e.name] = e
-        elseif e.node == "process" then n.processes[e.name] = e
-        elseif e.node == "spare" then n.spares[#n.spares + 1] = e
-        else error("a deployment holds instances, processes and spares, not " .. e.node, 3) end
+        elseif e.node == "topic" or e.node == "process" then
+          local set = e.node == "topic" and n.topics or n.processes
+          if set[e.name] then error(string.format("%s %s is in the deployment twice", e.node, e.name), 3) end
+          set[e.name] = e
+        else
+          error("a deployment holds topics and processes, not " .. e.node, 3)
+        end
       end
       for _, e in ipairs(o) do add(e) end
       IR.deployments[name] = n

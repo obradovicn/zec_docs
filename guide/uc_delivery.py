@@ -91,11 +91,11 @@ and the publisher reuses it once every subscriber that got it has given it back.
                  ["lib:subscription.join"], ["sub", "sblock"]),
             step("pub", "mem", "status = serving",
                  "<code>collect()</code> sees the quoted epoch, checks the delivery the subscriber asked for, and "
-                 "writes <i>serving</i> into the channel's status word; <code>serving()</code> now has bit 0.",
+                 "writes <i>serving</i> into the slot's status word; <code>serving()</code> now has bit 0.",
                  ["lib:membership.admit"], ["pub", "sblock", "pblock", "a_reap"]),
             step("papp", "pub", "loan()",
                  "A free buffer from the FIFO free list, with a new generation. <code>loan()</code> first takes back "
-                 "the returns of channels that hold at least <code>kReapBatch</code> descriptors.",
+                 "the returns of slots that hold at least <code>kReapBatch</code> descriptors.",
                  ["mvp:publish", "lib:publisher.loan", "lib:ledger.lend"], ["papp", "pub", "a_call"]),
             step("papp", "mem", "write the sample in place",
                  "<code>memcpy</code> into <code>loan.data()</code>: the sample is produced in the buffer that "
@@ -105,9 +105,9 @@ and the publisher reuses it once every subscriber that got it has given it back.
                  "subscriber in the mask. A refused call leaves the loan with the caller.",
                  ["lib:publisher.publish"], ["papp", "pub", "a_call"]),
             step("pub", "mem", "post descriptor",
-                 "<code>ChannelTx::deliver()</code>: if the subscriber has grant left, the descriptor is written and "
+                 "<code>SlotTx::deliver()</code>: if the subscriber has grant left, the descriptor is written and "
                  "exposed on the avail ring. Its tag carries how many samples were not posted before it, so the "
-                 "subscriber can count its losses.", ["lib:channel.deliver"], ["pub", "pblock", "a_post"]),
+                 "subscriber can count its losses.", ["lib:slot.deliver"], ["pub", "pblock", "a_post"]),
             step("sapp", "sub", "take()", "Returns a <code>Sample</code>, or nothing.",
                  ["mvp:take", "lib:subscriber.take"], ["sapp", "sub", "a_take"]),
             step("mem", "sub", "next descriptor",
@@ -121,8 +121,8 @@ and the publisher reuses it once every subscriber that got it has given it back.
                  "block.", ["lib:subscriber.release", "lib:rx.give_back"], ["sapp", "sub", "sblock", "a_ret"]),
             step("mem", "pub", "take returns",
                  "On a later <code>loan()</code> or <code>collect()</code> the publisher reads the used ring, checks "
-                 "each descriptor against what this channel holds, and frees a buffer when its last holder gave it "
-                 "back.", ["lib:channel.collect_returns", "lib:ledger.drop_holder"], ["pub", "sblock", "a_reap"]),
+                 "each descriptor against what this slot holds, and frees a buffer when its last holder gave it "
+                 "back.", ["lib:slot.collect_returns", "lib:ledger.drop_holder"], ["pub", "sblock", "a_reap"]),
         ],
     },
     "api": ["zd::LocalDomain", "zd::LocalDomain::publisher", "zd::LocalDomain::subscribe", "zd::Publisher::loan",
@@ -154,7 +154,7 @@ wait_blocks = threads()
 drop(wait_blocks, "mailbox")
 add(wait_blocks,
     block("futex", "futex (kernel)", 374, 304, 192, 56, "kernel",
-          "The kernel's wait queue for the channel's wake word, which lives in the publisher's block. The "
+          "The kernel's wait queue for the slot's wake word, which lives in the publisher's block. The "
           "subscriber waits on the word; the publisher bumps it and wakes the waiters.",
           ["lib:futex.wait", "lib:futex.wake"], sub="wait queue of the wake word"),
     arrow("a_sleep", "sub", "sblock", "write", "sleeping = 1",
@@ -184,7 +184,7 @@ WAIT_FOR = {
         "sees the sample and does not sleep.",
         "A subscriber without <code>wakeups</code> costs the publisher nothing: its flag is never read and no system "
         "call is made for it.",
-        "<code>wait_for()</code> also returns when the channel will never deliver again (publisher gone, revoked), so "
+        "<code>wait_for()</code> also returns when the slot will never deliver again (publisher gone, revoked), so "
         "a waiting thread can end: at once when the publisher is destroyed, which wakes it, otherwise at its "
         "timeout.",
         "Delivering never blocks the publisher and makes no system call but the futex wake, and that only for a "
@@ -194,7 +194,7 @@ WAIT_FOR = {
 <p>Polling with <code>take()</code> costs a core. For rare events a subscriber can sleep in
 {{API:zd::Subscriber::wait_for|wait_for()}} instead. It asks for that when it subscribes, with
 <code>Options::wakeups</code>: the publisher then checks, after delivering to it, whether it announced that it is about
-to sleep, and wakes it through a futex on the channel's wake word.</p>
+to sleep, and wakes it through a futex on the slot's wake word.</p>
 <p>This is the usual futex handshake, split so that each party writes only its own memory: the subscriber writes
 <code>sleeping</code> in its block, the publisher writes the wake word in its block. The comment at the top of
 <code>wake_protocol.hpp</code> gives the argument for why no wake is lost.</p>""",
@@ -217,10 +217,10 @@ to sleep, and wakes it through a futex on the channel's wake word.</p>
             step("papp", "pub", "collect() until serving", "The join, as in use case 1.",
                  ["lib:membership.admit"], ["pub", "pblock", "a_reap"]),
             step("sapp", "sub", "wait_for(1s)",
-                 "Nothing to take yet: <code>refresh()</code> confirms that the channel still serves, and the "
+                 "Nothing to take yet: <code>refresh()</code> confirms that the slot still serves, and the "
                  "subscriber prepares to sleep.", ["mvp:wait", "lib:subscriber.wait_for"], ["sapp", "sub"]),
             step("sub", "mem", "seen = wake; sleeping = 1",
-                 "It reads the channel's wake word, sets <code>sleeping</code> in its own block, and issues a full "
+                 "It reads the slot's wake word, sets <code>sleeping</code> in its own block, and issues a full "
                  "fence.", ["lib:wake.sleep"], ["sub", "sblock", "a_sleep"]),
             note(["sub"], "still nothing? then wait",
                  "After the fence it checks once more. If the publisher published in between, it sees the sample and "
@@ -250,7 +250,7 @@ to sleep, and wakes it through a futex on the channel's wake word.</p>
     "tests": ["threads_a_sleeping_subscriber_is_woken_for_every_sample",
               "threads_a_waiting_subscriber_notices_its_publisher_stopping"],
     "pitfalls": [
-        "<code>wait_for()</code> returns <code>false</code> on timeout <i>and</i> when the channel has ended: check "
+        "<code>wait_for()</code> returns <code>false</code> on timeout <i>and</i> when the slot has ended: check "
         "<code>state()</code>, as the MVP does.",
         "Without <code>Options::wakeups</code>, <code>wait_for()</code> polls with <code>yield()</code>: correct, but "
         "it does not sleep.",
@@ -273,7 +273,7 @@ PROCESSES = {
             "on one host, and a failure in one must not spread to the others.</p>",
     "guarantees": [
         "Zero copy across processes: the subscriber maps the publisher's pool and reads samples in place.",
-        "Through the objects it is given, a subscriber process can write only its own block and its channel's "
+        "Through the objects it is given, a subscriber process can write only its own block and its slot's "
         "mailbox: the publisher's block and the pool come as read-only descriptors, and even <code>mprotect</code> "
         "cannot make their mappings writable. This stops faults; a deliberately malicious process could still open "
         "a received object anew, writable, because the objects are not yet write-sealed (see Limits).",
@@ -285,7 +285,7 @@ PROCESSES = {
 <p>Between processes the topic's objects are memfds, and the rendezvous is an abstract UNIX socket named after the
 topic. The publisher process runs a {{API:zp::TopicServer}}. A subscriber process creates a {{API:zp::TopicClient}},
 which connects, sends a descriptor of its own block, and receives descriptors of the publisher's block, the pool and
-the channel's mailbox. Only descriptors and two small messages ever cross the socket.</p>
+the slot's mailbox. Only descriptors and two small messages ever cross the socket.</p>
 <p>The server needs no thread of its own: it is the publisher's {{API:zd::Rendezvous}}, asked on every
 <code>loan()</code> and <code>collect()</code>. It identifies each client process by a pidfd, which later lets it prove
 that the process is dead (use case 10).</p>""",
@@ -335,7 +335,7 @@ that the process is dead (use case 10).</p>""",
                  "Then it takes a pidfd of the peer.",
                  ["lib:server.welcome", "lib:unix.peer_pidfd"], ["server", "a_accept"]),
             step("srv", "pub", "attach(slot, block, mailbox)",
-                 "It maps the client's block read-only, creates the channel's mailbox, and attaches both to a free "
+                 "It maps the client's block read-only, creates the slot's mailbox, and attaches both to a free "
                  "slot; <code>attach()</code> checks their tags and returns the epoch.",
                  ["lib:publisher.attach", "lib:membership.open"], ["server", "pub", "sblock", "mailbox"]),
             step("srv", "cli", "Welcome + 3 descriptors",
@@ -350,7 +350,7 @@ that the process is dead (use case 10).</p>""",
                  "in the subscriber's block, samples read in place through the read-only mapping.",
                  ["mvp:publish", "mvp:loop"], ["pub", "sub", "a_post", "a_desc", "a_read", "a_ret", "a_reap"]),
             step("pub", "pub", "~Publisher, ~TopicServer",
-                 "At the end of the scope, <code>~Publisher</code> marks the header closed and every serving channel "
+                 "At the end of the scope, <code>~Publisher</code> marks the header closed and every serving slot "
                  "stopped; then <code>~TopicServer</code> closes the connections. The parent waits for the child.",
                  ["lib:publisher.dtor"], ["pub", "pblock", "server"]),
             step("cli", "sub", "publisher_alive() == false",
@@ -369,7 +369,7 @@ that the process is dead (use case 10).</p>""",
         "name and network namespace.",
         "By default only processes of the server's user may subscribe; see use case 13.",
         "Call <code>collect()</code> now and then even when you publish rarely: joins are served there.",
-        "A publisher process that dies without destroying its <code>Publisher</code> leaves the channel serving: "
+        "A publisher process that dies without destroying its <code>Publisher</code> leaves the slot serving: "
         "<code>state()</code> does not change. Check <code>publisher_alive()</code> when <code>take()</code> finds "
         "nothing, as the MVP does.",
         "For a typed topic, set the type id on both sides (<code>TopicServer::Options::type_id</code> and the "
@@ -384,14 +384,14 @@ add(latest_blocks,
     arrow("a_offer", "pub", "mailbox", "write", "offer · withdraw",
           "The publisher stores the packed <code>{descriptor, sample number}</code> of its newest sample, after "
           "taking back an offer nobody took (exchange with 0).",
-          ["lib:channel.offer_latest", "lib:channel.withdraw_offer"]),
+          ["lib:slot.offer_latest", "lib:slot.withdraw_offer"]),
     arrow("a_grab", "sub", "mailbox", "write", "exchange(0)",
           "The subscriber takes the offer by exchanging the word with 0: whoever exchanges first owns it.",
           ["lib:subscriber.take_raw"]))
 patch(latest_blocks, "mailbox", d="<b>Mailbox</b>: the only word both sides write. It holds the publisher's newest "
       "offer, or 0. The publisher stores an offer only into the empty word and takes an untaken one back with an "
       "exchange; the subscriber takes it with an exchange. Whoever exchanges first owns the offer. A subscriber that "
-      "writes anything else into the word cuts off its own channel.")
+      "writes anything else into the word cuts off its own slot.")
 patch(latest_blocks, "a_post", label="prepare descriptor",
       d="With latest delivery the descriptor is written into the table but not put on the avail ring: the mailbox "
         "names it.")
@@ -417,7 +417,7 @@ LATEST = {
     "body": """
 <p>A consumer that needs the newest position, not every position, subscribes with
 {{API:zd::Delivery|Delivery::kLatest}}. Instead of queueing descriptors on the ring, the publisher offers its newest
-sample in the channel's mailbox, a single 64-bit word, and replaces an offer nobody took. A grant of 2 is enough: one
+sample in the slot's mailbox, a single 64-bit word, and replaces an offer nobody took. A grant of 2 is enough: one
 sample being read and one offered.</p>
 <p>The mailbox is the one word both sides write. The publisher stores an offer into the empty word; to take it, the
 subscriber exchanges the word with 0, and to replace it, the publisher does the same. Whoever exchanges first owns the
@@ -442,10 +442,10 @@ nobody has seen the sample and it is reclaimed at once.</p>""",
                  "The subscriber asks for latest delivery in its block; the publisher reads that when it admits the "
                  "slot.", ["mvp:options", "lib:membership.admit"], ["sapp", "sub", "sblock"]),
             step("papp", "pub", "publish(#1)", "<code>deliver()</code> hands over to <code>offer_latest()</code>.",
-                 ["mvp:publish", "lib:channel.deliver"], ["papp", "pub", "a_call"]),
+                 ["mvp:publish", "lib:slot.deliver"], ["papp", "pub", "a_call"]),
             step("pub", "mem", "mailbox = {d1, 1}",
                  "A descriptor is prepared, and the packed <code>{descriptor, sample number}</code> is stored in the "
-                 "mailbox with release.", ["lib:channel.offer_latest"], ["pub", "pblock", "mailbox", "a_offer", "a_post"]),
+                 "mailbox with release.", ["lib:slot.offer_latest"], ["pub", "pblock", "mailbox", "a_offer", "a_post"]),
             step("sapp", "sub", "take()",
                  "A plain load first: polling an empty mailbox then does not pull its cache line over.",
                  ["mvp:slow", "lib:subscriber.take_raw"], ["sapp", "sub", "a_take"]),
@@ -458,17 +458,17 @@ nobody has seen the sample and it is reclaimed at once.</p>""",
             step("papp", "pub", "publish(#2)", "", ["mvp:publish"], ["papp", "pub"]),
             step("pub", "mem", "withdraw: exchange → 0",
                  "The publisher first withdraws its previous offer. It finds 0: the subscriber took #1, which will come "
-                 "back through the used ring.", ["lib:channel.withdraw_offer"], ["pub", "mailbox", "a_offer"]),
+                 "back through the used ring.", ["lib:slot.withdraw_offer"], ["pub", "mailbox", "a_offer"]),
             step("pub", "mem", "mailbox = {d2, 2}",
                  "The new offer. The grant is now full: #1 is being read, #2 is offered.",
-                 ["lib:channel.offer_latest", "lib:channel.room"], ["pub", "mailbox", "a_offer"]),
+                 ["lib:slot.offer_latest", "lib:slot.room"], ["pub", "mailbox", "a_offer"]),
             step("papp", "pub", "publish(#3)", "", ["mvp:publish"], ["papp", "pub"]),
             step("pub", "mem", "withdraw: exchange → {d2, 2}",
                  "This time the word still holds the offer: nobody took #2. The publisher revokes the descriptor and "
                  "drops its hold on the buffer; #2 is <i>superseded</i>, and counted for the subscriber.",
-                 ["lib:channel.withdraw_offer", "lib:tx.revoke"], ["pub", "mailbox", "pblock", "a_offer"]),
+                 ["lib:slot.withdraw_offer", "lib:tx.revoke"], ["pub", "mailbox", "pblock", "a_offer"]),
             step("pub", "mem", "mailbox = {d3, 3}", "The newest sample is on offer again.",
-                 ["lib:channel.offer_latest"], ["pub", "mailbox", "a_offer"]),
+                 ["lib:slot.offer_latest"], ["pub", "mailbox", "a_offer"]),
             step("sapp", "sub", "~Sample(#1); take()",
                  "Done with #1, which goes back. The next <code>take()</code> gets the newest offer: #3 or later, "
                  "never a stale sample.", ["mvp:slow", "lib:subscriber.release"],
@@ -476,13 +476,13 @@ nobody has seen the sample and it is reclaimed at once.</p>""",
         ],
     },
     "api": ["zd::Delivery", "zd::Subscriber::Options", "zd::Subscriber::stats", "zd::SubscriberStats",
-            "zd::Subscriber::counters", "zd::ChannelCounters", "zd::ChannelStats"],
+            "zd::Subscriber::counters", "zd::SlotCounters", "zd::SlotStats"],
     "tests": ["latest_a_slow_subscriber_gets_the_newest_sample",
               "latest_offers_keep_coming_while_the_subscriber_holds_a_sample",
               "latest_respects_the_grant_and_resumes_after_a_release",
               "latest_and_queue_subscribers_share_one_publisher",
               "threads_a_slow_latest_subscriber_always_ends_on_the_newest_sample",
-              "direct_a_corrupted_mailbox_cuts_off_only_that_channel"],
+              "direct_a_corrupted_mailbox_cuts_off_only_that_slot"],
     "pitfalls": [
         "Give a latest subscriber a grant of at least 2: with 1, no new offer is made while it holds a sample.",
         "<code>Sample::skipped()</code> counts every sample between two takes, superseded ones included.",
@@ -491,14 +491,14 @@ nobody has seen the sample and it is reclaimed at once.</p>""",
 
 # ------------------------------------------------------------------ 5. addressed
 
-ADDR_D_CH = ("Channel {n} of the publisher's block: its status word and descriptor ring, towards slot {n}.")
+ADDR_D_CH = ("<code>slots[{n}]</code> of the publisher's block: the status word and descriptor ring of slot {n}.")
 addressed_blocks = {
     "w": 940, "h": 380,
     "groups": [
         group("proc", "one process, one thread", 4, 4, 932, 372, "process",
               "One thread plays every part here, so it drives the join handshake itself."),
         group("pbg", "PublisherBlock", 316, 112, 288, 256, "memory",
-              "One channel per slot.", ["api:zd::Layout::Channel"]),
+              "One <code>Slot</code> for each subscriber.", ["api:zd::Layout::Slot"]),
     ],
     "blocks": [
         block("papp", "application", 24, 40, 220, 60, "app", "Loans, writes and publishes with a mask.",
@@ -508,11 +508,11 @@ addressed_blocks = {
               ["lib:publisher.publish"], sub="serving() & to"),
         block("pool", "Pool", 330, 30, 260, 64, "pubmem", "The sample's buffer, shared by both receivers.",
               ["api:zd::Layout::Pool"], sub="one buffer, two holders"),
-        block("ch0", "channel[0]", 330, 142, 260, 60, "pubmem", ADDR_D_CH.format(n=0), ["lib:layout.channel"],
+        block("ch0", "slots[0]", 330, 142, 260, 60, "pubmem", ADDR_D_CH.format(n=0), ["lib:layout.slot"],
               sub="descriptor posted"),
-        block("ch1", "channel[1]", 330, 218, 260, 60, "pubmem", ADDR_D_CH.format(n=1) + " Not addressed: untouched.",
-              ["lib:layout.channel"], sub="nothing"),
-        block("ch2", "channel[2]", 330, 294, 260, 60, "pubmem", ADDR_D_CH.format(n=2), ["lib:layout.channel"],
+        block("ch1", "slots[1]", 330, 218, 260, 60, "pubmem", ADDR_D_CH.format(n=1) + " Not addressed: untouched.",
+              ["lib:layout.slot"], sub="nothing"),
+        block("ch2", "slots[2]", 330, 294, 260, 60, "pubmem", ADDR_D_CH.format(n=2), ["lib:layout.slot"],
               sub="descriptor posted"),
         block("subL", "left: slot 0", 700, 142, 216, 60, "lib", "Receives the sample.", ["mvp:take"]),
         block("subM", "middle: slot 1", 700, 218, 216, 60, "lib", "Finds nothing: it was not addressed.",
@@ -523,8 +523,8 @@ addressed_blocks = {
         arrow("a_call", "papp", "pub", "call", "publish()", "The mask is the third argument of <code>publish()</code>.",
               ["mvp:publish"]),
         arrow("a_write", "papp", "pool", "write", "write in place", "The sample is written once.", ["mvp:publish"]),
-        arrow("a_p0", "pub", "ch0", "write", "post", "Delivered to slot 0.", ["lib:channel.deliver"]),
-        arrow("a_p2", "pub", "ch2", "write", "post", "Delivered to slot 2.", ["lib:channel.deliver"]),
+        arrow("a_p0", "pub", "ch0", "write", "post", "Delivered to slot 0.", ["lib:slot.deliver"]),
+        arrow("a_p2", "pub", "ch2", "write", "post", "Delivered to slot 2.", ["lib:slot.deliver"]),
         arrow("a_r0", "ch0", "subL", "read", "take()", "Slot 0 takes the sample and reads the shared buffer in place.",
               ["lib:subscriber.take"]),
         arrow("a_r2", "ch2", "subR", "read", "take()", "Slot 2 takes the sample and reads the same buffer in place.",
@@ -564,7 +564,7 @@ topic of their own.</p>""",
     },
     "blocks": addressed_blocks,
     "seq": {
-        "parts": [part("papp", "application"), part("pub", "Publisher"), part("ch", "channels"),
+        "parts": [part("papp", "application"), part("pub", "Publisher"), part("ch", "slots"),
                   part("left", "left (0)"), part("middle", "middle (1)"), part("right", "right (2)")],
         "steps": [
             note(["pub", "ch", "left", "middle", "right"], "three subscribers join",
@@ -576,16 +576,16 @@ topic of their own.</p>""",
             step("papp", "pub", "publish(loan, 18, 0b101)",
                  "The mask names slots 0 and 2. <code>publish()</code> walks <code>serving() &amp; to</code>; slot 1 is "
                  "not even looked at.", ["mvp:publish", "lib:publisher.publish"], ["papp", "pub", "a_call"]),
-            step("pub", "ch", "deliver to channel 0", "", ["lib:channel.deliver"], ["pub", "ch0", "a_p0"]),
-            step("pub", "ch", "deliver to channel 2", "", ["lib:channel.deliver"], ["pub", "ch2", "a_p2"]),
+            step("pub", "ch", "deliver to slot 0", "", ["lib:slot.deliver"], ["pub", "ch0", "a_p0"]),
+            step("pub", "ch", "deliver to slot 2", "", ["lib:slot.deliver"], ["pub", "ch2", "a_p2"]),
             step("pub", "pub", "hold(buffer, 0b101)",
-                 "The ledger records both channels as holders of the buffer; it is free again when the last of them "
+                 "The ledger records both slots as holders of the buffer; it is free again when the last of them "
                  "gives it back. Published to nobody, it would be free at once.", ["lib:ledger.hold"], ["pub", "pool"]),
             step("pub", "papp", "{kDelivered, 2}", "The result says how many subscribers got the sample.",
                  ["api:zd::PublishResult"], ["papp", "pub"]),
             step("left", "ch", "take() → the sample", "It reads the shared buffer in place.", ["mvp:take"],
                  ["subL", "ch0", "a_r0", "pool"]),
-            step("middle", "ch", "take() → nothing", "Nothing was posted on channel 1.", ["mvp:take"], ["subM", "ch1"]),
+            step("middle", "ch", "take() → nothing", "Nothing was posted on slot 1.", ["mvp:take"], ["subM", "ch1"]),
             step("right", "ch", "take() → the sample", "The same buffer as slot 0.", ["mvp:take"],
                  ["subR", "ch2", "a_r2", "pool"]),
         ],

@@ -20,7 +20,7 @@ tags: [architecture, rendezvous, posix]
 - Allocates the block and the pool page-aligned. `subscribe()` may be called from any thread. Each incarnation's
   objects are recycled once both sides have let go of them.
 - A destroyed `Subscriber` is the proof of death (an unverified proof): in one process it can no longer touch the
-  channel.
+  slot.
 
 ## TopicServer and TopicClient (processes, Linux)
 1. The server binds the abstract UNIX socket `"\0zc" + topic` (sequenced packets, non-blocking).
