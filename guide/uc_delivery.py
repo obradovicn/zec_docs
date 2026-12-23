@@ -288,7 +288,7 @@ which connects, sends a descriptor of its own block, and receives descriptors of
 the slot's mailbox. Only descriptors and two small messages ever cross the socket.</p>
 <p>The server needs no thread of its own: it is the publisher's {{API:zd::Rendezvous}}, asked on every
 <code>loan()</code> and <code>collect()</code>. It identifies each client process by a pidfd, which later lets it prove
-that the process is dead (use case 10).</p>""",
+that the process is dead (use case 7).</p>""",
     "mvp": "examples/mvp/processes.cpp",
     "snippets": {
         "config": cfg_snippet(),
@@ -367,7 +367,7 @@ that the process is dead (use case 10).</p>""",
     "pitfalls": [
         "A topic name is a path such as <code>/demo/process</code> (see the naming rules); there is one server per "
         "name and network namespace.",
-        "By default only processes of the server's user may subscribe; see use case 13.",
+        "By default only processes of the server's user may subscribe; see use case 10.",
         "Call <code>collect()</code> now and then even when you publish rarely: joins are served there.",
         "A publisher process that dies without destroying its <code>Publisher</code> leaves the slot serving: "
         "<code>state()</code> does not change. Check <code>publisher_alive()</code> when <code>take()</code> finds "

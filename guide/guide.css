@@ -128,6 +128,7 @@ table.goto td:first-child { color: var(--fg); }
 .k-build.sw, .lg.k-build::before { background: var(--k-build-f); border-color: var(--k-build-s); }
 .k-spec.sw, .lg.k-spec::before { background: var(--k-spec-f); border-color: var(--k-spec-s); }
 .k-tool.sw, .lg.k-tool::before { background: var(--k-tool-f); border-color: var(--k-tool-s); }
+.k-spare.sw, .lg.k-spare::before { background: var(--k-spare-f); border-color: var(--k-spare-s); border-style: dashed; }
 .la.a-flow::before { border-color: var(--a-flow); }
 .la.a-call::before { border-color: var(--a-call); }
 .la.a-write::before { border-color: var(--a-write); border-top-width: 3px; }

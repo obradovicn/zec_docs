@@ -69,11 +69,14 @@ ctest --test-dir build --output-on-failure</pre>
 <tr><td>pass samples between processes</td><td><a href="#uc-processes">3. Separate processes</a></td></tr>
 <tr><td>always read the newest value, never a stale one</td><td><a href="#uc-latest">4. Always the newest sample</a></td></tr>
 <tr><td>send a sample to some subscribers only</td><td><a href="#uc-addressed">5. Publish to some subscribers only</a></td></tr>
-<tr><td>exchange structs described in an IDL</td><td><a href="#uc-typed">6. Typed samples</a>, <a href="#uc-variable_size">7. Variable-size samples</a></td></tr>
-<tr><td>read data from a producer of lower integrity</td><td><a href="#uc-mixed_integrity">8. A reader of higher integrity</a></td></tr>
-<tr><td>know what happens when something goes wrong</td><td><a href="#uc-slow_subscriber">9</a>, <a href="#uc-crash_recovery">10</a>, <a href="#uc-publisher_restart">11</a></td></tr>
-<tr><td>protect published samples from your own application</td><td><a href="#uc-sealed_publishing">12. Seal what was published</a></td></tr>
-<tr><td>decide which processes may subscribe</td><td><a href="#uc-access_control">13. Who may subscribe, and where</a></td></tr>
-<tr><td>use memory your platform shares (hypervisor, carve-out)</td><td><a href="#uc-custom_rendezvous">14. Your own memory and rendezvous</a></td></tr>
+<tr><td>know what happens when something goes wrong</td><td><a href="#uc-slow_subscriber">6</a>, <a href="#uc-crash_recovery">7</a>, <a href="#uc-publisher_restart">8</a></td></tr>
+<tr><td>protect published samples from your own application</td><td><a href="#uc-sealed_publishing">9. Seal what was published</a></td></tr>
+<tr><td>decide which processes may subscribe</td><td><a href="#uc-access_control">10. Who may subscribe, and where</a>; with the IDL, <a href="#uc-slot_table">18. Only the processes of the slot table</a></td></tr>
+<tr><td>use memory your platform shares (hypervisor, carve-out)</td><td><a href="#uc-custom_rendezvous">11. Your own memory and rendezvous</a></td></tr>
+<tr><td>exchange structs described in an IDL</td><td><a href="#uc-typed">12. Typed samples</a>, <a href="#uc-variable_size">13. Variable-size samples</a></td></tr>
+<tr><td>read data from a producer of lower integrity</td><td><a href="#uc-mixed_integrity">14. A reader of higher integrity</a>, <a href="#uc-partial_snapshot">15. Copy only what you read</a></td></tr>
+<tr><td>keep old, out-of-range or changed samples from your code</td><td><a href="#uc-checks">16. Checks before the code sees a sample</a></td></tr>
+<tr><td>give the last values to a reader that starts late</td><td><a href="#uc-history">17. A reader that starts late</a></td></tr>
+<tr><td>build one program for several vehicle variants</td><td><a href="#uc-deployments">19. One program for every deployment</a></td></tr>
 </table>
 </section>

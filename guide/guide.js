@@ -72,8 +72,8 @@
     "target_compile_options function endfunction").split(" ");
   const LUA_KW = ("and break do else elseif end false for function goto if in local nil not or repeat return then " +
     "true until while").split(" ");
-  // The vocabulary of the IDL draft (idl.html): highlighted like types.
-  const LUA_DSL = ("namespace import record repr interface event field method access deploy instance process spare " +
+  // The vocabulary of the spec files (zidl's tools/zidl/dsl.lua): highlighted like types.
+  const LUA_DSL = ("namespace import model repr transport app publisher subscriber deploy channel process " +
     "integer real time text enum bool optional list map columns sorted_columns inline_text " +
     "u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 unorm8 unorm16 bit").split(" ");
 
@@ -210,7 +210,7 @@
   const KIND_NAME = {
     app: "application code", lib: "library object", pubmem: "written by the publisher",
     submem: "written by one subscriber", mail: "written by both sides", kernel: "kernel object",
-    private: "private memory", build: "build time", state: "state", final: "final state", spare: "unused",
+    private: "private memory", build: "build time", state: "state", final: "final state", spare: "not connected, or a placeholder",
     process: "process", thread: "thread", memory: "memory", spec: "written by people", tool: "the tool, every build",
   };
   const ARROW_NAME = { call: "call", write: "writes", read: "reads", signal: "socket, futex or signal", flow: "transition" };

@@ -19,17 +19,18 @@ tags: [project, build, tests]
 | `ZC_LUA` | empty | the Lua 5.4 for zidl; empty: CMake looks for `lua5.4`, `lua54` or `lua`, and keeps it only if it is 5.4 |
 | `ZC_FETCH_LUA` | on when top level | without a Lua 5.4, download lua-5.4.7 from lua.org, check its SHA-256, and build `zc_lua` |
 
-## The ctest entries (21)
+## The ctest entries (27)
 - `zc_tests`: all unit and process tests of the library, in one binary.
-- `zidl_tests`: zidl's 32 tests, `tools/zidl/test_zidl.lua`.
+- `zidl_tests`: zidl's 34 tests, `tools/zidl/test_zidl.lua`.
 - `zc_idl_tests`: the 9 tests of `zc::idl`, with the code that zidl generates from `tests/idl/spec`.
 - `zc_overcommit_refused`: a configuration below the isolation minimum must not compile.
 - `thread_direct_pubsub`, `ipc_direct_pubsub`: the examples.
-- `mvp_<name>`: the 14 use-case programs. `mvp_typed`, `mvp_variable_size` and `mvp_mixed_integrity` generate their
-  deployments from `examples/mvp/idl`.
+- `mvp_<name>`: the programs of the 19 use cases, 20 entries. The 8 programs of the IDL layer generate their
+  deployments from `examples/mvp/idl`; `deployments.cpp` is built for two, as `mvp_deployments_base` and
+  `mvp_deployments_premium`.
 - `idl_two_apps`: runs the IDL example's two programs, `lidar_driver` and `ground_filter`, side by side.
-- Without Lua 5.4, `zidl_tests`, `zc_idl_tests`, the three IDL use cases and `idl_two_apps` are not built: 15 entries
-  remain.
+- Without Lua 5.4, `zidl_tests`, `zc_idl_tests`, the 9 entries of the IDL use cases and `idl_two_apps` are not built:
+  15 entries remain.
 - The documentation is checked in zec_docs, not by ctest: [documentation generators](docs-generators.md).
 
 ## Practical

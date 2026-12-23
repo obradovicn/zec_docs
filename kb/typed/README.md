@@ -34,7 +34,7 @@ tags: [typed, idl]
 ## Go deeper
 - [`idl.html`](../../idl.html): the IDL chain from model to deployment, with a walkthrough of two applications. Its
   numbers and generated code come from zidl, run on zec_direct's `examples/idl`.
-- [`index.html`](../../index.html): the IDL section and use cases 6 to 8.
+- [`index.html`](../../index.html): the IDL section and use cases 12 to 19.
 - [`zc_direct.html`](../../zc_direct.html): the sections on typed samples and the IDL.
 
 ## Links
