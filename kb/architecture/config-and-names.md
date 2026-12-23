@@ -10,10 +10,10 @@ tags: [architecture, config, naming]
 
 | Member | Required | Meaning |
 |---|---|---|
-| `kSubscribers` | yes | channel slots, 1 to 32 (a slot mask is one 32-bit word) |
+| `kSubscribers` | yes | slots, 1 to 32 (a slot mask is one 32-bit word) |
 | `kGrant` | yes | samples one subscriber may hold at once, at least 1 |
 | `kWorking` | yes | loans the publishing application may hold at once, at least 1 |
-| `kRing` | yes | descriptors per channel: a power of two, at least `kGrant`, at most 32768 |
+| `kRing` | yes | descriptors per slot: a power of two, at least `kGrant`, at most 32768 |
 | `kBufferSize` | yes | bytes per buffer: a multiple of the cache line (of the page size with `kSealPublished`) |
 | `kPool` | no | buffers; default and minimum `kSubscribers × kGrant + kWorking`; buffer ids are 16 bit |
 | `kIntegrity` | no | the integrity the publisher process is developed to; default `kQM` |

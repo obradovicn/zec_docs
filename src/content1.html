@@ -34,11 +34,11 @@
  <div class="card"><b>Membership by epochs.</b> A rendezvous attaches fresh objects to a free slot and hands out an epoch. The subscriber quotes that epoch to join and to leave, so nothing a former incarnation does can reach its successor.</div>
  <div class="card"><b>Recovery on proof only.</b> A subscriber that leaves or breaks the protocol is cut off, and its buffers come back at once. One that merely stops is left alone until a pidfd proves it is gone; the isolation rule makes sure nobody runs short meanwhile.</div>
  <div class="card"><b>Misuse is refused, never executed.</b> Loans and samples are move-only RAII types. A stale, foreign or double use is refused and counted, or trapped in debug builds.</div>
- <div class="card"><b>Loss is visible.</b> Every sample carries its number on the channel. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
+ <div class="card"><b>Loss is visible.</b> Every sample carries its number on the slot. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
  <div class="card"><b>Queue or latest, per subscriber.</b> Queue delivery gives every sample in order. Latest delivery gives a slow subscriber the newest sample at every take, still zero copy, and the publisher never waits.</div>
  <div class="card"><b>Typed samples from an IDL.</b> <code>zidl</code> generates the types, proofs of their layout, validators and topic descriptions. An arena lays out variable parts; checked views read them.</div>
  <div class="card"><b>Integrity gate.</b> A publisher declares the integrity level it is developed to. A subscriber that needs more reads only checked private copies.</div>
- <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a channel's lifecycle is one word, and returns are collected one cache line at a time.</div>
+ <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a slot's lifecycle is one word, and returns are collected one cache line at a time.</div>
 </div>
 </section>
 
@@ -50,7 +50,7 @@
 <h3 id="access">Access matrix</h3>
 <table class="matrix">
 <tr><th>Object (one memfd each)</th><th>Created and written by</th><th>Publisher</th><th>Subscriber <i>i</i></th><th>Any other subscriber</th><th>Lives for</th></tr>
-<tr><td><code>PublisherBlock</code>: header, channel status words, descriptor tables, avail rings, wake words, loss counters</td><td>the publisher</td><td class="rw">RW</td><td class="ro">RO</td><td class="ro">RO</td><td>the topic</td></tr>
+<tr><td><code>PublisherBlock</code>: header, slot status words, descriptor tables, avail rings, wake words, loss counters</td><td>the publisher</td><td class="rw">RW</td><td class="ro">RO</td><td class="ro">RO</td><td>the topic</td></tr>
 <tr><td><code>Pool</code>: the sample buffers</td><td>the publisher, through loans</td><td class="rw">RW</td><td class="ro">RO, read in place</td><td class="ro">RO</td><td>the topic</td></tr>
 <tr><td><code>SubscriberBlock</code> <i>i</i>: join and leave epochs, options, used ring</td><td>subscriber <i>i</i>, this incarnation</td><td class="ro">RO</td><td class="rw">RW</td><td class="no">not mapped</td><td>one incarnation</td></tr>
 <tr><td><code>Mailbox</code> <i>i</i>: one 64-bit word</td><td>created by the publisher; both exchange it</td><td class="rw">RW</td><td class="rw">RW</td><td class="no">not mapped</td><td>one incarnation</td></tr>
@@ -59,7 +59,7 @@
 <h3>Trust model</h3>
 <table>
 <tr><th>Party</th><th>May fail by</th><th>Effect on the others</th><th>Why</th></tr>
-<tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own channel.</td></tr>
+<tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own slot.</td></tr>
 <tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Views check every offset, sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout.</td></tr>
 <tr><td>Publisher of sufficient integrity</td><td>—</td><td>—</td><td>It is the arbiter of its topic: a topic needs a trusted owner of its buffers. Its bookkeeping is private, and <code>check_invariants()</code> verifies it in every test.</td></tr>
 </table>
@@ -77,8 +77,8 @@
 <ul class="tight">
 <li><b>One writer per word.</b> Every shared word has exactly one writer, except the mailbox word, which both sides only exchange.</li>
 <li><b>Checked before use.</b> Whatever one party writes, the other copies once into private memory and checks before it acts on it.</li>
-<li><b>Contained faults.</b> A broken protocol cuts off exactly one channel and takes back exactly what it held.</li>
-<li><b>Buffer conservation.</b> Every buffer is exactly one of: loaned, free, or held by a set of channels. <code>Publisher::check_invariants()</code> verifies this, and the tests check it after every scenario.</li>
+<li><b>Contained faults.</b> A broken protocol cuts off exactly one slot and takes back exactly what it held.</li>
+<li><b>Buffer conservation.</b> Every buffer is exactly one of: loaned, free, or held by a set of slots. <code>Publisher::check_invariants()</code> verifies this, and the tests check it after every scenario.</li>
 <li><b>Fresh objects per incarnation.</b> No incarnation ever uses memory that a previous one could still write.</li>
 </ul>
 </section>
@@ -93,7 +93,7 @@
 <tr><th>Design</th><th>Zero copy</th><th>Freshness at take</th><th>Publisher cost</th><th>Against a faulty subscriber</th><th>Verdict</th></tr>
 <tr><td><b>Queue, drop newest</b> (<code>Delivery::kQueue</code>)</td><td class="good">yes</td><td class="bad">up to grant × work time old</td><td class="good">nothing extra</td><td class="good">contained</td><td>Right when every sample counts; wrong for "the newest".</td></tr>
 <tr><td><b>Queue, drain to the last</b>: take everything pending, keep the last one</td><td class="good">yes</td><td class="meh">newest <i>posted</i>; newer ones were dropped while the grant was full</td><td class="good">nothing extra</td><td class="good">contained</td><td>Helps only while the grant is not full, and the subscriber pays for every pending sample.</td></tr>
-<tr class="hl"><td><b>Exchange mailbox</b> (<code>Delivery::kLatest</code>, implemented)</td><td class="good">yes</td><td class="good">the newest published</td><td class="good">one exchange on a line shared with that subscriber only</td><td class="good">any foreign value faults that channel</td><td><b>Chosen.</b> Simple to reason about: whoever exchanges the word owns what it names.</td></tr>
+<tr class="hl"><td><b>Exchange mailbox</b> (<code>Delivery::kLatest</code>, implemented)</td><td class="good">yes</td><td class="good">the newest published</td><td class="good">one exchange on a line shared with that subscriber only</td><td class="good">any foreign value faults that slot</td><td><b>Chosen.</b> Simple to reason about: whoever exchanges the word owns what it names.</td></tr>
 <tr><td><b>Single-writer flags</b>: an offer word in the publisher's block, a claim word in the subscriber's, fences on both sides</td><td class="good">yes</td><td class="good">the newest</td><td class="good">a fence per publish</td><td class="meh">more states to validate</td><td>Shares no writable line, but it is a Dekker-style protocol with more states than one exchanged word, for a gain the measurements do not call for.</td></tr>
 <tr><td><b>Seqlock copy-out</b>: one buffer overwritten in place, a version checked before and after the copy</td><td class="bad">no</td><td class="meh">the newest, unless the copy was torn</td><td class="good">two stores</td><td class="bad">a fast publisher can starve a slow reader forever</td><td>Only for tiny samples; gives up zero copy.</td></tr>
 <tr><td><b>Keep the last K</b>: the publisher overwrites the oldest of K buffers</td><td class="bad">not safely</td><td class="good">the newest</td><td class="good">nothing extra</td><td class="bad">overwrites a buffer a reader may still be reading</td><td>Needs copies or reader epochs (RCU) to be safe: more machinery than the problem.</td></tr>
@@ -103,7 +103,7 @@
 <ul class="tight">
 <li><b>Its own offer:</b> the subscriber did not take it, so the publisher revokes the descriptor and the buffer is free again (<code>superseded</code>).</li>
 <li><b>0:</b> the subscriber took it, and the buffer comes back through the used ring like any other.</li>
-<li><b>Anything else:</b> the subscriber wrote a value it was never given, and the channel is faulted.</li>
+<li><b>Anything else:</b> the subscriber wrote a value it was never given, and the slot is faulted.</li>
 </ul>
 <p>Then the publisher offers the new sample, if the subscriber has grant left. The subscriber takes by exchanging the word with 0. It checks first that the word is not 0, which keeps an empty mailbox's cache line shared, and then adopts the descriptor like any other: in range and not already held.</p>
 <div class="two"><div class="snip" data-ref="p-offer-latest p-withdraw"></div><div class="snip" data-ref="s-take-raw"></div></div>

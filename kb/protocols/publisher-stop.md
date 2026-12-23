@@ -5,12 +5,12 @@ tags: [protocols, lifecycle, restart]
 ---
 # Publisher stop and restart
 
-> **In one line:** a stopping publisher marks every serving channel `kStopped`, so subscribers first take what it
+> **In one line:** a stopping publisher marks every serving slot `kStopped`, so subscribers first take what it
 > delivered and only then see `kPublisherGone`; a new publisher on the same objects is a new incarnation.
 
 ## Stop (`~Publisher`)
 1. The header state becomes `kClosed`.
-2. Each serving channel's status becomes `(epoch, kStopped)`, and every other channel's `(epoch, kClosed)`
+2. Each serving slot's status becomes `(epoch, kStopped)`, and every other slot's `(epoch, kClosed)`
    (release stores).
 3. Sleeping subscribers are woken.
 
@@ -31,7 +31,7 @@ store precedes the destructor's status store, so acquiring `kStopped` also makes
 - Destroy a `Publisher` before its rendezvous: its destructor writes into the objects the rendezvous owns.
 
 ## Gap
-A publisher killed without running its destructor leaves its channels serving. Subscribers learn of it only from
+A publisher killed without running its destructor leaves its slots serving. Subscribers learn of it only from
 `TopicClient::publisher_alive()`, and one asleep in `wait_for()` wakes at its timeout.
 
 ## Evidence

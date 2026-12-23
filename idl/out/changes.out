@@ -1,69 +1,93 @@
 == the performance team stores intensity as f32
-   changed  idl/perception/repr.lua
+   idl/perception/repr.lua
+     -        intensity = unorm16,                                  -- step 1.5e-5 meets the precision 1e-4
+     +        intensity = f32,                                      -- step 1.5e-5 meets the precision 1e-4
    impact of the change:
      l2 /lidar_front/points:
        layout id  942f5abd2e4d08af -> 16cdbf541648b550
        Config     kBufferSize 1982976 -> 2245120
-       pool       27.8 MB -> 31.4 MB (a grant per slot)
+       pool       31.7 MB -> 35.9 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      l3 /lidar_front/points:
        layout id  942f5abd2e4d08af -> 16cdbf541648b550
        Config     kBufferSize 1982976 -> 2245120
-       pool       27.8 MB -> 31.4 MB (a grant per slot)
+       pool       31.7 MB -> 35.9 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      l3 /lidar_rear/points:
        layout id  942f5abd2e4d08af -> 16cdbf541648b550
        Config     kBufferSize 1982976 -> 2245120
-       pool       27.8 MB -> 31.4 MB (a grant per slot)
+       pool       31.7 MB -> 35.9 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      two_apps /lidar_front/points:
        layout id  942f5abd2e4d08af -> 16cdbf541648b550
        Config     kBufferSize 1982976 -> 2245120
-       pool       7.9 MB -> 9.0 MB (a grant per slot)
+       pool       5.9 MB -> 6.7 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver
-== a lane detector joins the vehicle deployments
-   added    apps/lane_detector
-   changed  deploy/vehicle.lua
+== a lane detector joins the vehicle deployments, in the slot kept free
+   apps/lane_detector/io.lua (new)
+     +-- apps/lane_detector/io.lua · owner: lane detection team
+     +subscriber "lane_input" {
+     +  channel = "lidar.points", delivery = "latest", hold = 1,
+     +  read = { "stamp", "points[].position", "points[].intensity", "points[].valid" },
+     +}
+   deploy/vehicle.lua
+     +    process "lane_detector"   { integrity = "QM", uid = 1205, connect = { lane_input = points } },
    impact of the change:
      l2 /lidar_front/points:
-       Config     kSubscribers 4 -> 5
-       pool       27.8 MB -> 31.7 MB (a grant per slot)
-       rebuild    ground_filter, lane_detector, lidar_driver, object_tracker, recorder
+       joins      lane_detector (lane_input, uid 1205): 4 of 4 slots used
+       rebuild    lane_detector, lidar_driver for its slot table; the Config is unchanged
      l3 /lidar_front/points:
-       Config     kSubscribers 4 -> 5
-       pool       27.8 MB -> 31.7 MB (a grant per slot)
-       rebuild    ground_filter, lane_detector, lidar_driver, object_tracker, recorder
+       joins      lane_detector (lane_input, uid 1205): 4 of 4 slots used
+       rebuild    lane_detector, lidar_driver for its slot table; the Config is unchanged
      l3 /lidar_rear/points:
-       Config     kSubscribers 4 -> 5
-       pool       27.8 MB -> 31.7 MB (a grant per slot)
-       rebuild    ground_filter, lane_detector, lidar_driver, object_tracker, recorder
+       joins      lane_detector (lane_input, uid 1205): 4 of 4 slots used
+       rebuild    lane_detector, lidar_driver for its slot table; the Config is unchanged
 == the model gains a field, the representation does not
-   changed  idl/perception/model.lua
-   apps/lidar_driver/profiles.lua:3: no profile writes "rain" of /lidar_front/points: subscribers would read what an earlier sample left there
-   apps/lidar_driver/profiles.lua:3: no profile writes "rain" of /lidar_rear/points: subscribers would read what an earlier sample left there
+   idl/perception/model.lua
+     +  rain    = optional(q.Ratio),                                -- share of echoes from rain drops
    idl/perception/repr.lua:7: perception.PointCloud.columns: rain has no encoding
-== ... then the representation and the health stage follow
-   changed  apps/lidar_driver/profiles.lua
-   changed  idl/perception/model.lua
-   changed  idl/perception/repr.lua
+== ... then the representation follows
+   idl/perception/model.lua
+     +  rain    = optional(q.Ratio),                                -- share of echoes from rain drops
+   idl/perception/repr.lua
+     +    rain    = f32 { absent = "nan" },
+     -  cold   = { "blocked", "frame" },                            -- from the second line on
+     +  cold   = { "blocked", "frame", "rain" },                    -- from the second line on
    impact of the change:
      l2 /lidar_front/points:
        type id    67422dc9ba8b0469 -> 650330a26675dde5
        layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
-       pool       27.8 MB -> 27.8 MB (a grant per slot)
+       pool       31.7 MB -> 31.7 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      l3 /lidar_front/points:
        type id    67422dc9ba8b0469 -> 650330a26675dde5
        layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
-       pool       27.8 MB -> 27.8 MB (a grant per slot)
+       pool       31.7 MB -> 31.7 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      l3 /lidar_rear/points:
        type id    67422dc9ba8b0469 -> 650330a26675dde5
        layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
-       pool       27.8 MB -> 27.8 MB (a grant per slot)
+       pool       31.7 MB -> 31.7 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      two_apps /lidar_front/points:
        type id    67422dc9ba8b0469 -> 650330a26675dde5
        layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
-       pool       7.9 MB -> 7.9 MB (a grant per slot)
+       pool       5.9 MB -> 5.9 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver
+== the integrator moves the topic to the sealed transport
+   deploy/two_apps.lua
+     -  topic "/lidar_front/points" { channel = "lidar.points", transport = "shm" },
+     +  topic "/lidar_front/points" { channel = "lidar.points", transport = "shm_sealed" },
+   impact of the change:
+     two_apps /lidar_front/points:
+       Config     kBufferSize 1982976 -> 1986560, kSealPublished false -> true
+       pool       5.9 MB -> 6.0 MB (a grant per slot)
+       rebuild    ground_filter, lidar_driver
+== ... then the integrator lets the ground filter read them in place
+   deploy/two_apps.lua
+     -  process "ground_filter" { integrity = "B",  uid = 1202, connect = { ground_input = "/lidar_front/points" } },
+     +  process "ground_filter" { integrity = "B",  uid = 1202, connect = { ground_input = { to = "/lidar_front/points", snapshot = false } } },
+   impact of the change:
+     two_apps /lidar_front/points:
+       reading    ground_filter snapshots -> in place
+       rebuild    ground_filter; the Config is unchanged

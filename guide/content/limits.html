@@ -34,7 +34,7 @@ it costs the publisher time. A process of the same user can take free slots. Use
 and keep untrusted processes in another network namespace.</li>
 <li><b>A subscriber that breaks the protocol is cut off at once</b>, with everything it held: samples it is still
 reading can then be reused under it. Only subscribers that keep to the protocol are never harmed.</li>
-<li><b>A publisher that dies without destroying its <code>Publisher</code></b> leaves its channels serving.
+<li><b>A publisher that dies without destroying its <code>Publisher</code></b> leaves its slots serving.
 Subscribers learn of it from <code>TopicClient::publisher_alive()</code>, not from <code>state()</code>, and one
 asleep in <code>wait_for()</code> wakes only at its timeout.</li>
 <li><b>Restarting a publisher on the same memory</b> (a <code>LocalDomain</code>, or a rendezvous of your own)

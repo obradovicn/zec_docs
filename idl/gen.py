@@ -81,9 +81,10 @@ def block_end(lines, i, path):
     raise GenError(f"{path}: no end of the block that starts at line {i + 1}")
 
 
-def cut(path, start=None, end=None, block=False, until=False, title=None):
+def cut(path, start=None, end=None, block=False, until=False, title=None, after=None):
     """A snippet of a file of this repository: all of it, the block that starts at `start`, or the
-    lines from `start` to `end` (patterns; until=True stops before `end`)."""
+    lines from `start` to `end` (patterns; until=True stops before `end`). `start` is looked for
+    after the line that matches `after`, when given."""
     p = DOCS / path
     if not p.is_file():
         raise GenError(f"missing file {path}")
@@ -91,7 +92,7 @@ def cut(path, start=None, end=None, block=False, until=False, title=None):
     if start is None:
         s, e = 0, len(lines) - 1
     else:
-        s = find(lines, start, 0, path)
+        s = find(lines, start, find(lines, after, 0, path) + 1 if after else 0, path)
         e = block_end(lines, s, path) if block else find(lines, end, s + 1, path) if end else s
         if until:
             e -= 1
@@ -114,10 +115,11 @@ SNIPPETS = {
                              title="idl/perception/repr.lua: PointCloud.columns"),
     "lua:lidar": dict(path=X + "idl/perception/lidar.lua"),
     "lua:chassis": dict(path=X + "idl/chassis/chassis.lua"),
-    "lua:driver": dict(path=X + "apps/lidar_driver/profiles.lua"),
-    "lua:filter": dict(path=X + "apps/ground_filter/profiles.lua"),
-    "lua:tracker": dict(path=X + "apps/object_tracker/profiles.lua"),
-    "lua:recorder": dict(path=X + "apps/recorder/profiles.lua"),
+    "lua:driver": dict(path=X + "apps/lidar_driver/io.lua"),
+    "lua:filter": dict(path=X + "apps/ground_filter/io.lua"),
+    "lua:tracker": dict(path=X + "apps/object_tracker/io.lua"),
+    "lua:recorder": dict(path=X + "apps/recorder/io.lua"),
+    "lua:transports": dict(path=X + "platform/transports.lua"),
     "lua:two_apps": dict(path=X + "deploy/two_apps.lua"),
     "lua:vehicle": dict(path=X + "deploy/vehicle.lua"),
     "lua:l2": dict(path=X + "deploy/l2.lua"),
@@ -126,9 +128,9 @@ SNIPPETS = {
     "ir:point": dict(path="idl/out/ir.json", start=r'^  "perception.Point": \{', block=True,
                      title="IR: the record Point"),
     "ir:repr.points": dict(path="idl/out/ir.json", start=r'^    "points": \{', block=True,
-                           title="IR: PointCloud.columns, the points"),
+                           after=r'^  "perception.PointCloud.columns": \{', title="IR: PointCloud.columns, the points"),
     "ir:ground_input": dict(path="idl/out/ir.json", start=r'^  "ground_input": \{', block=True,
-                            title="IR: the profile ground_input"),
+                            title="IR: the subscriber ground_input"),
     "ir:two_apps": dict(path="idl/out/ir.json", start=r'^  "two_apps": \{', block=True,
                         title="IR: the deployment two_apps"),
     "out:sizing_two_apps": dict(path="idl/out/sizing_two_apps.out", title="sizing report: two_apps"),
@@ -138,15 +140,24 @@ SNIPPETS = {
     "out:cost": dict(path="idl/out/cost.out", title="cost report: the readers of the points"),
     "out:flow": dict(path="idl/out/flow_l2.out", title="data flow report: /lidar_front/points in l2"),
     "out:mistakes": dict(path="idl/out/mistakes.out", title="what the front end and the checker say"),
+    "out:mistake.seal": dict(path="idl/out/mistakes.out", start=r"^== the ASIL B filter reads the QM driver in place",
+                             end=r"^ +deploy/two_apps\.lua:", title="the checker: in place without a seal"),
     "out:changes": dict(path="idl/out/changes.out", title="changes and their impact"),
+    "out:change.seal": dict(path="idl/out/changes.out", start=r"^== the integrator moves the topic to the sealed",
+                            end=r"^ +rebuild +ground_filter; the Config is unchanged$",
+                            title="changes: the topic is sealed, then the filter reads in place"),
+    "out:change.join": dict(path="idl/out/changes.out", start=r"^== a lane detector joins",
+                            end=r"^== the model gains", until=True, title="changes: a subscriber joins in a free slot"),
     "gen:topics": dict(path="idl/out/gen/two_apps_topics.hpp", title="generated: the Config of the topic"),
     "gen:topic": dict(path="idl/out/gen/two_apps_topics.hpp", start=r"^// /lidar_front/points:",
                       end=r"^\};$", title="generated: LidarFrontPoints"),
+    "gen:reader": dict(path="idl/out/gen/two_apps_topics.hpp", start=r"^// ground_filter reads /lidar_front/points",
+                       end=r"^\};$", title="generated: the ground filter's reader options"),
     "gen:views": dict(path="idl/out/gen/two_apps_views.hpp", title="generated: the views"),
     "gen:view.ground": dict(path="idl/out/gen/two_apps_views.hpp", start=r"^// ground_input ·", end=r"^\};$",
                             title="generated: GroundInput"),
     "gen:view.writers": dict(path="idl/out/gen/two_apps_views.hpp", start=r"^// scan_writer ·",
-                             end=r"^// ground_input ·", until=True, title="generated: ScanWriter and HealthWriter"),
+                             end=r"^// ground_input ·", until=True, title="generated: ScanWriter"),
     # how applications would use what is generated: hand-written
     "sketch:driver": dict(path="idl/sketch/lidar_driver.cpp", title="sketch: lidar_driver"),
     "sketch:filter": dict(path="idl/sketch/ground_filter.cpp", title="sketch: ground_filter"),

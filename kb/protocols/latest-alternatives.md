@@ -48,8 +48,8 @@ take". They agree only for subscribers that wait right after releasing.
 ## Decision
 Keep the mailbox: it gives the newest sample at the lowest buffer cost, and its shared word is contained. It is an
 object of its own per subscriber, the publisher checks every value it reads back, and a bad value cuts off only that
-channel. A grant-1 queue already exists (`kGrant = 1`, queue delivery). Offering it per subscriber would need a
-per-channel grant. If the one-writer rule must hold without exception, the four-slot mechanism is the replacement
+slot. A grant-1 queue already exists (`kGrant = 1`, queue delivery). Offering it per subscriber would need a
+per-slot grant. If the one-writer rule must hold without exception, the four-slot mechanism is the replacement
 that keeps the semantics.
 
 ## Links

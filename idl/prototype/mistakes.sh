@@ -28,11 +28,14 @@ try "intensity stored in 8 bits" idl/perception/repr.lua 's/intensity = unorm16,
 try "a capacity below the model's maximum" idl/perception/repr.lua 's/capacity = 128 \* 1024,/capacity = 100000,/'
 try "the model raises its maximum, the representation does not follow" idl/perception/model.lua \
   's/max = 128 \* 1024 }/max = 256 * 1024 }/'
-try "a typo in a read path" apps/object_tracker/profiles.lua 's/"points\[\].position",/"points[].postion",/'
-try "the health stage stops writing quality" apps/lidar_driver/profiles.lua \
-  's/write = { "blocked", "quality" }/write = { "blocked" }/'
+try "a typo in a read path" apps/object_tracker/io.lua 's/"points\[\].position",/"points[].postion",/'
+try "a subscriber connected to a topic of another channel" deploy/vehicle.lua \
+  's/ego_input = "\/chassis\/wheel_speeds"/ego_input = points/'
+try "more subscribers than the topic has slots" deploy/vehicle.lua 's/slots = 4 }/slots = 2 }/'
+try "the ASIL B filter reads the QM driver in place, unsealed" deploy/two_apps.lua \
+  's/connect = { ground_input = "\/lidar_front\/points" }/connect = { ground_input = { to = "\/lidar_front\/points", snapshot = false } }/'
+try "a misspelled seal" platform/transports.lua 's/seal = true/sael = true/'
 try "two processes share a uid" deploy/two_apps.lua 's/uid = 1202/uid = 1201/'
-try "a port bound to an instance of the wrong interface" deploy/vehicle.lua 's/ego_input = "chassis"/ego_input = v.lidars/'
 try "an unknown record name" idl/perception/model.lua 's/position  = Vec3,/position  = Vec4,/'
 try "an imported name with a typo" idl/perception/model.lua 's/temperature = q.Temperature,/temperature = q.Temprature,/'
 try "a missing comma" idl/perception/model.lua 's/range = {0, 127} },  /range = {0, 127} }   /'

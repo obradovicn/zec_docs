@@ -57,9 +57,9 @@ line (or the page, with <code>seal</code>).</p>
 
 <h3>Next: the IDL chain</h3>
 <p>A next step for zidl is drafted on a page of its own, <a href="idl.html">From model to deployment</a>. A topic is
-described by five kinds of files, each written by whoever knows what is in it: the model (what the data means), its
-representation (how it is laid out), the interface (what a provider offers), access profiles (what each piece of code
-touches) and the deployment (which processes run where). A tool checks them together and derives the Configs, a view
-per profile, and reports. The page walks through two applications, a QM lidar driver and an ASIL B ground filter,
+described by six kinds of files, each written by whoever knows what is in it: the model (what the data means), its
+representation (how it is laid out), the channel (what flows), the publishers and subscribers (what each application
+publishes and reads), the transport (how it is carried) and the deployment (which topics exist, and which processes
+run where). A tool checks them together and derives the Configs, a view per publisher and subscriber, and reports. The page walks through two applications, a QM lidar driver and an ASIL B ground filter,
 showing what is configured when.</p>
 </section>

@@ -11,8 +11,8 @@ tags: [architecture, classes]
 ## Publisher side
 | Class | Owns | Does not know |
 |---|---|---|
-| `BufferLedger` | For every buffer: free, loaned or held (`free_` FIFO queue, `in_free_`, `loaned_`, `holders_` mask, `generation_`, `loans_out_`); the audit. | channels, rings, subscribers |
-| `ChannelTx` (one per slot) | The ring (`TxRing`), `held_`, sample numbers, the latest offer, statistics; `deliver`, `collect_returns`, `release`. | phases, epochs; it never closes a channel itself |
+| `BufferLedger` | For every buffer: free, loaned or held (`free_` FIFO queue, `in_free_`, `loaned_`, `holders_` mask, `generation_`, `loans_out_`); the audit. | slots, rings, subscribers |
+| `SlotTx` (one per slot) | The ring (`TxRing`), `held_`, sample numbers, the latest offer, statistics; `deliver`, `collect_returns`, `release`. | phases, epochs; it never closes a slot itself |
 | `Membership` | Per slot: phase, epoch, subscriber block; the status words; the masks `serving_`, `open_` (shown as `joining()`) and `wakeups_`; `open`, `admit`, `close`. | rings, buffers |
 | `WakeProtocol` | The sleeping and waking halves of `wait_for()` and their paired fences. | everything else |
 
@@ -24,10 +24,10 @@ tags: [architecture, classes]
 | `IntrusiveList` | The live `Sample`s, so that a destroyed subscriber can empty them. |
 
 ## Details
-- A fault does not call back into the code that found it: `ChannelTx::deliver()` returns `kFaulted`, and the
-  `Publisher` closes the channel.
-- `Publisher::check_invariants()` audits the ledger. Every buffer is exactly one of loaned, free or held. Per channel,
-  the buffers that name the channel as a holder number exactly `held`, and the ring agrees.
+- A fault does not call back into the code that found it: `SlotTx::deliver()` returns `kFaulted`, and the
+  `Publisher` closes the slot.
+- `Publisher::check_invariants()` audits the ledger. Every buffer is exactly one of loaned, free or held. Per slot,
+  the buffers that name the slot as a holder number exactly `held`, and the ring agrees.
 - Publishers and subscribers cannot be moved or copied. A rendezvous returns them by value through C++17's
   guaranteed copy elision: `auto pub = domain.publisher();`.
 - A `Publisher` and its loans belong to one thread, and so do a `Subscriber` and its samples.

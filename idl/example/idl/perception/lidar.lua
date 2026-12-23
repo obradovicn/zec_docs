@@ -1,10 +1,8 @@
 -- idl/perception/lidar.lua · owner: perception interface owner
--- What a lidar offers, whoever listens and wherever it is mounted.
-namespace "perception"
+-- What flows from a lidar, wherever it is mounted: one channel per stream.
 local m = import "perception/model"
 
-interface "Lidar" {
-  version = "1.2",
-  event "points" { data = m.PointCloud, rate = "10Hz" },      -- every scan counts: a queue by default
-  field "status" { data = m.LidarStatus },                    -- only the current value counts: latest,
-}                                                             -- and kept for subscribers that join late
+channel "lidar.points" {                                      -- an event: every scan counts
+  event = m.PointCloud, repr = "PointCloud.columns", rate = "10Hz",
+}
+channel "lidar.status" { field = m.LidarStatus }              -- a field: only the current value counts

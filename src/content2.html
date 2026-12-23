@@ -9,10 +9,10 @@
 <h3 id="config">Configuration</h3>
 <table>
 <tr><th>Constant</th><th>Meaning</th><th>Rule</th></tr>
-<tr><td><code>kSubscribers</code></td><td>channel slots</td><td>1 to 32</td></tr>
+<tr><td><code>kSubscribers</code></td><td>slots</td><td>1 to 32</td></tr>
 <tr><td><code>kGrant</code></td><td>buffers one subscriber may hold at once: posted, offered, taken, or returned but not yet collected</td><td>≥ 1; for latest delivery ≥ samples held at once + 1</td></tr>
 <tr><td><code>kWorking</code></td><td>loans the application may hold at once</td><td>≥ 1, enforced by <code>loan()</code></td></tr>
-<tr><td><code>kRing</code></td><td>descriptors per channel</td><td>a power of two, ≥ kGrant, ≤ 32768</td></tr>
+<tr><td><code>kRing</code></td><td>descriptors per slot</td><td>a power of two, ≥ kGrant, ≤ 32768</td></tr>
 <tr><td><code>kBufferSize</code></td><td>bytes per buffer</td><td>a multiple of 64 (of 4096 with kSealPublished)</td></tr>
 <tr><td><code>kPool</code> <span class="mute">optional</span></td><td>buffers in the pool</td><td>default and minimum: kSubscribers × kGrant + kWorking</td></tr>
 <tr><td><code>kIntegrity</code> <span class="mute">optional</span></td><td>integrity level the publisher process is developed to</td><td>default kQM</td></tr>
@@ -25,8 +25,8 @@
 <tr><td><code>Loan loan()</code></td><td>A writable buffer. The loan is move-only, and goes back to the pool if destroyed unpublished. It is empty when <code>kWorking</code> loans are already out (misuse), or when an overcommitted pool is empty. <code>loan()</code> also serves joins and leaves and collects returns in batches.</td></tr>
 <tr><td><code>PublishResult publish(Loan&amp;&amp;, size, Mask to = kEveryone)</code></td><td>Delivers to every serving subscriber in <code>to</code> that has grant left. Returns <code>kDelivered</code> (with the number of <code>receivers</code>), <code>kNoReceivers</code>, or <code>kRefused</code> on misuse, in which case the loan stays with the caller.</td></tr>
 <tr><td><code>void collect()</code></td><td>Collects all returns, admits joins, notices leaves and serves the rendezvous. Call it now and then when publishing rarely, and before reading <code>stats()</code>, <code>held()</code> or <code>free_buffers()</code>.</td></tr>
-<tr><td><code>serving()</code>, <code>phase(slot)</code>, <code>epoch(slot)</code>, <code>delivery(slot)</code>, <code>held(slot)</code></td><td>Channel state.</td></tr>
-<tr><td><code>const ChannelStats&amp; stats(slot)</code></td><td>For the current incarnation: offered, delivered, dropped, superseded, returned. For every incarnation of the slot: incarnations, faults.</td></tr>
+<tr><td><code>serving()</code>, <code>phase(slot)</code>, <code>epoch(slot)</code>, <code>delivery(slot)</code>, <code>held(slot)</code></td><td>Slot state.</td></tr>
+<tr><td><code>const SlotStats&amp; stats(slot)</code></td><td>For the current incarnation: offered, delivered, dropped, superseded, returned. For every incarnation of the slot: incarnations, faults.</td></tr>
 <tr><td><code>attach(slot, block, mailbox)</code>, <code>reset(ProofOfDeath)</code>, <code>slot_free(slot)</code></td><td>For rendezvous implementations; <code>LocalDomain</code> and <code>TopicServer</code> use them.</td></tr>
 <tr><td><code>check_invariants()</code>, <code>free_buffers()</code>, <code>loans_out()</code>, <code>misuse()</code></td><td>Diagnostics.</td></tr>
 </table>
@@ -35,11 +35,11 @@
 <tr><th>Call</th><th>What it does</th></tr>
 <tr><td><code>std::optional&lt;Sample&gt; take()</code></td><td>Queue delivery: the next sample in order. Latest delivery: the newest. Zero copy: <code>Sample</code> is move-only and gives the buffer back when destroyed or on <code>release()</code>. Refused as misuse when the integrity gate forbids zero copy.</td></tr>
 <tr><td><code>std::optional&lt;CopyInfo&gt; take_copy(void*, capacity)</code></td><td>Copies the sample into private memory and gives the buffer back at once.</td></tr>
-<tr><td><code>bool wait_for(timeout)</code></td><td>Waits for a sample: sleeps on a futex when joined with <code>Options::wakeups</code>, yields otherwise. Returns false on timeout, or when the channel will never deliver again.</td></tr>
+<tr><td><code>bool wait_for(timeout)</code></td><td>Waits for a sample: sleeps on a futex when joined with <code>Options::wakeups</code>, yields otherwise. Returns false on timeout, or when the slot will never deliver again.</td></tr>
 <tr><td><code>bool has_sample()</code></td><td>True when there is something to take.</td></tr>
 <tr><td><code>void leave()</code></td><td>Leaves, deferred until every Sample is released. The destructor leaves too.</td></tr>
 <tr><td><code>state()</code>, <code>refresh()</code>, <code>refusal()</code></td><td>Lifecycle, below. <code>take()</code> refreshes whenever it finds nothing.</td></tr>
-<tr><td><code>stats()</code>, <code>counters()</code></td><td>The subscriber's own counts (received, skipped, bad descriptors, out of order), and the publisher's loss counters for this channel.</td></tr>
+<tr><td><code>stats()</code>, <code>counters()</code></td><td>The subscriber's own counts (received, skipped, bad descriptors, out of order), and the publisher's loss counters for this slot.</td></tr>
 </table>
 <p><code>Subscriber::Options</code>: <code>delivery</code> (<code>kQueue</code> or <code>kLatest</code>), <code>wakeups</code>, <code>type_id</code> (0 accepts any), <code>zero_copy_integrity</code> (the integrity gate), <code>on_misuse</code>.</p>
 <h3>States, refusals and handshakes</h3>
@@ -136,7 +136,7 @@
 <tr><th>Topic property</th><th>Meaning</th><th>Default</th></tr>
 <tr><td><code>name</code></td><td>the topic name (rules below)</td><td>required</td></tr>
 <tr><td><code>subscribers</code>, <code>grant</code>, <code>working</code></td><td>kSubscribers, kGrant, kWorking</td><td>required</td></tr>
-<tr><td><code>ring</code></td><td>descriptors per channel</td><td>the smallest power of two ≥ grant</td></tr>
+<tr><td><code>ring</code></td><td>descriptors per slot</td><td>the smallest power of two ≥ grant</td></tr>
 <tr><td><code>pool</code></td><td>buffers in the pool</td><td>the isolation minimum; less is refused</td></tr>
 <tr><td><code>integrity</code></td><td>QM, A, B, C or D</td><td>QM</td></tr>
 <tr><td><code>seal</code></td><td>sealed publishing</td><td>false</td></tr>

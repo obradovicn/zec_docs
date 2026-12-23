@@ -19,7 +19,7 @@ tags: [isolation, ffi, traceability]
 | ZC-07 | A subscriber claims a slot or changes who is connected | slots assigned by the rendezvous; join quotes the epoch, the publisher admits | `direct_a_second_subscriber_for_a_taken_slot_is_refused` |
 | ZC-08 | Samples are lost silently | sample numbers in the tags; `skipped()`; shared loss counters | `direct_loss_is_visible_to_the_subscriber_itself` |
 | ZC-09 | A wake-up blocks the publisher, or does not reach another process | futex in the publisher's block; the publisher never blocks | `threads_a_sleeping_subscriber_is_woken_for_every_sample` |
-| ZC-10 | Subscribers miss that their publisher restarted | incarnation in the header; channels closed or stopped on shutdown | `direct_a_publisher_restart_is_noticed_by_its_subscribers` |
+| ZC-10 | Subscribers miss that their publisher restarted | incarnation in the header; slots closed or stopped on shutdown | `direct_a_publisher_restart_is_noticed_by_its_subscribers` |
 | ZC-11 | Memory another party can write is read as plain C++ objects | whole-word copies into private memory, then checks; offsets, not pointers | `typed_malformed_samples_are_rejected_before_anyone_reads_them` |
 | ZC-12 | Parties of different layouts attach to the same objects | a fingerprint of every configuration value and size; a checked tag per object | `direct_attach_refuses_objects_that_are_not_what_the_layout_expects` |
 | ZC-13 | Shared memory is re-initialised while a party still uses it | never: a successor brings new objects and gets a free slot | `direct_a_stale_incarnation_cannot_disturb_its_successor` |
@@ -32,8 +32,8 @@ tags: [isolation, ffi, traceability]
 |---|---|---|
 | writes into the pool or the publisher's block | nothing: the write faults in the subscriber | no |
 | resizes an object | nothing: seals forbid it | no |
-| forges returns or indices | faults that channel, takes back what it held | no |
-| writes a mailbox value it was never given | faults that channel | no |
+| forges returns or indices | faults that slot, takes back what it held | no |
+| writes a mailbox value it was never given | faults that slot | no |
 | releases twice, or something it never took | never sees it: the ring refuses and counts it | no |
 | holds its whole grant forever | drops further samples for it, and counts them | no: the pool reserves its grant |
 | crashes holding samples | pidfd readable → reset with proof → buffers back | no |

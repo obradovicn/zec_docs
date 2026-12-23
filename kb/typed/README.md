@@ -17,9 +17,9 @@ tags: [typed, idl]
 - The type id (FNV-1a 64 over a canonical form of the type) is checked at join: a subscriber of another type is
   refused.
 - Variable parts are offsets and counts relative to the sample, laid out by an arena behind the fixed part.
-- Next step for the IDL, drafted in [`idl.html`](../../idl.html): a chain of five kinds of files, each with its owner
-  (model, representation, interface, access profiles, deployment), written in Lua and evaluated into a JSON IR, from
-  which a tool derives Configs, views and reports. Cap'n Proto was evaluated and not chosen.
+- Next step for the IDL, drafted in [`idl.html`](../../idl.html): a chain of six kinds of files, each with its owner
+  (model, representation, channel, publishers and subscribers, transport, deployment), written in Lua and evaluated
+  into a JSON IR, from which a tool derives Configs, views and reports. Cap'n Proto was evaluated and not chosen.
 
 ## Notes
 | Note | Answers |

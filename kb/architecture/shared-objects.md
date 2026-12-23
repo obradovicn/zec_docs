@@ -10,14 +10,14 @@ tags: [architecture, memory, isolation]
 
 | Object | Contents | Written by | Read by | Between processes |
 |---|---|---|---|---|
-| Publisher block | tag, header (state, incarnation, integrity, type id, topic), one `Channel` per slot | publisher | subscribers | sealed memfd; subscribers get a read-only descriptor |
+| Publisher block | tag, header (state, incarnation, integrity, type id, topic), one `Slot` for each subscriber | publisher | subscribers | sealed memfd; subscribers get a read-only descriptor |
 | Pool | tag, `kPool` buffers of `kBufferSize` bytes | publisher (the application through loans) | subscribers | as above |
 | Subscriber block | tag, `join_epoch`, `leave_epoch`, `delivery`, `wakeups`, `sleeping`, the used ring | its subscriber incarnation | publisher | created by the client; the publisher maps it read-only |
 | Mailbox | tag, one 64-bit word | publisher and that one subscriber | both | created per slot by the server; read-write for both |
 
-## A channel, the per-slot part of the publisher's block
+## A slot's part of the publisher's block (`Layout::Slot`)
 Each group is on its own cache line:
-- `status`: `(epoch << 32) | ChannelPhase`, one load tells a subscriber whether it is still served;
+- `status`: `(epoch << 32) | SlotPhase`, one load tells a subscriber whether it is still served;
 - `wake`: the futex word for `wait_for()`;
 - `dropped`, `superseded`: the loss counters;
 - `desc[kRing]`, `avail`: the descriptor table and the avail ring;

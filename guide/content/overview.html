@@ -11,7 +11,7 @@ subscriber.</p>
   <div class="card"><h4>No broker</h4><p>The publisher serves its topic itself, from its own thread. There is no
   daemon to start, to trust, or to crash.</p></div>
   <div class="card"><h4>Freedom from interference</h4><p>Every shared object has a single writer, except one word
-  per channel that both sides change atomically. Subscribers map the publisher's memory read-only and write only their
+  per slot that both sides change atomically. Subscribers map the publisher's memory read-only and write only their
   own block, which the publisher checks. A slow, hung, crashed or faulty subscriber harms only itself.</p></div>
   <div class="card"><h4>Bounded</h4><p>Slots, grants, pool and buffer sizes are fixed at compile time and checked by
   <code>static_assert</code>. Delivering a sample allocates nothing and never makes the publisher wait.</p></div>
@@ -25,7 +25,7 @@ every snippet links to the lines it was cut from.</p>
 <h3>The picture</h3>
 <p>One topic has one publisher and up to 32 subscriber slots. Its memory is four kinds of objects, and the colours
 say who writes each one: the publisher writes the pool and its own block; each subscriber writes only its own block; a
-channel's mailbox word is the one place where both sides write: the publisher stores an offer into it, and whoever
+slot's mailbox word is the one place where both sides write: the publisher stores an offer into it, and whoever
 exchanges it first owns the offer. Click any part of the diagram.</p>
 <div class="diagram-solo" data-diagram="overview">
   <figure class="diagram block"><figcaption>Who writes what <span class="hint">click a block or an arrow</span></figcaption><div class="svg-host"></div></figure>

@@ -166,11 +166,11 @@ header code{background:rgba(255,255,255,.16);color:#fff}
  <div class="card"><b>Membership by epochs.</b> A rendezvous attaches fresh objects to a free slot and hands out an epoch. The subscriber quotes that epoch to join and to leave, so nothing a former incarnation does can reach its successor.</div>
  <div class="card"><b>Recovery on proof only.</b> A subscriber that leaves or breaks the protocol is cut off, and its buffers come back at once. One that merely stops is left alone until a pidfd proves it is gone; the isolation rule makes sure nobody runs short meanwhile.</div>
  <div class="card"><b>Misuse is refused, never executed.</b> Loans and samples are move-only RAII types. A stale, foreign or double use is refused and counted, or trapped in debug builds.</div>
- <div class="card"><b>Loss is visible.</b> Every sample carries its number on the channel. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
+ <div class="card"><b>Loss is visible.</b> Every sample carries its number on the slot. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
  <div class="card"><b>Queue or latest, per subscriber.</b> Queue delivery gives every sample in order. Latest delivery gives a slow subscriber the newest sample at every take, still zero copy, and the publisher never waits.</div>
  <div class="card"><b>Typed samples from an IDL.</b> <code>zidl</code> generates the types, proofs of their layout, validators and topic descriptions. An arena lays out variable parts; checked views read them.</div>
  <div class="card"><b>Integrity gate.</b> A publisher declares the integrity level it is developed to. A subscriber that needs more reads only checked private copies.</div>
- <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a channel's lifecycle is one word, and returns are collected one cache line at a time.</div>
+ <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a slot's lifecycle is one word, and returns are collected one cache line at a time.</div>
 </div>
 </section>
 
@@ -182,7 +182,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <h3 id="access">Access matrix</h3>
 <table class="matrix">
 <tr><th>Object (one memfd each)</th><th>Created and written by</th><th>Publisher</th><th>Subscriber <i>i</i></th><th>Any other subscriber</th><th>Lives for</th></tr>
-<tr><td><code>PublisherBlock</code>: header, channel status words, descriptor tables, avail rings, wake words, loss counters</td><td>the publisher</td><td class="rw">RW</td><td class="ro">RO</td><td class="ro">RO</td><td>the topic</td></tr>
+<tr><td><code>PublisherBlock</code>: header, slot status words, descriptor tables, avail rings, wake words, loss counters</td><td>the publisher</td><td class="rw">RW</td><td class="ro">RO</td><td class="ro">RO</td><td>the topic</td></tr>
 <tr><td><code>Pool</code>: the sample buffers</td><td>the publisher, through loans</td><td class="rw">RW</td><td class="ro">RO, read in place</td><td class="ro">RO</td><td>the topic</td></tr>
 <tr><td><code>SubscriberBlock</code> <i>i</i>: join and leave epochs, options, used ring</td><td>subscriber <i>i</i>, this incarnation</td><td class="ro">RO</td><td class="rw">RW</td><td class="no">not mapped</td><td>one incarnation</td></tr>
 <tr><td><code>Mailbox</code> <i>i</i>: one 64-bit word</td><td>created by the publisher; both exchange it</td><td class="rw">RW</td><td class="rw">RW</td><td class="no">not mapped</td><td>one incarnation</td></tr>
@@ -191,7 +191,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <h3>Trust model</h3>
 <table>
 <tr><th>Party</th><th>May fail by</th><th>Effect on the others</th><th>Why</th></tr>
-<tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own channel.</td></tr>
+<tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own slot.</td></tr>
 <tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Views check every offset, sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout.</td></tr>
 <tr><td>Publisher of sufficient integrity</td><td>—</td><td>—</td><td>It is the arbiter of its topic: a topic needs a trusted owner of its buffers. Its bookkeeping is private, and <code>check_invariants()</code> verifies it in every test.</td></tr>
 </table>
@@ -209,8 +209,8 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <ul class="tight">
 <li><b>One writer per word.</b> Every shared word has exactly one writer, except the mailbox word, which both sides only exchange.</li>
 <li><b>Checked before use.</b> Whatever one party writes, the other copies once into private memory and checks before it acts on it.</li>
-<li><b>Contained faults.</b> A broken protocol cuts off exactly one channel and takes back exactly what it held.</li>
-<li><b>Buffer conservation.</b> Every buffer is exactly one of: loaned, free, or held by a set of channels. <code>Publisher::check_invariants()</code> verifies this, and the tests check it after every scenario.</li>
+<li><b>Contained faults.</b> A broken protocol cuts off exactly one slot and takes back exactly what it held.</li>
+<li><b>Buffer conservation.</b> Every buffer is exactly one of: loaned, free, or held by a set of slots. <code>Publisher::check_invariants()</code> verifies this, and the tests check it after every scenario.</li>
 <li><b>Fresh objects per incarnation.</b> No incarnation ever uses memory that a previous one could still write.</li>
 </ul>
 </section>
@@ -224,7 +224,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <table>
 <tr><th>Records</th><th>Owner</th></tr>
 <tr><td><code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code>, <code>generation_</code>, <code>loans_out_</code></td><td><code>BufferLedger</code> (publisher side, one per publisher)</td></tr>
-<tr><td>ring, <code>held_</code>, <code>next_seq_</code>, <code>posted_seq_</code>, <code>offer_</code>, <code>stats_</code>, <code>delivery_</code></td><td><code>ChannelTx</code> (one per slot)</td></tr>
+<tr><td>ring, <code>held_</code>, <code>next_seq_</code>, <code>posted_seq_</code>, <code>offer_</code>, <code>stats_</code>, <code>delivery_</code></td><td><code>SlotTx</code> (one per slot)</td></tr>
 <tr><td>slot phase and epoch, subscriber block, the masks <code>serving_</code>, <code>open_</code>, <code>wakeups_</code></td><td><code>Membership</code></td></tr>
 <tr><td><code>state_</code>, <code>epoch_</code>, <code>incarnation_</code>, <code>zero_copy_</code>, <code>publisher_met_</code></td><td><code>Subscription</code> (subscriber side)</td></tr>
 <tr><td>the live <code>Sample</code> list</td><td><code>IntrusiveList</code></td></tr>
@@ -234,7 +234,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <h3>Why so much state?</h3>
 <ul class="tight">
 <li><b>Shared memory is the only thing a faulty peer can touch, so nothing in it is believed.</b> Every decision is made from a <i>private record</i>, which is the truth. A shared word is only a <i>claim</i>: it is copied once and compared with the private record before it is acted on. That is why almost every shared word has a private twin (next table).</li>
-<li><b>Fixed arrays indexed by small integers</b> (buffer id, descriptor id, slot) and <b>bit masks</b> with one bit per slot. Their size comes from the configuration at compile time, so there is no allocation, no search, and every update is O(1). A loop over a mask visits only the live channels.</li>
+<li><b>Fixed arrays indexed by small integers</b> (buffer id, descriptor id, slot) and <b>bit masks</b> with one bit per slot. Their size comes from the configuration at compile time, so there is no allocation, no search, and every update is O(1). A loop over a mask visits only the live slots.</li>
 <li><b>The redundancy is deliberate.</b> The same fact is often kept twice, in the form that answers a different question cheaply: a FIFO cannot say whether it contains buffer <i>b</i>, a flag can. <code>check_invariants()</code> verifies that the copies agree, and the tests call it after every scenario.</li>
 <li><b>Each record has one owner thread</b> (the publisher thread or the subscriber thread), so none of them is atomic. The exceptions are the few words that two threads of <code>LocalDomain</code> share, listed with it below.</li>
 </ul>
@@ -242,15 +242,15 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <h3>Private truth and shared claim</h3>
 <table>
 <tr><th>Fact</th><th>Private truth (who keeps it)</th><th>Shared word</th><th>Written by</th><th>What the other side does with it</th></tr>
-<tr><td>Lifecycle of a channel</td><td>publisher: <code>Membership</code> slot <code>phase</code>, <code>epoch</code></td><td><code>channel[c].status</code> = (epoch &lt;&lt; 32) | phase</td><td>publisher, release</td><td>The subscriber loads it once whenever it finds nothing to take and compares it with its own epoch.</td></tr>
+<tr><td>Lifecycle of a slot</td><td>publisher: <code>Membership</code> slot <code>phase</code>, <code>epoch</code></td><td><code>slots[c].status</code> = (epoch &lt;&lt; 32) | phase</td><td>publisher, release</td><td>The subscriber loads it once whenever it finds nothing to take and compares it with its own epoch.</td></tr>
 <tr><td>Has the subscriber joined?</td><td>publisher: <code>Membership</code> <code>open_</code> mask, then <code>admit()</code></td><td><code>SubscriberBlock.join_epoch</code></td><td>subscriber</td><td>Admitted only if it equals the slot's epoch and the requested delivery mode is valid.</td></tr>
-<tr><td>Has it left?</td><td>publisher: <code>Membership</code> <code>serving_</code> mask</td><td><code>SubscriberBlock.leave_epoch</code></td><td>subscriber</td><td><code>tend()</code> closes the channel when it equals the slot's epoch.</td></tr>
+<tr><td>Has it left?</td><td>publisher: <code>Membership</code> <code>serving_</code> mask</td><td><code>SubscriberBlock.leave_epoch</code></td><td>subscriber</td><td><code>tend()</code> closes the slot when it equals the slot's epoch.</td></tr>
 <tr><td>Descriptors handed out</td><td>publisher: TxRing <code>state_[]</code>, <code>free_[]</code>, <code>cookie_[]</code>, <code>avail_idx_</code></td><td><code>desc[]</code>, <code>avail.ring[]</code>, <code>avail.idx</code></td><td>publisher</td><td>The subscriber copies each descriptor once and checks index, double hand-out and count (<code>pending &gt; N − in_flight</code>).</td></tr>
 <tr><td>Descriptors returned</td><td>subscriber: RxRing <code>held_</code>, <code>in_flight_</code>, <code>used_idx_</code></td><td><code>used.ring[]</code>, <code>used.idx</code> (in its own block)</td><td>subscriber</td><td><code>TxRing::reap()</code> checks the count against <code>last_used_</code> and <code>in_flight()</code> and every id against <code>state_[]</code>.</td></tr>
-<tr><td>What waits in the mailbox</td><td>publisher: <code>ChannelTx::offer_</code></td><td><code>Mailbox.slot</code></td><td>both, by exchange</td><td>Whoever exchanges first owns the sample. A value the publisher did not write faults the channel.</td></tr>
-<tr><td>Sample numbers</td><td>publisher: <code>ChannelTx::next_seq_</code>, <code>posted_seq_</code>; subscriber: <code>posted_seq_</code>, <code>last_seq_</code></td><td><code>desc[].tag</code> (the gap), <code>seq[]</code> (exact number behind <code>kLongGap</code>)</td><td>publisher</td><td>The subscriber computes <code>posted_seq_ + 1 + tag</code>. A gap in the numbers is a visible loss.</td></tr>
-<tr><td>Losses</td><td>publisher: <code>ChannelTx::stats_.dropped</code>, <code>.superseded</code></td><td><code>channel[c].dropped</code>, <code>.superseded</code></td><td>publisher (a mirror)</td><td>The subscriber reads them in <code>counters()</code>; its own <code>skipped</code> comes from the numbers.</td></tr>
-<tr><td>Wake-up</td><td>publisher: <code>Membership</code> <code>wakeups_</code> mask</td><td><code>SubscriberBlock.wakeups</code>, <code>.sleeping</code>; <code>channel[c].wake</code></td><td>subscriber; publisher</td><td>The publisher calls the futex only for a subscriber that says it sleeps.</td></tr>
+<tr><td>What waits in the mailbox</td><td>publisher: <code>SlotTx::offer_</code></td><td><code>Mailbox.slot</code></td><td>both, by exchange</td><td>Whoever exchanges first owns the sample. A value the publisher did not write faults the slot.</td></tr>
+<tr><td>Sample numbers</td><td>publisher: <code>SlotTx::next_seq_</code>, <code>posted_seq_</code>; subscriber: <code>posted_seq_</code>, <code>last_seq_</code></td><td><code>desc[].tag</code> (the gap), <code>seq[]</code> (exact number behind <code>kLongGap</code>)</td><td>publisher</td><td>The subscriber computes <code>posted_seq_ + 1 + tag</code>. A gap in the numbers is a visible loss.</td></tr>
+<tr><td>Losses</td><td>publisher: <code>SlotTx::stats_.dropped</code>, <code>.superseded</code></td><td><code>slots[c].dropped</code>, <code>.superseded</code></td><td>publisher (a mirror)</td><td>The subscriber reads them in <code>counters()</code>; its own <code>skipped</code> comes from the numbers.</td></tr>
+<tr><td>Wake-up</td><td>publisher: <code>Membership</code> <code>wakeups_</code> mask</td><td><code>SubscriberBlock.wakeups</code>, <code>.sleeping</code>; <code>slots[c].wake</code></td><td>subscriber; publisher</td><td>The publisher calls the futex only for a subscriber that says it sleeps.</td></tr>
 <tr><td>Which publisher run</td><td>publisher: <code>Publisher::incarnation_</code>; subscriber: <code>Subscription::incarnation_</code></td><td><code>header.incarnation</code>, <code>header.state</code></td><td>publisher</td><td>A different value means a restart: <code>kPublisherGone</code>.</td></tr>
 </table>
 
@@ -264,8 +264,8 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><code>integrity</code></td><td>u32, <code>Integrity</code></td><td>The integrity the publisher process is developed to: 0 <code>kQM</code>, 1 <code>kA</code>, 2 <code>kB</code>, 3 <code>kC</code>, 4 <code>kD</code>.</td><td>2 (<code>kB</code>). A subscriber with <code>zero_copy_integrity = kD</code> may then only <code>take_copy()</code>.</td><td>the integrity gate</td></tr>
 <tr><td><code>type_id</code></td><td>u64</td><td>Identity of the sample type (FNV-1a over a canonical form, generated by zidl). 0 means untyped.</td><td>Both sides must quote the same value, or the join is refused with <code>kTypeMismatch</code>.</td><td><code>meet_publisher()</code>, handshake</td></tr>
 <tr><td><code>topic</code></td><td>char[96]</td><td>The topic name, NUL-terminated, at most 95 characters. For diagnostics: rendezvous finds the topic by name before any object is mapped.</td><td><code>"/chassis/wheel_speed"</code></td><td>tools, debugger</td></tr>
-<tr><th colspan="5">PublisherBlock: <code>channel[c]</code>, one per slot</th></tr>
-<tr><td><code>status</code></td><td>atomic u64</td><td><code>(epoch &lt;&lt; 32) | ChannelPhase</code>: lifecycle of the slot in one word. Rarely written.</td><td>Epoch 3, serving: <code>0x0000000300000002</code>.</td><td>every <code>refresh()</code></td></tr>
+<tr><th colspan="5">PublisherBlock: <code>slots[c]</code>, one per subscriber</th></tr>
+<tr><td><code>status</code></td><td>atomic u64</td><td><code>(epoch &lt;&lt; 32) | SlotPhase</code>: lifecycle of the slot in one word. Rarely written.</td><td>Epoch 3, serving: <code>0x0000000300000002</code>.</td><td>every <code>refresh()</code></td></tr>
 <tr><td><code>wake</code></td><td>atomic u32</td><td>Futex word. It is bumped by one for each wake-up; its value means nothing except "changed".</td><td>The subscriber reads <code>seen</code>, announces <code>sleeping</code>, and sleeps only while the word still equals <code>seen</code>.</td><td><code>wait_for()</code></td></tr>
 <tr><td><code>dropped</code></td><td>atomic u64</td><td>Queue delivery: samples addressed to this subscriber and not delivered because its grant was full.</td><td>2 after two samples met a full grant.</td><td><code>counters()</code></td></tr>
 <tr><td><code>superseded</code></td><td>atomic u64</td><td>Latest delivery: offers replaced by a newer one before the subscriber took them.</td><td>9 when ten samples were published and only the last was taken.</td><td><code>counters()</code></td></tr>
@@ -275,17 +275,17 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th colspan="5">SubscriberBlock (written by one subscriber incarnation; the publisher maps it read-only)</th></tr>
 <tr><td><code>join_epoch</code></td><td>atomic u32</td><td>0 until it joins; then the epoch it was given.</td><td>3</td><td><code>admit()</code></td></tr>
 <tr><td><code>leave_epoch</code></td><td>atomic u32</td><td>The epoch it left gracefully; 0 while it has not left.</td><td>3 after <code>leave()</code></td><td><code>tend()</code></td></tr>
-<tr><td><code>delivery</code></td><td>atomic u32, <code>Delivery</code></td><td>1 queue, 2 latest. Read once by <code>admit()</code>; any other value faults the channel.</td><td>2</td><td><code>admit()</code></td></tr>
+<tr><td><code>delivery</code></td><td>atomic u32, <code>Delivery</code></td><td>1 queue, 2 latest. Read once by <code>admit()</code>; any other value faults the slot.</td><td>2</td><td><code>admit()</code></td></tr>
 <tr><td><code>wakeups</code>, <code>sleeping</code></td><td>atomic u32</td><td>1 if it may sleep in <code>wait_for()</code>; 1 while it is about to sleep or asleep.</td><td><code>wakeups = 1</code>, <code>sleeping = 1</code></td><td><code>wake()</code></td></tr>
 <tr><td><code>used</code></td><td><code>idx</code> + <code>ring[kRing]</code> of <code>UsedElem</code> {id, tag, len}</td><td>The descriptors it gives back, in the order it releases them.</td><td><code>idx = 5</code>: five returns so far.</td><td><code>TxRing::reap()</code></td></tr>
 <tr><th colspan="5">Mailbox (the only object two parties write; they only exchange it)</th></tr>
 <tr><td><code>slot</code></td><td>atomic u64</td><td>0 means empty, otherwise <code>(sample number &lt;&lt; 16) | descriptor</code>.</td><td>Sample 7 in descriptor 3: <code>0x70003</code>.</td><td>latest delivery</td></tr>
 </table>
 <p class="small mute">Every object starts with a <code>Tag</code> (magic <code>"ZDV2"</code>, kind, layout version, fingerprint of the configuration, size). A party checks it with <code>Layout::check()</code> before it reads anything else from a mapping.</p>
-<div class="snip" data-ref="o-header o-channel"></div>
+<div class="snip" data-ref="o-header o-slot"></div>
 
 <h3 id="bk-buffers">BufferLedger: who has each buffer</h3>
-<p>The first group of arrays is indexed by <b>buffer id</b> <i>b</i> (0 … <code>kPool</code> − 1). Every buffer is in <b>exactly one of three roles</b>: free (waiting in the queue), loaned (the application writes it) or held (one or more channels read it). All the arrays below only ever express this one fact, from different angles. Click a state or a transition.</p>
+<p>The first group of arrays is indexed by <b>buffer id</b> <i>b</i> (0 … <code>kPool</code> − 1). Every buffer is in <b>exactly one of three roles</b>: free (waiting in the queue), loaned (the application writes it) or held (one or more slots read it). All the arrays below only ever express this one fact, from different angles. Click a state or a transition.</p>
 <div class="legend" id="lg-buf"></div>
 <div class="diagram" id="d-buf"></div>
 <table>
@@ -294,7 +294,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><code>in_free_[b]</code></td><td><code>bool</code></td><td><i>b</i> is in <code>free_</code>.</td><td><code>push_free()</code>, <code>loan()</code></td><td>A queue cannot tell whether it contains <i>b</i>; this flag can, in O(1). It is a redundant witness read by <code>check_invariants()</code> only: it makes "exactly one role" checkable.</td></tr>
 <tr><td><code>loaned_[b]</code></td><td><code>bool</code></td><td>The application holds a <code>Loan</code> of <i>b</i>.</td><td><code>loan()</code> sets it; <code>publish()</code>, <code>return_loan()</code> clear it</td><td>A gate: <code>publish()</code> and <code>return_loan()</code> refuse a buffer that is not loaned (<code>kForeignLoan</code>), so a buffer can never be published twice.</td></tr>
 <tr><td><code>generation_[b]</code></td><td><code>u32</code></td><td>How many times <i>b</i> has been loaned.</td><td><code>++</code> in every <code>loan()</code></td><td>The number is stamped into the <code>Loan</code>; <code>publish()</code> and <code>return_loan()</code> accept only the matching one. A stale handle therefore cannot act on a buffer that has meanwhile been lent to someone else (the ABA problem). A <code>Loan</code> is move-only, so this is a second line of defence against a bug, not a case that normal code reaches.</td></tr>
-<tr><td><code>holders_[b]</code></td><td><code>Mask</code></td><td>Bit <i>c</i> is set while channel <i>c</i> still holds <i>b</i>.</td><td><code>publish()</code> sets the bits of all addressed channels at once; <code>drop_holder()</code> clears one</td><td>One buffer goes to several subscribers and is free again only when the <i>last</i> bit clears. When a channel ends, <code>close()</code> finds everything it held by scanning this array: there is no per-channel list to keep in step.</td></tr>
+<tr><td><code>holders_[b]</code></td><td><code>Mask</code></td><td>Bit <i>c</i> is set while slot <i>c</i> still holds <i>b</i>.</td><td><code>publish()</code> sets the bits of all addressed slots at once; <code>drop_holder()</code> clears one</td><td>One buffer goes to several subscribers and is free again only when the <i>last</i> bit clears. When a slot ends, <code>close()</code> finds everything it held by scanning this array: there is no per-slot list to keep in step.</td></tr>
 <tr><td><code>loans_out_</code></td><td><code>unsigned</code></td><td>Number of buffers with <code>loaned_</code> set.</td><td><code>loan()</code>, <code>publish()</code>, <code>return_loan()</code></td><td>Enforces <code>kWorking</code>: <code>loan()</code> refuses beyond it (<code>kWorkingExceeded</code>). The isolation rule counts exactly <code>kWorking</code> loans, so its premise holds only because of this counter.</td></tr>
 </table>
 <div class="snip" data-ref="b-pub-members b-members-ledger b-ledger b-audit"></div>
@@ -306,34 +306,34 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td>1</td><td>Publisher constructed</td><td class="num">5</td><td class="num">0</td><td>0 / 0</td><td><code>free_</code> = 0 1 2 3 4; <code>in_free_</code> all true.</td></tr>
 <tr><td>2</td><td><code>loan()</code></td><td class="num">4</td><td class="num">1</td><td>0 / 0</td><td>Buffer 0 leaves the front of <code>free_</code>: <code>in_free_[0] = false</code>, <code>loaned_[0] = true</code>, <code>generation_[0] = 1</code>.</td></tr>
 <tr><td>3</td><td>the <code>Loan</code> is cancelled</td><td class="num">5</td><td class="num">0</td><td>0 / 0</td><td><code>return_loan(0, 1)</code>: generation matches, <code>push_free(0)</code> puts it at the back: <code>free_</code> = 1 2 3 4 0.</td></tr>
-<tr><td>4</td><td><code>publish()</code> to both</td><td class="num">4</td><td class="num">0</td><td>1 / 1</td><td><code>holders_[1] = 0b11</code> (buffer 1 was at the front); <code>loaned_[1] = false</code>. Each channel prepares a descriptor and <code>held</code> becomes 1.</td></tr>
+<tr><td>4</td><td><code>publish()</code> to both</td><td class="num">4</td><td class="num">0</td><td>1 / 1</td><td><code>holders_[1] = 0b11</code> (buffer 1 was at the front); <code>loaned_[1] = false</code>. Each slot prepares a descriptor and <code>held</code> becomes 1.</td></tr>
 <tr><td>5</td><td>both <code>take()</code> the sample</td><td class="num">4</td><td class="num">0</td><td>1 / 1</td><td>Nothing changes: reading in place touches no record of the publisher.</td></tr>
 <tr><td>6</td><td><i>a</i> releases; <code>collect()</code></td><td class="num">4</td><td class="num">0</td><td>0 / 1</td><td><code>reap()</code> returns descriptor and <code>cookie_</code> 1: <code>drop_holder(1, a)</code>, so <code>holders_[1] = 0b10</code>. Not free yet.</td></tr>
 <tr><td>7</td><td><i>b</i> releases; <code>collect()</code></td><td class="num">5</td><td class="num">0</td><td>0 / 0</td><td><code>holders_[1] = 0</code>: <code>push_free(1)</code>, back of the queue.</td></tr>
-<tr><td>8</td><td>Samples 2 to 5 are published. <i>a</i> takes the first two and never releases them; <i>b</i> reads and releases each one at once</td><td class="num">1</td><td class="num">0</td><td>2 / 2</td><td><i>a</i> holds its whole grant, so <code>room()</code> fails for samples 4 and 5: <code>dropped</code> becomes 2 (also written to <code>channel[a].dropped</code>). <i>b</i> is served every time, but its returns wait in its used ring until they are collected, so its <code>held</code> stays at 2. Four buffers are pinned (two by <i>a</i>, two by returns not yet reaped) and <b>one is still free</b>: the isolation minimum of 5 at work. <code>publish()</code> never ran dry.</td></tr>
+<tr><td>8</td><td>Samples 2 to 5 are published. <i>a</i> takes the first two and never releases them; <i>b</i> reads and releases each one at once</td><td class="num">1</td><td class="num">0</td><td>2 / 2</td><td><i>a</i> holds its whole grant, so <code>room()</code> fails for samples 4 and 5: <code>dropped</code> becomes 2 (also written to <code>slots[a].dropped</code>). <i>b</i> is served every time, but its returns wait in its used ring until they are collected, so its <code>held</code> stays at 2. Four buffers are pinned (two by <i>a</i>, two by returns not yet reaped) and <b>one is still free</b>: the isolation minimum of 5 at work. <code>publish()</code> never ran dry.</td></tr>
 <tr><td>9</td><td><code>collect()</code></td><td class="num">3</td><td class="num">0</td><td>2 / 0</td><td><code>reap()</code> takes <i>b</i>'s returns back: <code>drop_holder()</code> clears bit <i>b</i>. The buffers of samples 4 and 5 had only <i>b</i> as holder and go to the back of <code>free_</code>; the buffers of samples 2 and 3 stay held by <i>a</i>.</td></tr>
 <tr><td>10</td><td><code>publish()</code> with <code>to = 0</code></td><td class="num">3</td><td class="num">0</td><td>2 / 0</td><td>No holder: the status is <code>kNoReceivers</code>, <code>holders_</code> stays 0 and the buffer goes straight back to <code>free_</code>.</td></tr>
 <tr><td>11</td><td><i>a</i> releases its two samples and calls <code>leave()</code>; <code>collect()</code></td><td class="num">5</td><td class="num">0</td><td>0 / 0</td><td>The returns come back through <code>reap()</code> as usual, then <code>leave_epoch == epoch</code> makes <code>tend()</code> call <code>close(a)</code>. There is nothing left to scan, because <code>held</code> is already 0.</td></tr>
 <tr><td>12</td><td>Instead of 11: <i>a</i> hangs while holding its grant; <code>reset(ProofOfDeath)</code></td><td class="num">3 → 5</td><td class="num">0</td><td>2 → 0 / 0</td><td>This is the case <code>close()</code> exists for. It scans <code>holders_</code>, drops bit <i>a</i> from each buffer it finds, stops as soon as <code>held</code> reaches 0, and the pinned buffers are free at once. The proof names the epoch, so a proof for an older incarnation would be ignored (<code>direct_<wbr>reset_<wbr>needs_<wbr>a_<wbr>proof_<wbr>for_<wbr>the_<wbr>current_<wbr>incarnation</code>).</td></tr>
 </table>
 
-<h3 id="bk-channels">ChannelTx and Membership: one record per channel</h3>
-<p>The second group is indexed by <b>slot</b> <i>c</i>. <code>std::array&lt;ChannelTx&lt;Cfg&gt;, kSlots&gt; tx_</code> holds one <code>ChannelTx</code> per subscriber slot, and <code>Membership</code> keeps the phase and epoch of every slot. Each <code>ChannelTx</code> contains a <code>TxRing</code> with arrays indexed by <b>descriptor id</b> <i>d</i>. A <i>descriptor</i> is a position in one channel's ring (ids 0 … <code>kRing</code> − 1, with <code>kRing</code> ≥ <code>kGrant</code>); a <i>buffer</i> is an entry of the shared pool. The same buffer gets a different descriptor in every channel it is delivered to. <code>cookie_[d]</code> remembers which buffer a descriptor stands for.</p>
-<h4>The per-slot records (<code>Membership</code> and <code>ChannelTx</code>)</h4>
+<h3 id="bk-slots">SlotTx and Membership: one record per slot</h3>
+<p>The second group is indexed by <b>slot</b> <i>c</i>. <code>std::array&lt;SlotTx&lt;Cfg&gt;, kSlots&gt; tx_</code> holds one <code>SlotTx</code> per subscriber slot, and <code>Membership</code> keeps the phase and epoch of every slot. Each <code>SlotTx</code> contains a <code>TxRing</code> with arrays indexed by <b>descriptor id</b> <i>d</i>. A <i>descriptor</i> is a position in one slot's ring (ids 0 … <code>kRing</code> − 1, with <code>kRing</code> ≥ <code>kGrant</code>); a <i>buffer</i> is an entry of the shared pool. The same buffer gets a different descriptor in every slot it is delivered to. <code>cookie_[d]</code> remembers which buffer a descriptor stands for.</p>
+<h4>The per-slot records (<code>Membership</code> and <code>SlotTx</code>)</h4>
 <table>
 <tr><th>Field</th><th>What it says</th><th>Changed by</th><th>Why it exists</th></tr>
-<tr><td><code>phase</code> (<code>Membership</code>)</td><td><code>ChannelPhase</code>: <code>kClosed</code>, <code>kOpen</code>, <code>kServing</code>, <code>kFaulted</code> (the shared word has a fifth value, <code>kStopped</code>).</td><td><code>attach</code>, <code>admit</code>, <code>close</code>, <code>fault</code></td><td>The publisher's own truth. The shared <code>status</code> word is only a copy for subscribers; the publisher never decides from it. <a href="#bk-chan-diagram">State machine below.</a></td></tr>
+<tr><td><code>phase</code> (<code>Membership</code>)</td><td><code>SlotPhase</code>: <code>kClosed</code>, <code>kOpen</code>, <code>kServing</code>, <code>kFaulted</code> (the shared word has a fifth value, <code>kStopped</code>).</td><td><code>attach</code>, <code>admit</code>, <code>close</code>, <code>fault</code></td><td>The publisher's own truth. The shared <code>status</code> word is only a copy for subscribers; the publisher never decides from it. <a href="#bk-chan-diagram">State machine below.</a></td></tr>
 <tr><td><code>epoch</code> (<code>Membership</code>)</td><td>Counts the incarnations of this slot.</td><td><code>attach()</code> adds 1 (0 is skipped: it means "not joined"); the constructor reads it back from the status word</td><td>The identity of one subscriber incarnation. A join, a leave and a proof of death all quote it, so a late word from a dead incarnation can never be taken for its successor's. It survives a publisher restart: epochs "go on across publishers".</td></tr>
 <tr><td><code>sub</code> (<code>Membership</code>)</td><td>Read-only view of the subscriber's block.</td><td><code>attach()</code> sets it, <code>close()</code> clears it</td><td>Where the publisher finds <code>join_epoch</code>, <code>leave_epoch</code>, <code>delivery</code>, <code>sleeping</code> and the used ring.</td></tr>
 <tr><td><code>mailbox_</code></td><td>The pair's mailbox.</td><td><code>attach()</code>, <code>close()</code></td><td>Latest delivery's word.</td></tr>
 <tr><td><code>delivery_</code></td><td><code>kQueue</code> or <code>kLatest</code>.</td><td><code>admit()</code> reads it once from the subscriber's block</td><td>A private, validated copy: the subscriber cannot change its mode after it joined.</td></tr>
 <tr><td><code>held_</code></td><td>Descriptors out: posted, offered, taken, or returned but not yet collected.</td><td><code>deliver()</code> +1; reap, withdraw −1; <code>close()</code> 0</td><td>The <b>grant accounting</b>: <code>room()</code> compares it with <code>kGrant</code>. <code>check_invariants()</code> requires it to equal the number of buffers whose <code>holders_</code> has bit <i>c</i>, and <code>TxRing::in_flight()</code>. Step 8 above shows two reasons for a <code>held</code> of 2: <i>a</i> pins its grant, and <i>b</i> has already returned its two descriptors, which are not collected yet.</td></tr>
-<tr><td><code>next_seq_</code></td><td>Sample number, from 1.</td><td>+1 for <b>every</b> sample addressed to this channel, delivered or not</td><td>A dropped sample still consumes a number: that is how a loss becomes visible to the subscriber as a gap.</td></tr>
+<tr><td><code>next_seq_</code></td><td>Sample number, from 1.</td><td>+1 for <b>every</b> sample addressed to this slot, delivered or not</td><td>A dropped sample still consumes a number: that is how a loss becomes visible to the subscriber as a gap.</td></tr>
 <tr><td><code>posted_seq_</code></td><td>Queue delivery: number of the last sample posted.</td><td><code>deliver()</code></td><td><code>gap = seq − posted_seq − 1</code> is the number of samples dropped since the previous posted one. It travels in the descriptor tag; only a gap of <code>kLongGap</code> or more writes the exact number to <code>seq[d]</code>.</td></tr>
-<tr><td><code>offer_</code></td><td>Latest delivery: <code>Offer{desc, buffer, seq}</code>, what the publisher believes waits in the mailbox (<code>kNone</code>: nothing).</td><td><code>offer_latest()</code>, <code>withdraw_offer()</code>, <code>collect_returns()</code></td><td>It is compared with what <code>exchange(0)</code> returns, which decides who owns the sample. A different non-zero value faults the channel. <code>buffer</code> is needed to drop the holder when the offer is revoked.</td></tr>
+<tr><td><code>offer_</code></td><td>Latest delivery: <code>Offer{desc, buffer, seq}</code>, what the publisher believes waits in the mailbox (<code>kNone</code>: nothing).</td><td><code>offer_latest()</code>, <code>withdraw_offer()</code>, <code>collect_returns()</code></td><td>It is compared with what <code>exchange(0)</code> returns, which decides who owns the sample. A different non-zero value faults the slot. <code>buffer</code> is needed to drop the holder when the offer is revoked.</td></tr>
 <tr><td><code>stats_</code></td><td><code>offered</code>, <code>delivered</code>, <code>dropped</code>, <code>superseded</code>, <code>returned</code>, <code>incarnations</code>, <code>faults</code>.</td><td>many</td><td>Counters. The first five restart with every incarnation; the last two survive. <code>dropped</code> and <code>superseded</code> are mirrored into shared memory (<code>count()</code>) for the subscriber.</td></tr>
 </table>
-<div class="snip" data-ref="b-offer b-channel b-membership"></div>
+<div class="snip" data-ref="b-offer b-slot b-membership"></div>
 
 <h4>The <code>TxRing</code> arrays (private, indexed by descriptor id)</h4>
 <table>
@@ -342,7 +342,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><code>state_[d]</code></td><td><code>kFree</code>, <code>kPrepared</code> (written, not shown) or <code>kExposed</code> (shown in the avail ring).</td><td>Validates every return: an id must be &lt; N and not <code>kFree</code>. It also tells <code>revoke()</code> what it may take back. <a href="#bk-desc-diagram">State machine below.</a></td></tr>
 <tr><td><code>cookie_[d]</code></td><td>The id of the <b>buffer</b> the descriptor stands for. The publisher's own value, never sent to the subscriber.</td><td>The subscriber returns <i>descriptor</i> ids; the publisher does not trust it to say which buffer that was. <code>reap()</code> hands <code>cookie_[e.id]</code> to <code>drop_holder()</code>.</td></tr>
 <tr><td><code>avail_idx_</code></td><td>The index the publisher has published.</td><td>The publisher is the only writer of <code>avail.idx</code> and keeps the running count privately instead of reading its own shared word back.</td></tr>
-<tr><td><code>last_used_</code></td><td>How far the used ring has been consumed.</td><td>The subscriber's <code>used.idx</code> is a claim. The number of new entries (<code>idx − last_used_</code>) must not exceed <code>in_flight()</code>; more is <code>Reap::kCorrupt</code>, and the channel is faulted.</td></tr>
+<tr><td><code>last_used_</code></td><td>How far the used ring has been consumed.</td><td>The subscriber's <code>used.idx</code> is a claim. The number of new entries (<code>idx − last_used_</code>) must not exceed <code>in_flight()</code>; more is <code>Reap::kCorrupt</code>, and the slot is faulted.</td></tr>
 </table>
 <h4 id="bk-desc-diagram">The life of a descriptor</h4>
 <div class="legend" id="lg-desc"></div>
@@ -353,7 +353,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <p>The three masks live in <code>Membership</code>; <code>Publisher</code> reads them through <code>serving()</code>, <code>joining()</code> and <code>wakeups()</code>.</p>
 <table>
 <tr><th>Member</th><th>What it says</th><th>Why it exists</th></tr>
-<tr><td><code>serving_</code></td><td>Bit <i>c</i>: <code>phase == kServing</code>.</td><td><code>tend()</code> visits only these; <code>publish(to)</code> addresses <code>serving_ &amp; to</code>. A loop <code>for (m = serving_; m; m &amp;= m − 1)</code> with <code>__builtin_ctz</code> costs one iteration per live channel instead of a scan of all slots.</td></tr>
+<tr><td><code>serving_</code></td><td>Bit <i>c</i>: <code>phase == kServing</code>.</td><td><code>tend()</code> visits only these; <code>publish(to)</code> addresses <code>serving_ &amp; to</code>. A loop <code>for (m = serving_; m; m &amp;= m − 1)</code> with <code>__builtin_ctz</code> costs one iteration per live slot instead of a scan of all slots.</td></tr>
 <tr><td><code>open_</code></td><td>Bit <i>c</i>: attached, waiting for the subscriber to join.</td><td><code>tend()</code> polls <code>admit()</code> only for these.</td></tr>
 <tr><td><code>wakeups_</code></td><td>Bit <i>c</i>: the subscriber asked to be woken.</td><td><code>wake(delivered)</code> looks only at <code>delivered &amp; wakeups_</code>; a polling subscriber costs nothing.</td></tr>
 <tr><td><code>ok_</code></td><td>The wiring and both objects passed <code>Layout::check()</code>.</td><td>If false, <code>loan()</code> returns an empty loan and <code>collect()</code> and <code>attach()</code> do nothing.</td></tr>
@@ -363,7 +363,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <p><b>Why does the constructor <code>load</code> and then <code>store</code> the incarnation instead of adding 1?</b> The word lives in the shared object so that it survives a restart: a publisher that counted privately would start again at 1, and subscribers could not tell. The publisher is the <i>only</i> writer of that word (one writer per word), so a plain load followed by a store cannot race, and no locked read-modify-write is needed. <code>fetch_add(1)</code> would also be correct; the two-step form states the single-writer rule. It is relaxed because the release store of <code>header.state = kReady</code> a few lines later publishes it.</p>
 <div class="snip" data-ref="b-ctor b-check"></div>
 
-<h4 id="bk-chan-diagram">The life of a channel</h4>
+<h4 id="bk-chan-diagram">The life of a slot</h4>
 <p>A slot is <i>free</i> in <code>kClosed</code> and in <code>kFaulted</code>. Each <code>attach()</code> starts a new incarnation: epoch + 1, fresh counters, a new block and mailbox (see the table of the shared words). In the run above, step 11 left slot <i>a</i> closed at epoch 1. While the old <code>Subscriber</code> object was still alive, a new <code>subscribe(0)</code> was refused with <code>kSlotBusy</code>; once that object was destroyed, the next one was attached at <b>epoch 2</b> with <code>dropped</code> back at 0 and <code>incarnations</code> at 2.</p>
 <div class="legend" id="lg-chan"></div>
 <div class="diagram" id="d-chan"></div>
@@ -373,7 +373,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <h4>The <code>RxRing</code> (private)</h4>
 <table>
 <tr><th>Member</th><th>What it says</th><th>Why it exists</th></tr>
-<tr><td><code>held_</code></td><td><code>bitset&lt;N&gt;</code>: the descriptors this side holds.</td><td>Set when a descriptor is taken, cleared when it is given back. <code>give_back()</code> refuses an id that is not held and counts it (<code>refused_</code>), so a double or foreign release never reaches the used ring, where it would make the publisher fault this very channel.</td></tr>
+<tr><td><code>held_</code></td><td><code>bitset&lt;N&gt;</code>: the descriptors this side holds.</td><td>Set when a descriptor is taken, cleared when it is given back. <code>give_back()</code> refuses an id that is not held and counts it (<code>refused_</code>), so a double or foreign release never reaches the used ring, where it would make the publisher fault this very slot.</td></tr>
 <tr><td><code>in_flight_</code></td><td>Number of bits set in <code>held_</code>.</td><td>The bound for the publisher's claim: <code>avail.idx − last_avail_</code> may not exceed <code>N − in_flight_</code>, because the publisher cannot have more out than N. More means <code>broken_</code>.</td></tr>
 <tr><td><code>last_avail_</code></td><td>How far the avail ring has been consumed.</td><td>The publisher's index is a claim; this private counter is the reference.</td></tr>
 <tr><td><code>used_idx_</code></td><td>Producer position in the used ring.</td><td>The subscriber is the only writer of its used ring and keeps the running count privately.</td></tr>
@@ -418,12 +418,12 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th>Field of <code>Client</code></th><th>What it holds</th><th>Why it is there</th></tr>
 <tr><td><code>sock</code></td><td>The connection, kept open for the whole incarnation.</td><td>Closing it is the signal to the client that its incarnation is over (<code>TopicClient::publisher_alive()</code>).</td></tr>
 <tr><td><code>pidfd</code></td><td>A pidfd of the client process, taken from the socket (<code>SO_PEERPIDFD</code>).</td><td>It becomes readable when the process exits: the <b>proof of death</b> that allows <code>reset()</code>.</td></tr>
-<tr><td><code>sub</code></td><td>Read-only <code>Mapping</code> of the client's <code>SubscriberBlock</code>.</td><td>The publisher's <code>Channel::sub</code> points into it. It must stay mapped as long as the publisher may read it.</td></tr>
-<tr><td><code>mailbox</code></td><td>Writable <code>Mapping</code> of the mailbox the server created for this pair.</td><td>The publisher's <code>Channel::mailbox</code> points into it.</td></tr>
+<tr><td><code>sub</code></td><td>Read-only <code>Mapping</code> of the client's <code>SubscriberBlock</code>.</td><td>The publisher's <code>Slot::sub</code> points into it. It must stay mapped as long as the publisher may read it.</td></tr>
+<tr><td><code>mailbox</code></td><td>Writable <code>Mapping</code> of the mailbox the server created for this pair.</td><td>The publisher's <code>Slot::mailbox</code> points into it.</td></tr>
 <tr><td><code>epoch</code></td><td>The epoch <code>attach()</code> returned.</td><td><code>watch()</code> compares it with <code>pub.epoch(c)</code>: a mismatch or a free slot means the publisher has already ended that incarnation.</td></tr>
 <tr><td><code>active</code></td><td>The slot's record is in use.</td><td>Distinguishes an empty record from a client.</td></tr>
 </table>
-<p><b>Order matters.</b> The publisher closes a channel first (<code>close()</code> sets <code>sub</code> and <code>mailbox</code> to null) and the server unmaps afterwards: <code>watch()</code> destroys a <code>Client</code> only once <code>slot_free(c)</code> is true or the epoch differs. So a pointer in a <code>Channel</code> is never used after the memory behind it is gone.</p>
+<p><b>Order matters.</b> The publisher closes a slot first (<code>close()</code> sets <code>sub</code> and <code>mailbox</code> to null) and the server unmaps afterwards: <code>watch()</code> destroys a <code>Client</code> only once <code>slot_free(c)</code> is true or the epoch differs. So a pointer in a <code>Slot</code> is never used after the memory behind it is gone.</p>
 <div class="snip" data-ref="t-records t-server-members t-pending"></div>
 <div class="legend" id="lg-srv"></div>
 <div class="diagram" id="d-srv"></div>
@@ -439,7 +439,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><code>sub_</code></td><td><code>std::optional&lt;Subscriber&gt;</code>, declared <b>last</b>.</td><td>The <code>Subscriber</code> exists only after a successful handshake, so it is built in place. Members are destroyed in reverse order, so it is destroyed <b>first</b>, while the mappings it uses are still there.</td></tr>
 <tr><td rowspan="5"><code>LocalDomain</code></td><td><code>claimed_[slot]</code></td><td>Atomic flag: a live <code>Subscriber</code> object holds the slot.</td><td><code>subscribe(slot)</code> exchanges it to true, and the new subscriber is refused with <code>kSlotBusy</code> if it was true already; <code>subscribe()</code> exchanges one flag after the other and takes the first slot whose flag was false. Cleared when the <code>Subscriber</code> is destroyed.</td></tr>
 <tr><td><code>pending_[slot]</code>, <code>pending_mask_</code></td><td>The newest registration waiting for the publisher; one bit per slot with something pending.</td><td>The subscriber's thread writes them, the publisher's <code>serve()</code> takes them with a compare-exchange. The mask makes <code>pending()</code> one load on the hot path. A registration that is replaced before the publisher saw it is retired.</td></tr>
-<tr><td><code>gone_mask_</code></td><td>One bit per slot whose <code>Subscriber</code> was destroyed.</td><td>In one process a destroyed <code>Subscriber</code> is proof enough that it can no longer touch its channel (its <code>Sample</code>s were emptied first): <code>serve()</code> resets the slot with <code>ProofOfDeath::unverified</code>.</td></tr>
+<tr><td><code>gone_mask_</code></td><td>One bit per slot whose <code>Subscriber</code> was destroyed.</td><td>In one process a destroyed <code>Subscriber</code> is proof enough that it can no longer touch its slot (its <code>Sample</code>s were emptied first): <code>serve()</code> resets the slot with <code>ProofOfDeath::unverified</code>.</td></tr>
 <tr><td><code>attached_[slot]</code></td><td>The registration currently attached. Publisher thread only, so not atomic.</td><td>Needed to recognise the epoch and to retire the registration when its incarnation ends.</td></tr>
 <tr><td><code>Registration</code>, <code>all_</code>, <code>mutex_</code></td><td>One subscriber incarnation: its block and mailbox memory, <code>epoch</code>, <code>subscriber_gone</code>, <code>publisher_done</code>.</td><td>Memory is recycled only when <i>both</i> flags are true: the subscriber let go and the publisher no longer uses it. This is how "fresh objects per incarnation" holds without allocating on every join. <code>mutex_</code> guards only the list and the recycling.</td></tr>
 </table>
@@ -482,8 +482,8 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <li>every buffer is <b>exactly one</b> of loaned, free or held (<code>loaned_[b] + in_free_[b] + (holders_[b] != 0) == 1</code>);</li>
 <li><code>free_.size()</code> equals the number of <code>in_free_</code> flags, and the loaned buffers equal <code>loans_out_</code>, which is at most <code>kWorking</code>;</li>
 <li><b>conservation</b>: free + pinned + loaned = <code>kPool</code>: no buffer is lost or counted twice;</li>
-<li>per channel, the number of buffers whose <code>holders_</code> has its bit equals <code>held</code>, and <code>held ≤ kGrant</code>;</li>
-<li>for every channel that is not free, <code>TxRing::in_flight() == held</code>: the ring and the ledger tell the same story.</li>
+<li>per slot, the number of buffers whose <code>holders_</code> has its bit equals <code>held</code>, and <code>held ≤ kGrant</code>;</li>
+<li>for every slot that is not free, <code>TxRing::in_flight() == held</code>: the ring and the ledger tell the same story.</li>
 </ol>
 <div class="snip" data-ref="c-indexring"></div>
 </section>
@@ -497,7 +497,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th>Design</th><th>Zero copy</th><th>Freshness at take</th><th>Publisher cost</th><th>Against a faulty subscriber</th><th>Verdict</th></tr>
 <tr><td><b>Queue, drop newest</b> (<code>Delivery::kQueue</code>)</td><td class="good">yes</td><td class="bad">up to grant × work time old</td><td class="good">nothing extra</td><td class="good">contained</td><td>Right when every sample counts; wrong for "the newest".</td></tr>
 <tr><td><b>Queue, drain to the last</b>: take everything pending, keep the last one</td><td class="good">yes</td><td class="meh">newest <i>posted</i>; newer ones were dropped while the grant was full</td><td class="good">nothing extra</td><td class="good">contained</td><td>Helps only while the grant is not full, and the subscriber pays for every pending sample.</td></tr>
-<tr class="hl"><td><b>Exchange mailbox</b> (<code>Delivery::kLatest</code>, implemented)</td><td class="good">yes</td><td class="good">the newest published</td><td class="good">one exchange on a line shared with that subscriber only</td><td class="good">any foreign value faults that channel</td><td><b>Chosen.</b> Simple to reason about: whoever exchanges the word owns what it names.</td></tr>
+<tr class="hl"><td><b>Exchange mailbox</b> (<code>Delivery::kLatest</code>, implemented)</td><td class="good">yes</td><td class="good">the newest published</td><td class="good">one exchange on a line shared with that subscriber only</td><td class="good">any foreign value faults that slot</td><td><b>Chosen.</b> Simple to reason about: whoever exchanges the word owns what it names.</td></tr>
 <tr><td><b>Single-writer flags</b>: an offer word in the publisher's block, a claim word in the subscriber's, fences on both sides</td><td class="good">yes</td><td class="good">the newest</td><td class="good">a fence per publish</td><td class="meh">more states to validate</td><td>Shares no writable line, but it is a Dekker-style protocol with more states than one exchanged word, for a gain the measurements do not call for.</td></tr>
 <tr><td><b>Seqlock copy-out</b>: one buffer overwritten in place, a version checked before and after the copy</td><td class="bad">no</td><td class="meh">the newest, unless the copy was torn</td><td class="good">two stores</td><td class="bad">a fast publisher can starve a slow reader forever</td><td>Only for tiny samples; gives up zero copy.</td></tr>
 <tr><td><b>Keep the last K</b>: the publisher overwrites the oldest of K buffers</td><td class="bad">not safely</td><td class="good">the newest</td><td class="good">nothing extra</td><td class="bad">overwrites a buffer a reader may still be reading</td><td>Needs copies or reader epochs (RCU) to be safe: more machinery than the problem.</td></tr>
@@ -507,7 +507,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <ul class="tight">
 <li><b>Its own offer:</b> the subscriber did not take it, so the publisher revokes the descriptor and the buffer is free again (<code>superseded</code>).</li>
 <li><b>0:</b> the subscriber took it, and the buffer comes back through the used ring like any other.</li>
-<li><b>Anything else:</b> the subscriber wrote a value it was never given, and the channel is faulted.</li>
+<li><b>Anything else:</b> the subscriber wrote a value it was never given, and the slot is faulted.</li>
 </ul>
 <p>Then the publisher offers the new sample, if the subscriber has grant left. The subscriber takes by exchanging the word with 0. It checks first that the word is not 0, which keeps an empty mailbox's cache line shared, and then adopts the descriptor like any other: in range and not already held.</p>
 <div class="two"><div class="snip" data-ref="p-offer-latest p-withdraw"></div><div class="snip" data-ref="s-take-raw"></div></div>
@@ -527,10 +527,10 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <h3 id="config">Configuration</h3>
 <table>
 <tr><th>Constant</th><th>Meaning</th><th>Rule</th></tr>
-<tr><td><code>kSubscribers</code></td><td>channel slots</td><td>1 to 32</td></tr>
+<tr><td><code>kSubscribers</code></td><td>slots</td><td>1 to 32</td></tr>
 <tr><td><code>kGrant</code></td><td>buffers one subscriber may hold at once: posted, offered, taken, or returned but not yet collected</td><td>≥ 1; for latest delivery ≥ samples held at once + 1</td></tr>
 <tr><td><code>kWorking</code></td><td>loans the application may hold at once</td><td>≥ 1, enforced by <code>loan()</code></td></tr>
-<tr><td><code>kRing</code></td><td>descriptors per channel</td><td>a power of two, ≥ kGrant, ≤ 32768</td></tr>
+<tr><td><code>kRing</code></td><td>descriptors per slot</td><td>a power of two, ≥ kGrant, ≤ 32768</td></tr>
 <tr><td><code>kBufferSize</code></td><td>bytes per buffer</td><td>a multiple of 64 (of 4096 with kSealPublished)</td></tr>
 <tr><td><code>kPool</code> <span class="mute">optional</span></td><td>buffers in the pool</td><td>default and minimum: kSubscribers × kGrant + kWorking</td></tr>
 <tr><td><code>kIntegrity</code> <span class="mute">optional</span></td><td>integrity level the publisher process is developed to</td><td>default kQM</td></tr>
@@ -543,8 +543,8 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><code>Loan loan()</code></td><td>A writable buffer. The loan is move-only, and goes back to the pool if destroyed unpublished. It is empty when <code>kWorking</code> loans are already out (misuse), or when an overcommitted pool is empty. <code>loan()</code> also serves joins and leaves and collects returns in batches.</td></tr>
 <tr><td><code>PublishResult publish(Loan&amp;&amp;, size, Mask to = kEveryone)</code></td><td>Delivers to every serving subscriber in <code>to</code> that has grant left. Returns <code>kDelivered</code> (with the number of <code>receivers</code>), <code>kNoReceivers</code>, or <code>kRefused</code> on misuse, in which case the loan stays with the caller.</td></tr>
 <tr><td><code>void collect()</code></td><td>Collects all returns, admits joins, notices leaves and serves the rendezvous. Call it now and then when publishing rarely, and before reading <code>stats()</code>, <code>held()</code> or <code>free_buffers()</code>.</td></tr>
-<tr><td><code>serving()</code>, <code>phase(slot)</code>, <code>epoch(slot)</code>, <code>delivery(slot)</code>, <code>held(slot)</code></td><td>Channel state.</td></tr>
-<tr><td><code>const ChannelStats&amp; stats(slot)</code></td><td>For the current incarnation: offered, delivered, dropped, superseded, returned. For every incarnation of the slot: incarnations, faults.</td></tr>
+<tr><td><code>serving()</code>, <code>phase(slot)</code>, <code>epoch(slot)</code>, <code>delivery(slot)</code>, <code>held(slot)</code></td><td>Slot state.</td></tr>
+<tr><td><code>const SlotStats&amp; stats(slot)</code></td><td>For the current incarnation: offered, delivered, dropped, superseded, returned. For every incarnation of the slot: incarnations, faults.</td></tr>
 <tr><td><code>attach(slot, block, mailbox)</code>, <code>reset(ProofOfDeath)</code>, <code>slot_free(slot)</code></td><td>For rendezvous implementations; <code>LocalDomain</code> and <code>TopicServer</code> use them.</td></tr>
 <tr><td><code>check_invariants()</code>, <code>free_buffers()</code>, <code>loans_out()</code>, <code>misuse()</code></td><td>Diagnostics.</td></tr>
 </table>
@@ -553,11 +553,11 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th>Call</th><th>What it does</th></tr>
 <tr><td><code>std::optional&lt;Sample&gt; take()</code></td><td>Queue delivery: the next sample in order. Latest delivery: the newest. Zero copy: <code>Sample</code> is move-only and gives the buffer back when destroyed or on <code>release()</code>. Refused as misuse when the integrity gate forbids zero copy.</td></tr>
 <tr><td><code>std::optional&lt;CopyInfo&gt; take_copy(void*, capacity)</code></td><td>Copies the sample into private memory and gives the buffer back at once.</td></tr>
-<tr><td><code>bool wait_for(timeout)</code></td><td>Waits for a sample: sleeps on a futex when joined with <code>Options::wakeups</code>, yields otherwise. Returns false on timeout, or when the channel will never deliver again.</td></tr>
+<tr><td><code>bool wait_for(timeout)</code></td><td>Waits for a sample: sleeps on a futex when joined with <code>Options::wakeups</code>, yields otherwise. Returns false on timeout, or when the slot will never deliver again.</td></tr>
 <tr><td><code>bool has_sample()</code></td><td>True when there is something to take.</td></tr>
 <tr><td><code>void leave()</code></td><td>Leaves, deferred until every Sample is released. The destructor leaves too.</td></tr>
 <tr><td><code>state()</code>, <code>refresh()</code>, <code>refusal()</code></td><td>Lifecycle, below. <code>take()</code> refreshes whenever it finds nothing.</td></tr>
-<tr><td><code>stats()</code>, <code>counters()</code></td><td>The subscriber's own counts (received, skipped, bad descriptors, out of order), and the publisher's loss counters for this channel.</td></tr>
+<tr><td><code>stats()</code>, <code>counters()</code></td><td>The subscriber's own counts (received, skipped, bad descriptors, out of order), and the publisher's loss counters for this slot.</td></tr>
 </table>
 <p><code>Subscriber::Options</code>: <code>delivery</code> (<code>kQueue</code> or <code>kLatest</code>), <code>wakeups</code>, <code>type_id</code> (0 accepts any), <code>zero_copy_integrity</code> (the integrity gate), <code>on_misuse</code>.</p>
 <h3>States, refusals and handshakes</h3>
@@ -654,7 +654,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th>Topic property</th><th>Meaning</th><th>Default</th></tr>
 <tr><td><code>name</code></td><td>the topic name (rules below)</td><td>required</td></tr>
 <tr><td><code>subscribers</code>, <code>grant</code>, <code>working</code></td><td>kSubscribers, kGrant, kWorking</td><td>required</td></tr>
-<tr><td><code>ring</code></td><td>descriptors per channel</td><td>the smallest power of two ≥ grant</td></tr>
+<tr><td><code>ring</code></td><td>descriptors per slot</td><td>the smallest power of two ≥ grant</td></tr>
 <tr><td><code>pool</code></td><td>buffers in the pool</td><td>the isolation minimum; less is refused</td></tr>
 <tr><td><code>integrity</code></td><td>QM, A, B, C or D</td><td>QM</td></tr>
 <tr><td><code>seal</code></td><td>sealed publishing</td><td>false</td></tr>
@@ -684,14 +684,14 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <section id="ffi">
 <h2>9 · Freedom from interference: traceability</h2>
 <p>Each hazard of interference between the parties is listed with how the library handles it and the tests that fail without that handling. ISO 26262-6 Annex D classes: memory, timing and execution, exchange of information.</p>
-<div class='scrollx'><table><tr><th colspan='2'>Hazard</th><th>How it is handled</th><th>Evidence: tests that fail without it</th><th>Annex D</th></tr><tr class='ffirow' id='ffi-ZC-01'><td><span class='sev Critical'>ZC-01</span></td><td>A party writes shared memory that another party reads</td><td>Memory split by writer; the publisher&#x27;s objects reach subscribers only through read-only file descriptions; each pair has its own mailbox.</td><td class='small'><code>posix_<wbr>a_<wbr>subscriber_<wbr>process_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>cannot_<wbr>write_<wbr>anything_<wbr>shared</code><br><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code><br>example ipc_direct_pubsub (vandal)</td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-02'><td><span class='sev High'>ZC-02</span></td><td>A subscriber forges returns: buffers it does not hold, or on another subscriber&#x27;s ring</td><td>Returns travel only through the subscriber&#x27;s own block; each entry is checked against private state; a fault cuts off the offender only.</td><td class='small'><code>direct_<wbr>a_<wbr>forged_<wbr>return_<wbr>cuts_<wbr>off_<wbr>only_<wbr>the_<wbr>offender_<wbr>and_<wbr>frees_<wbr>what_<wbr>it_<wbr>held</code><br><code>ring_<wbr>publisher_<wbr>side_<wbr>refuses_<wbr>impossible_<wbr>returns</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-03'><td><span class='sev Critical'>ZC-03</span></td><td>A subscriber checks a sample, then uses it while the publisher can still change it</td><td>Integrity gate: zero copy only from a publisher of sufficient integrity, checked copies otherwise; load_once; SampleView checks every access; sealed publishing.</td><td class='small'><code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code><br><code>typed_<wbr>a_<wbr>view_<wbr>never_<wbr>leaves_<wbr>the_<wbr>sample_<wbr>even_<wbr>if_<wbr>the_<wbr>field_<wbr>changes_<wbr>later</code><br><code>posix_<wbr>sealed_<wbr>publishing_<wbr>makes_<wbr>a_<wbr>published_<wbr>buffer_<wbr>read_<wbr>only_<wbr>for_<wbr>the_<wbr>publisher</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-04'><td><span class='sev Critical'>ZC-04</span></td><td>A party shrinks a shared object with ftruncate(), and every peer that maps it dies of SIGBUS</td><td>Every object is a memfd sealed against shrink and grow; seals and size are checked before mapping.</td><td class='small'><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code></td><td class='small'>Memory · Timing</td></tr><tr class='ffirow' id='ffi-ZC-05'><td><span class='sev High'>ZC-05</span></td><td>A slot is recovered without proof that its subscriber is gone</td><td>Fresh objects and a new epoch per incarnation; reset only with a ProofOfDeath for the current epoch (pidfd from the socket).</td><td class='small'><code>posix_<wbr>a_<wbr>killed_<wbr>subscriber_<wbr>process_<wbr>is_<wbr>reset_<wbr>by_<wbr>a_<wbr>verified_<wbr>proof</code><br><code>direct_<wbr>reset_<wbr>needs_<wbr>a_<wbr>proof_<wbr>for_<wbr>the_<wbr>current_<wbr>incarnation</code><br><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-06'><td><span class='sev High'>ZC-06</span></td><td>The subscriber&#x27;s half of the ring trusts what it is given: a flooded index, a descriptor handed out twice, a double release</td><td>RxRing: take() bounded by what can be out, duplicate ids refused, give_back() guarded by its own held set.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>flooded_<wbr>avail_<wbr>index_<wbr>at_<wbr>once</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>drops_<wbr>double_<wbr>and_<wbr>foreign_<wbr>releases</code></td><td class='small'>Timing · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-07'><td><span class='sev High'>ZC-07</span></td><td>A subscriber claims a slot by itself, or changes who is connected</td><td>Slots assigned by the rendezvous; a join quotes the epoch in the subscriber&#x27;s own block and is admitted by the publisher.</td><td class='small'><code>direct_<wbr>a_<wbr>second_<wbr>subscriber_<wbr>for_<wbr>a_<wbr>taken_<wbr>slot_<wbr>is_<wbr>refused</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-08'><td><span class='sev Medium'>ZC-08</span></td><td>Samples are lost silently</td><td>Sample numbers in descriptor tags (exact beyond 65534 through a side table); Sample::skipped(); shared dropped and superseded counters.</td><td class='small'><code>direct_<wbr>loss_<wbr>is_<wbr>visible_<wbr>to_<wbr>the_<wbr>subscriber_<wbr>itself</code><br><code>direct_<wbr>a_<wbr>gap_<wbr>too_<wbr>long_<wbr>for_<wbr>the_<wbr>descriptor_<wbr>tag_<wbr>is_<wbr>still_<wbr>exact</code><br><code>threads_<wbr>queue_<wbr>subscribers_<wbr>get_<wbr>samples_<wbr>intact_<wbr>in_<wbr>order_<wbr>and_<wbr>accounted</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-09'><td><span class='sev Medium'>ZC-09</span></td><td>Waking a subscriber blocks the publisher on a lock, or does not reach another process</td><td>Futex on a word of the publisher&#x27;s block; the publisher never blocks, and wakes only subscribers that announced they sleep.</td><td class='small'><code>threads_<wbr>a_<wbr>sleeping_<wbr>subscriber_<wbr>is_<wbr>woken_<wbr>for_<wbr>every_<wbr>sample</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-10'><td><span class='sev Medium'>ZC-10</span></td><td>Subscribers do not notice that their publisher restarted</td><td>Incarnation in the header; channel words closed on shutdown; publisher_alive() watches the socket.</td><td class='small'><code>direct_<wbr>a_<wbr>publisher_<wbr>restart_<wbr>is_<wbr>noticed_<wbr>by_<wbr>its_<wbr>subscribers</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-11'><td><span class='sev Low'>ZC-11</span></td><td>Memory another party can write is read as plain C++ objects</td><td>Shared words copied once, whole words at a time, into private memory and checked; offsets, never pointers; tag check per object.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>typed_<wbr>malformed_<wbr>samples_<wbr>are_<wbr>rejected_<wbr>before_<wbr>anyone_<wbr>reads_<wbr>them</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-12'><td><span class='sev Low'>ZC-12</span></td><td>Parties built with different layouts or configurations attach to the same objects</td><td>Fingerprint over every configuration value, object size and the cache line; every object starts with a checked tag.</td><td class='small'><code>direct_<wbr>attach_<wbr>refuses_<wbr>objects_<wbr>that_<wbr>are_<wbr>not_<wbr>what_<wbr>the_<wbr>layout_<wbr>expects</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-13'><td><span class='sev Medium'>ZC-13</span></td><td>Shared memory is re-initialised while a party still uses it, as when a reset races a join</td><td>Shared memory is never re-initialised under a party; a successor brings new objects and is attached only to a free slot.</td><td class='small'><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code><br><code>direct_<wbr>leave_<wbr>returns_<wbr>everything_<wbr>and_<wbr>frees_<wbr>the_<wbr>slot</code></td><td class='small'>Exchange · Timing</td></tr><tr class='ffirow' id='ffi-ZC-14'><td><span class='sev High'>ZC-14</span></td><td>A loan is used after it was published, twice, or with another publisher</td><td>Move-only RAII loans with a generation; publish() consumes the loan; misuse refused and counted, or trapped.</td><td class='small'><code>direct_<wbr>loans_<wbr>are_<wbr>move_<wbr>only_<wbr>and_<wbr>come_<wbr>back_<wbr>when_<wbr>dropped</code><br><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code><br><code>direct_<wbr>a_<wbr>loan_<wbr>of_<wbr>another_<wbr>publisher_<wbr>is_<wbr>refused</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-15'><td><span class='sev Medium'>ZC-15</span></td><td>A subscriber relies on a publisher of lower integrity than it needs</td><td>The publisher declares its integrity; a subscriber that needs more reads only checked snapshots. The library enforces the deployment rule.</td><td class='small'><code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-16'><td><span class='sev Low'>ZC-16</span></td><td>A publisher loans more buffers than the isolation rule assumes (kWorking)</td><td>loan() refuses a loan beyond kWorking (Misuse::kWorkingExceeded): the premise of the isolation rule holds at run time.</td><td class='small'><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code></td><td class='small'>Memory</td></tr></table></div>
+<div class='scrollx'><table><tr><th colspan='2'>Hazard</th><th>How it is handled</th><th>Evidence: tests that fail without it</th><th>Annex D</th></tr><tr class='ffirow' id='ffi-ZC-01'><td><span class='sev Critical'>ZC-01</span></td><td>A party writes shared memory that another party reads</td><td>Memory split by writer; the publisher&#x27;s objects reach subscribers only through read-only file descriptions; each pair has its own mailbox.</td><td class='small'><code>posix_<wbr>a_<wbr>subscriber_<wbr>process_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>cannot_<wbr>write_<wbr>anything_<wbr>shared</code><br><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code><br>example ipc_direct_pubsub (vandal)</td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-02'><td><span class='sev High'>ZC-02</span></td><td>A subscriber forges returns: buffers it does not hold, or on another subscriber&#x27;s ring</td><td>Returns travel only through the subscriber&#x27;s own block; each entry is checked against private state; a fault cuts off the offender only.</td><td class='small'><code>direct_<wbr>a_<wbr>forged_<wbr>return_<wbr>cuts_<wbr>off_<wbr>only_<wbr>the_<wbr>offender_<wbr>and_<wbr>frees_<wbr>what_<wbr>it_<wbr>held</code><br><code>ring_<wbr>publisher_<wbr>side_<wbr>refuses_<wbr>impossible_<wbr>returns</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-03'><td><span class='sev Critical'>ZC-03</span></td><td>A subscriber checks a sample, then uses it while the publisher can still change it</td><td>Integrity gate: zero copy only from a publisher of sufficient integrity, checked copies otherwise; load_once; SampleView checks every access; sealed publishing.</td><td class='small'><code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code><br><code>typed_<wbr>a_<wbr>view_<wbr>never_<wbr>leaves_<wbr>the_<wbr>sample_<wbr>even_<wbr>if_<wbr>the_<wbr>field_<wbr>changes_<wbr>later</code><br><code>posix_<wbr>sealed_<wbr>publishing_<wbr>makes_<wbr>a_<wbr>published_<wbr>buffer_<wbr>read_<wbr>only_<wbr>for_<wbr>the_<wbr>publisher</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-04'><td><span class='sev Critical'>ZC-04</span></td><td>A party shrinks a shared object with ftruncate(), and every peer that maps it dies of SIGBUS</td><td>Every object is a memfd sealed against shrink and grow; seals and size are checked before mapping.</td><td class='small'><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code></td><td class='small'>Memory · Timing</td></tr><tr class='ffirow' id='ffi-ZC-05'><td><span class='sev High'>ZC-05</span></td><td>A slot is recovered without proof that its subscriber is gone</td><td>Fresh objects and a new epoch per incarnation; reset only with a ProofOfDeath for the current epoch (pidfd from the socket).</td><td class='small'><code>posix_<wbr>a_<wbr>killed_<wbr>subscriber_<wbr>process_<wbr>is_<wbr>reset_<wbr>by_<wbr>a_<wbr>verified_<wbr>proof</code><br><code>direct_<wbr>reset_<wbr>needs_<wbr>a_<wbr>proof_<wbr>for_<wbr>the_<wbr>current_<wbr>incarnation</code><br><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-06'><td><span class='sev High'>ZC-06</span></td><td>The subscriber&#x27;s half of the ring trusts what it is given: a flooded index, a descriptor handed out twice, a double release</td><td>RxRing: take() bounded by what can be out, duplicate ids refused, give_back() guarded by its own held set.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>flooded_<wbr>avail_<wbr>index_<wbr>at_<wbr>once</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>ring_<wbr>subscriber_<wbr>side_<wbr>drops_<wbr>double_<wbr>and_<wbr>foreign_<wbr>releases</code></td><td class='small'>Timing · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-07'><td><span class='sev High'>ZC-07</span></td><td>A subscriber claims a slot by itself, or changes who is connected</td><td>Slots assigned by the rendezvous; a join quotes the epoch in the subscriber&#x27;s own block and is admitted by the publisher.</td><td class='small'><code>direct_<wbr>a_<wbr>second_<wbr>subscriber_<wbr>for_<wbr>a_<wbr>taken_<wbr>slot_<wbr>is_<wbr>refused</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-08'><td><span class='sev Medium'>ZC-08</span></td><td>Samples are lost silently</td><td>Sample numbers in descriptor tags (exact beyond 65534 through a side table); Sample::skipped(); shared dropped and superseded counters.</td><td class='small'><code>direct_<wbr>loss_<wbr>is_<wbr>visible_<wbr>to_<wbr>the_<wbr>subscriber_<wbr>itself</code><br><code>direct_<wbr>a_<wbr>gap_<wbr>too_<wbr>long_<wbr>for_<wbr>the_<wbr>descriptor_<wbr>tag_<wbr>is_<wbr>still_<wbr>exact</code><br><code>threads_<wbr>queue_<wbr>subscribers_<wbr>get_<wbr>samples_<wbr>intact_<wbr>in_<wbr>order_<wbr>and_<wbr>accounted</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-09'><td><span class='sev Medium'>ZC-09</span></td><td>Waking a subscriber blocks the publisher on a lock, or does not reach another process</td><td>Futex on a word of the publisher&#x27;s block; the publisher never blocks, and wakes only subscribers that announced they sleep.</td><td class='small'><code>threads_<wbr>a_<wbr>sleeping_<wbr>subscriber_<wbr>is_<wbr>woken_<wbr>for_<wbr>every_<wbr>sample</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-10'><td><span class='sev Medium'>ZC-10</span></td><td>Subscribers do not notice that their publisher restarted</td><td>Incarnation in the header; slot status words closed on shutdown; publisher_alive() watches the socket.</td><td class='small'><code>direct_<wbr>a_<wbr>publisher_<wbr>restart_<wbr>is_<wbr>noticed_<wbr>by_<wbr>its_<wbr>subscribers</code></td><td class='small'>Timing</td></tr><tr class='ffirow' id='ffi-ZC-11'><td><span class='sev Low'>ZC-11</span></td><td>Memory another party can write is read as plain C++ objects</td><td>Shared words copied once, whole words at a time, into private memory and checked; offsets, never pointers; tag check per object.</td><td class='small'><code>ring_<wbr>subscriber_<wbr>side_<wbr>refuses_<wbr>a_<wbr>descriptor_<wbr>handed_<wbr>out_<wbr>twice</code><br><code>typed_<wbr>malformed_<wbr>samples_<wbr>are_<wbr>rejected_<wbr>before_<wbr>anyone_<wbr>reads_<wbr>them</code></td><td class='small'>Exchange</td></tr><tr class='ffirow' id='ffi-ZC-12'><td><span class='sev Low'>ZC-12</span></td><td>Parties built with different layouts or configurations attach to the same objects</td><td>Fingerprint over every configuration value, object size and the cache line; every object starts with a checked tag.</td><td class='small'><code>direct_<wbr>attach_<wbr>refuses_<wbr>objects_<wbr>that_<wbr>are_<wbr>not_<wbr>what_<wbr>the_<wbr>layout_<wbr>expects</code><br><code>posix_<wbr>a_<wbr>subscriber_<wbr>of_<wbr>another_<wbr>layout_<wbr>type_<wbr>or_<wbr>beyond_<wbr>the_<wbr>slots_<wbr>is_<wbr>refused</code></td><td class='small'>Memory</td></tr><tr class='ffirow' id='ffi-ZC-13'><td><span class='sev Medium'>ZC-13</span></td><td>Shared memory is re-initialised while a party still uses it, as when a reset races a join</td><td>Shared memory is never re-initialised under a party; a successor brings new objects and is attached only to a free slot.</td><td class='small'><code>direct_<wbr>a_<wbr>stale_<wbr>incarnation_<wbr>cannot_<wbr>disturb_<wbr>its_<wbr>successor</code><br><code>direct_<wbr>leave_<wbr>returns_<wbr>everything_<wbr>and_<wbr>frees_<wbr>the_<wbr>slot</code></td><td class='small'>Exchange · Timing</td></tr><tr class='ffirow' id='ffi-ZC-14'><td><span class='sev High'>ZC-14</span></td><td>A loan is used after it was published, twice, or with another publisher</td><td>Move-only RAII loans with a generation; publish() consumes the loan; misuse refused and counted, or trapped.</td><td class='small'><code>direct_<wbr>loans_<wbr>are_<wbr>move_<wbr>only_<wbr>and_<wbr>come_<wbr>back_<wbr>when_<wbr>dropped</code><br><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code><br><code>direct_<wbr>a_<wbr>loan_<wbr>of_<wbr>another_<wbr>publisher_<wbr>is_<wbr>refused</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-15'><td><span class='sev Medium'>ZC-15</span></td><td>A subscriber relies on a publisher of lower integrity than it needs</td><td>The publisher declares its integrity; a subscriber that needs more reads only checked snapshots. The library enforces the deployment rule.</td><td class='small'><code>typed_<wbr>a_<wbr>strict_<wbr>subscriber_<wbr>reads_<wbr>a_<wbr>lower_<wbr>integrity_<wbr>publisher_<wbr>only_<wbr>through_<wbr>snapshots</code></td><td class='small'>Memory · Exchange</td></tr><tr class='ffirow' id='ffi-ZC-16'><td><span class='sev Low'>ZC-16</span></td><td>A publisher loans more buffers than the isolation rule assumes (kWorking)</td><td>loan() refuses a loan beyond kWorking (Misuse::kWorkingExceeded): the premise of the isolation rule holds at run time.</td><td class='small'><code>direct_<wbr>misuse_<wbr>is_<wbr>refused_<wbr>and_<wbr>counted_<wbr>never_<wbr>executed</code></td><td class='small'>Memory</td></tr></table></div>
 <h3>A faulty subscriber, case by case</h3>
 <table>
 <tr><th>The subscriber…</th><th>What the publisher does</th><th>Effect on the others</th><th>Evidence</th></tr>
 <tr><td>writes into the pool or the publisher's block</td><td>nothing: the write faults in the subscriber (read-only mapping)</td><td class="good">none</td><td><code>posix_<wbr>a_<wbr>subscriber_<wbr>process_<wbr>reads_<wbr>in_<wbr>place_<wbr>and_<wbr>cannot_<wbr>write_<wbr>anything_<wbr>shared</code>, the vandal in <code>ipc_direct_pubsub</code></td></tr>
 <tr><td>truncates or grows an object</td><td>nothing: seals forbid it, and every receiver checked them before mapping</td><td class="good">none</td><td><code>posix_<wbr>a_<wbr>received_<wbr>object_<wbr>can_<wbr>be_<wbr>neither_<wbr>resized_<wbr>nor_<wbr>written</code></td></tr>
-<tr><td>forges returns or indices in its used ring</td><td>faults that channel, takes back what it held</td><td class="good">none</td><td><code>direct_<wbr>a_<wbr>forged_<wbr>return_<wbr>cuts_<wbr>off_<wbr>only_<wbr>the_<wbr>offender_<wbr>and_<wbr>frees_<wbr>what_<wbr>it_<wbr>held</code></td></tr>
-<tr><td>writes a mailbox value it was never given</td><td>faults that channel</td><td class="good">none</td><td><code>direct_<wbr>a_<wbr>corrupted_<wbr>mailbox_<wbr>cuts_<wbr>off_<wbr>only_<wbr>that_<wbr>channel</code></td></tr>
+<tr><td>forges returns or indices in its used ring</td><td>faults that slot, takes back what it held</td><td class="good">none</td><td><code>direct_<wbr>a_<wbr>forged_<wbr>return_<wbr>cuts_<wbr>off_<wbr>only_<wbr>the_<wbr>offender_<wbr>and_<wbr>frees_<wbr>what_<wbr>it_<wbr>held</code></td></tr>
+<tr><td>writes a mailbox value it was never given</td><td>faults that slot</td><td class="good">none</td><td><code>direct_<wbr>a_<wbr>corrupted_<wbr>mailbox_<wbr>cuts_<wbr>off_<wbr>only_<wbr>that_<wbr>slot</code></td></tr>
 <tr><td>releases a sample twice, or one it never took</td><td>never sees it: the subscriber's ring half refuses and counts it</td><td class="good">none</td><td><code>ring_<wbr>subscriber_<wbr>side_<wbr>drops_<wbr>double_<wbr>and_<wbr>foreign_<wbr>releases</code></td></tr>
 <tr><td>holds its whole grant forever</td><td>drops further samples for it, and counts them</td><td class="good">none: the pool reserves its grant</td><td><code>direct_<wbr>a_<wbr>subscriber_<wbr>holding_<wbr>its_<wbr>grant_<wbr>costs_<wbr>nobody_<wbr>else</code>, slot 2 of <code>thread_direct_pubsub</code></td></tr>
 <tr><td>crashes holding samples</td><td>pidfd readable → reset with proof → buffers back</td><td class="good">none</td><td><code>posix_<wbr>a_<wbr>killed_<wbr>subscriber_<wbr>process_<wbr>is_<wbr>reset_<wbr>by_<wbr>a_<wbr>verified_<wbr>proof</code>, the crasher in <code>ipc_direct_pubsub</code></td></tr>
@@ -767,7 +767,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><th>Decision</th><th>Effect</th></tr>
 <tr><td>Sample numbers ride in the descriptor's 16-bit tag, as the gap before the sample. Only a gap of 65535 or more uses a side table.</td><td>Numbering costs no extra cache line. A separate sequence table, measured as an alternative, cost 55 to 60 ns per hop.</td></tr>
 <tr><td>Returns are collected in batches of <code>kReapBatch</code> = min(8, grant), which is one cache line of used-ring entries.</td><td>The subscriber's used ring stays in its own cache: the publisher reads it once per batch, not on every loan.</td></tr>
-<tr><td>A channel's lifecycle is one 64-bit status word.</td><td>An empty poll costs one load of a line that never changes while the channel serves.</td></tr>
+<tr><td>A slot's lifecycle is one 64-bit status word.</td><td>An empty poll costs one load of a line that never changes while the slot serves.</td></tr>
 <tr><td><code>load_once()</code> copies whole aligned words.</td><td>Byte-wise volatile copies defeat store-to-load forwarding (measured: 5 to 10 ns per sample).</td></tr>
 <tr><td>Samples are constructed in place in the <code>optional</code>; rare paths (<code>close</code>, <code>fault</code>, <code>admit</code>) are cold.</td><td>Fewer instructions and register spills in the hot functions.</td></tr>
 <tr><td>Latest delivery looks at the mailbox before exchanging it.</td><td>Polling an empty mailbox keeps its cache line shared.</td></tr>
@@ -790,19 +790,19 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <tr><td><b>common</b></td><td>What does every other unit need?</td><td>nothing</td><td><code>OnMisuse</code>/<code>MisuseLog</code>, <code>IntrusiveList</code>, hashing, attributes</td></tr>
 <tr><td><b>posix</b></td><td>Which operating-system calls are used?</td><td>common</td><td><code>Fd</code>/<code>Mapping</code> (memfd), futex, <code>PageMemory</code>, unix-socket helpers</td></tr>
 <tr><td><b>config</b></td><td>What is a topic configured with?</td><td>common</td><td><code>Traits</code>, <code>Delivery</code>, <code>Integrity</code>, topic names</td></tr>
-<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>channel_status</code>, mailbox), <code>Arena</code></td></tr>
+<tr><td><b>memory</b></td><td>What lives in shared memory, who writes it?</td><td>common, config</td><td><code>Layout</code>, the words (<code>slot_status</code>, mailbox), <code>Arena</code></td></tr>
 <tr><td><b>control</b></td><td>Who is joined, in which state?</td><td>common, config, memory</td><td><code>Membership</code>, <code>Subscription</code>, <code>SubscriberState</code>, <code>Rendezvous</code>, <code>ProofOfDeath</code></td></tr>
-<tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>ChannelTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
+<tr><td><b>communication</b></td><td>How does a sample move?</td><td>common, posix, config, memory, control</td><td><code>Publisher</code>, <code>Subscriber</code>, <code>BufferLedger</code>, <code>SlotTx</code>, <code>TxRing</code>/<code>RxRing</code>, <code>WakeProtocol</code></td></tr>
 <tr><td><b>rendezvous</b></td><td>How do the two sides find each other?</td><td>communication, control, memory, posix</td><td><code>LocalDomain</code>, <code>TopicServer</code>/<code>TopicClient</code>, <code>Handshake</code></td></tr>
 <tr><td><b>typed</b></td><td>How do samples get a schema?</td><td>communication, rendezvous (local), memory</td><td><code>TypedTopic</code>, <code>TypedPublisher</code>, <code>TypedSubscriber</code></td></tr>
 </table></div>
 
 <h3 id="decomposition">What the two big classes are made of</h3>
-<p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>ChannelTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the channel.</p>
+<p><code>Publisher</code> and <code>Subscriber</code> are facades. Each fact they track belongs to exactly one smaller class, which <i>returns results</i> and leaves the reaction to the facade. So a fault never calls back into the code that found it: <code>SlotTx::deliver()</code> returns <code>kFaulted</code>, and the <code>Publisher</code> closes the slot.</p>
 <table>
 <tr><th>Class</th><th>Unit</th><th>Owns</th><th>Does not know</th></tr>
-<tr><td><code>BufferLedger</code></td><td>communication</td><td>For every buffer: free, loaned or held (<code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code>, <code>generation_</code>, <code>loans_out_</code>); the audit.</td><td>channels, rings, subscribers</td></tr>
-<tr><td><code>ChannelTx</code></td><td>communication</td><td>One channel's ring, grant count (<code>held_</code>), sample numbers, the latest-delivery offer, statistics; <code>deliver</code>, <code>collect_returns</code>, <code>release</code>.</td><td>phases, epochs; it never closes a channel itself</td></tr>
+<tr><td><code>BufferLedger</code></td><td>communication</td><td>For every buffer: free, loaned or held (<code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code>, <code>generation_</code>, <code>loans_out_</code>); the audit.</td><td>slots, rings, subscribers</td></tr>
+<tr><td><code>SlotTx</code></td><td>communication</td><td>One slot's ring, grant count (<code>held_</code>), sample numbers, the latest-delivery offer, statistics; <code>deliver</code>, <code>collect_returns</code>, <code>release</code>.</td><td>phases, epochs; it never closes a slot itself</td></tr>
 <tr><td><code>Membership</code></td><td>control</td><td>Per slot: phase, epoch, subscriber block; the status word; the masks <code>serving</code>, <code>joining</code>, <code>wakeups</code>; <code>open</code>, <code>admit</code>, <code>close</code>.</td><td>rings, buffers</td></tr>
 <tr><td><code>WakeProtocol</code></td><td>communication</td><td>The sleeping and waking halves of <code>wait_for()</code> with their paired fences.</td><td>everything else</td></tr>
 <tr><td><code>Subscription</code></td><td>control</td><td>The subscriber's join protocol: meet the publisher, join, refresh from the status word, leave; <code>state_</code>, <code>epoch_</code>, <code>incarnation_</code>.</td><td>rings, samples; "something waits" is passed in as a callable</td></tr>
@@ -811,7 +811,7 @@ header code{background:rgba(255,255,255,.16);color:#fff}
 <p>The layout of the shared objects is pinned by a test (fingerprints, sizes, status and mailbox words): a change to these classes that alters shared memory fails it.</p>
 
 <h3>All files</h3>
-<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr><tr><th colspan='3'>zc::direct, by conceptual unit (each unit depends only on the ones before it)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/direct.hpp'><code>include/zc/direct/direct.hpp</code></a></td><td class='num'>27</td><td>umbrella header and unit overview</td></tr><tr><th colspan='3'>common: nothing below it</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/basics.hpp'><code>include/zc/direct/common/basics.hpp</code></a></td><td class='num'>19</td><td>ZC_COLD, ZC_HOT_INLINE, kPageSize</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/hash.hpp'><code>include/zc/direct/common/hash.hpp</code></a></td><td class='num'>21</td><td>FNV-1a, for fingerprints and type ids</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/misuse.hpp'><code>include/zc/direct/common/misuse.hpp</code></a></td><td class='num'>80</td><td>Misuse kinds, the misuse log and its policy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/intrusive_list.hpp'><code>include/zc/direct/common/intrusive_list.hpp</code></a></td><td class='num'>67</td><td>IntrusiveList: the live Samples of a subscriber</td></tr><tr><th colspan='3'>posix: the operating-system calls</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp'><code>include/zc/direct/posix/memfd.hpp</code></a></td><td class='num'>132</td><td>sealed memfds, read-only reopening, checked mappings</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/futex.hpp'><code>include/zc/direct/posix/futex.hpp</code></a></td><td class='num'>50</td><td>futex wait and wake</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/pages.hpp'><code>include/zc/direct/posix/pages.hpp</code></a></td><td class='num'>87</td><td>PageMemory and mprotect for sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp'><code>include/zc/direct/posix/unix_socket.hpp</code></a></td><td class='num'>107</td><td>abstract socket names, descriptor passing, pidfd of a peer</td></tr><tr><th colspan='3'>config: what a topic is configured with</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/config.hpp'><code>include/zc/direct/config/config.hpp</code></a></td><td class='num'>35</td><td>the Config contract, Delivery, Integrity</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/traits.hpp'><code>include/zc/direct/config/traits.hpp</code></a></td><td class='num'>81</td><td>Traits: the configuration rules, checked once</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp'><code>include/zc/direct/config/topic_name.hpp</code></a></td><td class='num'>124</td><td>topic naming rules</td></tr><tr><th colspan='3'>memory: the shared objects and the words in them</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp'><code>include/zc/direct/memory/words.hpp</code></a></td><td class='num'>65</td><td>magic, version, phases, the status word and the mailbox word</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/checked_load.hpp'><code>include/zc/direct/memory/checked_load.hpp</code></a></td><td class='num'>53</td><td>load_once: copy a shared word once, then check the copy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp'><code>include/zc/direct/memory/layout.hpp</code></a></td><td class='num'>196</td><td>the four shared objects and who writes them; tags, fingerprint, check</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp'><code>include/zc/direct/memory/arena.hpp</code></a></td><td class='num'>146</td><td>Seq, Str, Span, SampleView, Arena</td></tr><tr><th colspan='3'>control: who is joined, in which state</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp'><code>include/zc/direct/control/membership.hpp</code></a></td><td class='num'>153</td><td>Membership: slot phases, epochs, status words, masks (publisher side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp'><code>include/zc/direct/control/subscription.hpp</code></a></td><td class='num'>164</td><td>Subscription: meet, join, refresh, leave (subscriber side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscriber_state.hpp'><code>include/zc/direct/control/subscriber_state.hpp</code></a></td><td class='num'>50</td><td>SubscriberState and Refusal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/rendezvous.hpp'><code>include/zc/direct/control/rendezvous.hpp</code></a></td><td class='num'>26</td><td>the Rendezvous interface a publisher is served by</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/proof_of_death.hpp'><code>include/zc/direct/control/proof_of_death.hpp</code></a></td><td class='num'>44</td><td>ProofOfDeath</td></tr><tr><th colspan='3'>communication: moving samples</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp'><code>include/zc/direct/communication/tx_ring.hpp</code></a></td><td class='num'>135</td><td>TxRing: the publisher&#x27;s half of a channel&#x27;s split ring</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp'><code>include/zc/direct/communication/rx_ring.hpp</code></a></td><td class='num'>125</td><td>RxRing: the subscriber&#x27;s half</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp'><code>include/zc/direct/communication/buffer_ledger.hpp</code></a></td><td class='num'>133</td><td>BufferLedger: free, loaned or held, for every buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp'><code>include/zc/direct/communication/channel_tx.hpp</code></a></td><td class='num'>235</td><td>ChannelTx: one channel&#x27;s delivery; ChannelStats</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/wake_protocol.hpp'><code>include/zc/direct/communication/wake_protocol.hpp</code></a></td><td class='num'>69</td><td>WakeProtocol: the sleep and wake halves of wait_for</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp'><code>include/zc/direct/communication/publisher.hpp</code></a></td><td class='num'>392</td><td>Publisher, Loan, PublishResult</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp'><code>include/zc/direct/communication/subscriber.hpp</code></a></td><td class='num'>398</td><td>Subscriber, Sample</td></tr><tr><th colspan='3'>rendezvous: how the two sides find each other</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp'><code>include/zc/direct/rendezvous/local_domain.hpp</code></a></td><td class='num'>275</td><td>LocalDomain: the rendezvous for threads of one process</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/handshake.hpp'><code>include/zc/direct/rendezvous/handshake.hpp</code></a></td><td class='num'>74</td><td>Handshake results and the Hello and Welcome messages</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp'><code>include/zc/direct/rendezvous/topic_server.hpp</code></a></td><td class='num'>302</td><td>TopicServer: the publisher process&#x27;s rendezvous</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp'><code>include/zc/direct/rendezvous/topic_client.hpp</code></a></td><td class='num'>166</td><td>TopicClient: the subscriber process&#x27;s rendezvous</td></tr><tr><th colspan='3'>typed: samples with a schema</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp'><code>include/zc/direct/typed/typed.hpp</code></a></td><td class='num'>219</td><td>TypedTopic, TypedPublisher, TypedSubscriber</td></tr><tr><th colspan='3'>core vocabulary (zc/core)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/types.hpp'><code>include/zc/core/types.hpp</code></a></td><td class='num'>29</td><td>Mask, bit, kNone, small shared types</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/index_ring.hpp'><code>include/zc/core/index_ring.hpp</code></a></td><td class='num'>59</td><td>IndexRing: the FIFO of free buffers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/split_ring_layout.hpp'><code>include/zc/core/split_ring_layout.hpp</code></a></td><td class='num'>48</td><td>the split-ring wire structs</td></tr><tr><th colspan='3'>IDL</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.py'><code>tools/zidl/zidl.py</code></a></td><td class='num'>593</td><td>the IDL generator</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.py'><code>tools/zidl/test_zidl.py</code></a></td><td class='num'>105</td><td>its unit tests</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl'><code>idl/demo.zidl</code></a></td><td class='num'>54</td><td>example IDL</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp'><code>idl/demo.zidl.hpp</code></a></td><td class='num'>137</td><td>the header generated from it (checked by ctest)</td></tr><tr><th colspan='3'>tests and examples, mirroring the units</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/memory/test_layout.cpp'><code>tests/direct/memory/test_layout.cpp</code></a></td><td class='num'>44</td><td>layout, sizes and words pinned: shared memory must not change by accident</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/common/test_intrusive_list.cpp'><code>tests/direct/common/test_intrusive_list.cpp</code></a></td><td class='num'>67</td><td>the live-sample list</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ring.cpp'><code>tests/direct/communication/test_ring.cpp</code></a></td><td class='num'>134</td><td>ring halves against a peer that writes garbage</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ledger.cpp'><code>tests/direct/communication/test_ledger.cpp</code></a></td><td class='num'>119</td><td>buffer ledger: one role per buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp'><code>tests/direct/communication/test_publisher.cpp</code></a></td><td class='num'>355</td><td>delivery, accounting, loans, misuse, membership</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_latest.cpp'><code>tests/direct/communication/test_latest.cpp</code></a></td><td class='num'>237</td><td>latest delivery, threads, wake-ups</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_membership.cpp'><code>tests/direct/control/test_membership.cpp</code></a></td><td class='num'>120</td><td>slot phases, epochs and the join check, driven by hand</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp'><code>tests/direct/control/test_lifecycle.cpp</code></a></td><td class='num'>149</td><td>faults, stale incarnations, refusals</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/typed/test_typed.cpp'><code>tests/direct/typed/test_typed.cpp</code></a></td><td class='num'>156</td><td>typed topics, arena, views, integrity gate, names</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/posix/test_posix.cpp'><code>tests/direct/posix/test_posix.cpp</code></a></td><td class='num'>268</td><td>processes: read-only mappings, seals, pidfd recovery, sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp'><code>examples/thread_pubsub.cpp</code></a></td><td class='num'>205</td><td>threads: queue, latest, a hung subscriber and its successor</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp'><code>examples/process_pubsub.cpp</code></a></td><td class='num'>244</td><td>processes: a reader, a crasher and its successor, a vandal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/typed_pubsub.cpp'><code>examples/typed_pubsub.cpp</code></a></td><td class='num'>128</td><td>typed samples, a malformed sample, the integrity gate, names</td></tr><tr><th colspan='3'>benchmarks</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_direct.cpp'><code>bench/bench_direct.cpp</code></a></td><td class='num'>181</td><td>in-process: cost per sample, slow subscribers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_ipc.cpp'><code>bench/bench_ipc.cpp</code></a></td><td class='num'>532</td><td>processes: streaming and ping-pong over TopicServer / TopicClient</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/run_pingpong_vs_iceoryx2.sh'><code>bench/run_pingpong_vs_iceoryx2.sh</code></a></td><td class='num'>157</td><td>builds iceoryx2&#x27;s benchmark and runs both side by side</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_floor.cpp'><code>bench/bench_floor.cpp</code></a></td><td class='num'>92</td><td>the hardware floor: one cache line passed between two cores</td></tr></table>
+<table><tr><th>File (in zec_direct)</th><th class='num'>lines</th><th>Contents</th></tr><tr><th colspan='3'>zc::direct, by conceptual unit (each unit depends only on the ones before it)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/direct.hpp'><code>include/zc/direct/direct.hpp</code></a></td><td class='num'>27</td><td>umbrella header and unit overview</td></tr><tr><th colspan='3'>common: nothing below it</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/basics.hpp'><code>include/zc/direct/common/basics.hpp</code></a></td><td class='num'>19</td><td>ZC_COLD, ZC_HOT_INLINE, kPageSize</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/hash.hpp'><code>include/zc/direct/common/hash.hpp</code></a></td><td class='num'>21</td><td>FNV-1a, for fingerprints and type ids</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/misuse.hpp'><code>include/zc/direct/common/misuse.hpp</code></a></td><td class='num'>80</td><td>Misuse kinds, the misuse log and its policy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/common/intrusive_list.hpp'><code>include/zc/direct/common/intrusive_list.hpp</code></a></td><td class='num'>67</td><td>IntrusiveList: the live Samples of a subscriber</td></tr><tr><th colspan='3'>posix: the operating-system calls</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/memfd.hpp'><code>include/zc/direct/posix/memfd.hpp</code></a></td><td class='num'>132</td><td>sealed memfds, read-only reopening, checked mappings</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/futex.hpp'><code>include/zc/direct/posix/futex.hpp</code></a></td><td class='num'>50</td><td>futex wait and wake</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/pages.hpp'><code>include/zc/direct/posix/pages.hpp</code></a></td><td class='num'>87</td><td>PageMemory and mprotect for sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/posix/unix_socket.hpp'><code>include/zc/direct/posix/unix_socket.hpp</code></a></td><td class='num'>107</td><td>abstract socket names, descriptor passing, pidfd of a peer</td></tr><tr><th colspan='3'>config: what a topic is configured with</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/config.hpp'><code>include/zc/direct/config/config.hpp</code></a></td><td class='num'>35</td><td>the Config contract, Delivery, Integrity</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/traits.hpp'><code>include/zc/direct/config/traits.hpp</code></a></td><td class='num'>81</td><td>Traits: the configuration rules, checked once</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/config/topic_name.hpp'><code>include/zc/direct/config/topic_name.hpp</code></a></td><td class='num'>124</td><td>topic naming rules</td></tr><tr><th colspan='3'>memory: the shared objects and the words in them</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp'><code>include/zc/direct/memory/words.hpp</code></a></td><td class='num'>65</td><td>magic, version, phases, the status word and the mailbox word</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/checked_load.hpp'><code>include/zc/direct/memory/checked_load.hpp</code></a></td><td class='num'>53</td><td>load_once: copy a shared word once, then check the copy</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp'><code>include/zc/direct/memory/layout.hpp</code></a></td><td class='num'>196</td><td>the four shared objects and who writes them; tags, fingerprint, check</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/arena.hpp'><code>include/zc/direct/memory/arena.hpp</code></a></td><td class='num'>146</td><td>Seq, Str, Span, SampleView, Arena</td></tr><tr><th colspan='3'>control: who is joined, in which state</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp'><code>include/zc/direct/control/membership.hpp</code></a></td><td class='num'>150</td><td>Membership: slot phases, epochs, status words, masks (publisher side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp'><code>include/zc/direct/control/subscription.hpp</code></a></td><td class='num'>164</td><td>Subscription: meet, join, refresh, leave (subscriber side)</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscriber_state.hpp'><code>include/zc/direct/control/subscriber_state.hpp</code></a></td><td class='num'>50</td><td>SubscriberState and Refusal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/rendezvous.hpp'><code>include/zc/direct/control/rendezvous.hpp</code></a></td><td class='num'>26</td><td>the Rendezvous interface a publisher is served by</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/proof_of_death.hpp'><code>include/zc/direct/control/proof_of_death.hpp</code></a></td><td class='num'>44</td><td>ProofOfDeath</td></tr><tr><th colspan='3'>communication: moving samples</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/tx_ring.hpp'><code>include/zc/direct/communication/tx_ring.hpp</code></a></td><td class='num'>135</td><td>TxRing: the publisher&#x27;s half of a slot&#x27;s split ring</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/rx_ring.hpp'><code>include/zc/direct/communication/rx_ring.hpp</code></a></td><td class='num'>125</td><td>RxRing: the subscriber&#x27;s half</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp'><code>include/zc/direct/communication/buffer_ledger.hpp</code></a></td><td class='num'>133</td><td>BufferLedger: free, loaned or held, for every buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp'><code>include/zc/direct/communication/slot_tx.hpp</code></a></td><td class='num'>235</td><td>SlotTx: one slot&#x27;s delivery; SlotStats</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/wake_protocol.hpp'><code>include/zc/direct/communication/wake_protocol.hpp</code></a></td><td class='num'>69</td><td>WakeProtocol: the sleep and wake halves of wait_for</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp'><code>include/zc/direct/communication/publisher.hpp</code></a></td><td class='num'>392</td><td>Publisher, Loan, PublishResult</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp'><code>include/zc/direct/communication/subscriber.hpp</code></a></td><td class='num'>398</td><td>Subscriber, Sample</td></tr><tr><th colspan='3'>rendezvous: how the two sides find each other</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/local_domain.hpp'><code>include/zc/direct/rendezvous/local_domain.hpp</code></a></td><td class='num'>275</td><td>LocalDomain: the rendezvous for threads of one process</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/handshake.hpp'><code>include/zc/direct/rendezvous/handshake.hpp</code></a></td><td class='num'>74</td><td>Handshake results and the Hello and Welcome messages</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_server.hpp'><code>include/zc/direct/rendezvous/topic_server.hpp</code></a></td><td class='num'>302</td><td>TopicServer: the publisher process&#x27;s rendezvous</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/rendezvous/topic_client.hpp'><code>include/zc/direct/rendezvous/topic_client.hpp</code></a></td><td class='num'>166</td><td>TopicClient: the subscriber process&#x27;s rendezvous</td></tr><tr><th colspan='3'>typed: samples with a schema</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/direct/typed/typed.hpp'><code>include/zc/direct/typed/typed.hpp</code></a></td><td class='num'>219</td><td>TypedTopic, TypedPublisher, TypedSubscriber</td></tr><tr><th colspan='3'>core vocabulary (zc/core)</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/types.hpp'><code>include/zc/core/types.hpp</code></a></td><td class='num'>29</td><td>Mask, bit, kNone, small shared types</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/index_ring.hpp'><code>include/zc/core/index_ring.hpp</code></a></td><td class='num'>59</td><td>IndexRing: the FIFO of free buffers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/include/zc/core/split_ring_layout.hpp'><code>include/zc/core/split_ring_layout.hpp</code></a></td><td class='num'>48</td><td>the split-ring wire structs</td></tr><tr><th colspan='3'>IDL</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/zidl.py'><code>tools/zidl/zidl.py</code></a></td><td class='num'>593</td><td>the IDL generator</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.py'><code>tools/zidl/test_zidl.py</code></a></td><td class='num'>105</td><td>its unit tests</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl'><code>idl/demo.zidl</code></a></td><td class='num'>54</td><td>example IDL</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/idl/demo.zidl.hpp'><code>idl/demo.zidl.hpp</code></a></td><td class='num'>137</td><td>the header generated from it (checked by ctest)</td></tr><tr><th colspan='3'>tests and examples, mirroring the units</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/memory/test_layout.cpp'><code>tests/direct/memory/test_layout.cpp</code></a></td><td class='num'>44</td><td>layout, sizes and words pinned: shared memory must not change by accident</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/common/test_intrusive_list.cpp'><code>tests/direct/common/test_intrusive_list.cpp</code></a></td><td class='num'>67</td><td>the live-sample list</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ring.cpp'><code>tests/direct/communication/test_ring.cpp</code></a></td><td class='num'>134</td><td>ring halves against a peer that writes garbage</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_ledger.cpp'><code>tests/direct/communication/test_ledger.cpp</code></a></td><td class='num'>119</td><td>buffer ledger: one role per buffer</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_publisher.cpp'><code>tests/direct/communication/test_publisher.cpp</code></a></td><td class='num'>355</td><td>delivery, accounting, loans, misuse, membership</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/communication/test_latest.cpp'><code>tests/direct/communication/test_latest.cpp</code></a></td><td class='num'>237</td><td>latest delivery, threads, wake-ups</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_membership.cpp'><code>tests/direct/control/test_membership.cpp</code></a></td><td class='num'>120</td><td>slot phases, epochs and the join check, driven by hand</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp'><code>tests/direct/control/test_lifecycle.cpp</code></a></td><td class='num'>149</td><td>faults, stale incarnations, refusals</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/typed/test_typed.cpp'><code>tests/direct/typed/test_typed.cpp</code></a></td><td class='num'>156</td><td>typed topics, arena, views, integrity gate, names</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/tests/direct/posix/test_posix.cpp'><code>tests/direct/posix/test_posix.cpp</code></a></td><td class='num'>268</td><td>processes: read-only mappings, seals, pidfd recovery, sealed publishing</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/thread_pubsub.cpp'><code>examples/thread_pubsub.cpp</code></a></td><td class='num'>205</td><td>threads: queue, latest, a hung subscriber and its successor</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/process_pubsub.cpp'><code>examples/process_pubsub.cpp</code></a></td><td class='num'>244</td><td>processes: a reader, a crasher and its successor, a vandal</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/examples/typed_pubsub.cpp'><code>examples/typed_pubsub.cpp</code></a></td><td class='num'>128</td><td>typed samples, a malformed sample, the integrity gate, names</td></tr><tr><th colspan='3'>benchmarks</th></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_direct.cpp'><code>bench/bench_direct.cpp</code></a></td><td class='num'>181</td><td>in-process: cost per sample, slow subscribers</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_ipc.cpp'><code>bench/bench_ipc.cpp</code></a></td><td class='num'>532</td><td>processes: streaming and ping-pong over TopicServer / TopicClient</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/run_pingpong_vs_iceoryx2.sh'><code>bench/run_pingpong_vs_iceoryx2.sh</code></a></td><td class='num'>157</td><td>builds iceoryx2&#x27;s benchmark and runs both side by side</td></tr><tr><td><a href='https://github.com/obradovicn/zc/blob/master/bench/bench_floor.cpp'><code>bench/bench_floor.cpp</code></a></td><td class='num'>92</td><td>the hardware floor: one cache line passed between two cores</td></tr></table>
 </section>
 </main>
 
@@ -830,8 +830,8 @@ header code{background:rgba(255,255,255,.16);color:#fff}
     char          topic[kTopicCapacity];
   };
 
-  struct Channel {
-    // Lifecycle, channel_status(): rarely written, read by the subscriber
+  struct Slot {
+    // Lifecycle, slot_status(): rarely written, read by the subscriber
     // when it finds nothing. A join quotes the epoch.
     alignas(kCacheLine) std::atomic<std::uint64_t> status;
 
@@ -851,9 +851,9 @@ header code{background:rgba(255,255,255,.16);color:#fff}
   };
 
   struct PublisherBlock {
-    Tag     tag;
-    Header  header;
-    Channel channel[Tr::kSubscribers];
+    Tag    tag;
+    Header header;
+    Slot   slots[Tr::kSubscribers];
   };
 </script>
 <script type="text/x-code" id="o-pool" data-title="Pool: the sample buffers" data-src="include/zc/direct/memory/layout.hpp:87-97" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L87-L97">
@@ -887,12 +887,12 @@ header code{background:rgba(255,255,255,.16);color:#fff}
   };
 </script>
 <script type="text/x-code" id="o-mailbox" data-title="Mailbox: one word per pair" data-src="include/zc/direct/memory/layout.hpp:115-121" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L115-L121">
-  // ---- Mailbox: shared by the publisher and the subscriber of one channel
+  // ---- Mailbox: shared by the publisher and the subscriber of one slot
   // --------
 
   struct Mailbox {
     Tag tag;
-    alignas(kCacheLine) std::atomic<std::uint64_t> slot;
+    alignas(kCacheLine) std::atomic<std::uint64_t> offer; // latest delivery: the offered sample
   };
 </script>
 <script type="text/x-code" id="o-offer" data-title="The mailbox word" data-src="include/zc/direct/memory/words.hpp:50-61" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/words.hpp#L50-L61">
@@ -938,12 +938,12 @@ template <class Cfg> struct Traits {
   static constexpr unsigned kIsolationMinimum = kSubscribers * kGrant + kWorking;
   static constexpr bool     kIsolated         = kPool >= kIsolationMinimum;
 
-  // The publisher takes a channel's returns back once it holds this many
+  // The publisher takes a slot's returns back once it holds this many
   // descriptors: one cache line of used-ring entries per look, so the
   // subscriber's writes stay out of the publisher's cache on the hot path.
   static constexpr unsigned kReapBatch = kGrant < 8 ? kGrant : 8;
 
-  static_assert(kSubscribers >= 1 && kSubscribers <= 32, "a Mask holds at most 32 channels");
+  static_assert(kSubscribers >= 1 && kSubscribers <= 32, "a Mask holds at most 32 slots");
   static_assert(kGrant >= 1 && kWorking >= 1);
 
   static_assert(is_pow2(kRing) && kRing <= 0x8000, "kRing must be a power of two of at most 32768");
@@ -1013,14 +1013,14 @@ template <class Cfg> struct Traits {
       const unsigned c = lowest(m);
 
       switch (tx_[c].deliver(ledger_, id, size)) {
-      case ChannelTx<Cfg>::Outcome::kDelivered:
+      case SlotTx<Cfg>::Outcome::kDelivered:
         holders |= bit(c);
         ++receivers;
         break;
-      case ChannelTx<Cfg>::Outcome::kFaulted:
+      case SlotTx<Cfg>::Outcome::kFaulted:
         fault(c);
         break;
-      case ChannelTx<Cfg>::Outcome::kSkipped:
+      case SlotTx<Cfg>::Outcome::kSkipped:
         break;
       }
     }
@@ -1043,7 +1043,7 @@ template <class Cfg> struct Traits {
         !L::check(*sub) || !L::check(*mailbox))
       return 0;
 
-    tx_[slot].bind(slot, block_->channel[slot], sub, mailbox);
+    tx_[slot].bind(slot, block_->slots[slot], sub, mailbox);
     return membership_.open(slot, sub);
   }
 </script>
@@ -1055,13 +1055,13 @@ template <class Cfg> struct Traits {
     if (!ok_ || c >= kSlots || slot_free(c) || membership_.epoch(c) != proof.epoch())
       return false;
 
-    close(c, ChannelPhase::kClosed);
+    close(c, SlotPhase::kClosed);
     return true;
   }
 </script>
 <script type="text/x-code" id="p-tend" data-title="Publisher::tend: membership and batched returns" data-src="include/zc/direct/communication/publisher.hpp:324-344" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L324-L344" data-hl="batch">
-  // Serves the rendezvous, takes back the returns of every channel holding
-  // at least `batch` descriptors, closes channels whose subscriber left and
+  // Serves the rendezvous, takes back the returns of every slot holding
+  // at least `batch` descriptors, closes slots whose subscriber left and
   // admits those that joined.
   void tend(unsigned batch) {
     if (rendezvous_ != nullptr && rendezvous_->pending())
@@ -1075,15 +1075,15 @@ template <class Cfg> struct Traits {
         continue;
       }
       if (membership_.left(c))
-        close(c, ChannelPhase::kClosed);
+        close(c, SlotPhase::kClosed);
     }
 
     for (Mask m = membership_.joining(); m != 0; m &= m - 1)
       admit(lowest(m));
   }
 </script>
-<script type="text/x-code" id="p-room" data-title="ChannelTx::room" data-src="include/zc/direct/communication/channel_tx.hpp:154-167" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L154-L167">
-  // Whether the channel may get one more descriptor; takes returns back first
+<script type="text/x-code" id="p-room" data-title="SlotTx::room" data-src="include/zc/direct/communication/slot_tx.hpp:154-167" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L154-L167">
+  // Whether the slot may get one more descriptor; takes returns back first
   // when the grant looks full.
   Room room(Ledger &ledger) {
     if (held_ < Tr::kGrant)
@@ -1098,7 +1098,7 @@ template <class Cfg> struct Traits {
     return Room::kFull;
   }
 </script>
-<script type="text/x-code" id="p-deliver" data-title="ChannelTx::deliver: queue delivery" data-src="include/zc/direct/communication/channel_tx.hpp:95-125" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L95-L125" data-hl="gap|tag|kLongGap">
+<script type="text/x-code" id="p-deliver" data-title="SlotTx::deliver: queue delivery" data-src="include/zc/direct/communication/slot_tx.hpp:95-125" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L95-L125" data-hl="gap|tag|kLongGap">
   // Hands the buffer to the subscriber, if it has grant left.
   Outcome deliver(Ledger &ledger, std::uint16_t id, std::uint32_t size) {
     const std::uint64_t seq = next_seq_++;
@@ -1131,7 +1131,7 @@ template <class Cfg> struct Traits {
     return Outcome::kDelivered;
   }
 </script>
-<script type="text/x-code" id="p-offer-latest" data-title="ChannelTx::offer_latest" data-src="include/zc/direct/communication/channel_tx.hpp:169-190" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L169-L190" data-hl="withdraw_offer|pack_offer">
+<script type="text/x-code" id="p-offer-latest" data-title="SlotTx::offer_latest" data-src="include/zc/direct/communication/slot_tx.hpp:169-190" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L169-L190" data-hl="withdraw_offer|pack_offer">
   // Latest delivery: replaces what waits in the mailbox by the new sample.
   Outcome offer_latest(Ledger &ledger, std::uint16_t id, std::uint32_t size, std::uint64_t seq) {
     if (!withdraw_offer(ledger))
@@ -1148,14 +1148,14 @@ template <class Cfg> struct Traits {
 
     const std::uint16_t d = ring_.prepare(L::offset_of(id), size, id);
     offer_                = Offer{d, id, seq};
-    mailbox_->slot.store(pack_offer(d, seq), std::memory_order_release);
+    mailbox_->offer.store(pack_offer(d, seq), std::memory_order_release);
 
     ++held_;
     ++stats_.delivered;
     return Outcome::kDelivered;
   }
 </script>
-<script type="text/x-code" id="p-withdraw" data-title="ChannelTx::withdraw_offer: whoever exchanges first owns it" data-src="include/zc/direct/communication/channel_tx.hpp:192-213" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L192-L213" data-hl="exchange|revoke|return false">
+<script type="text/x-code" id="p-withdraw" data-title="SlotTx::withdraw_offer: whoever exchanges first owns it" data-src="include/zc/direct/communication/slot_tx.hpp:192-213" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L192-L213" data-hl="exchange|revoke|return false">
   // Latest delivery: take the waiting sample out of the mailbox. Whoever
   // exchanges the word first owns its content, so the subscriber either took
   // the sample (it comes back through the used ring) or never will.
@@ -1165,7 +1165,7 @@ template <class Cfg> struct Traits {
       return true;
 
     const Offer         offer = std::exchange(offer_, Offer{});
-    const std::uint64_t found = mailbox_->slot.exchange(0, std::memory_order_acq_rel);
+    const std::uint64_t found = mailbox_->offer.exchange(0, std::memory_order_acq_rel);
 
     if (found == pack_offer(offer.desc, offer.seq)) {
       ring_.revoke(offer.desc);
@@ -1179,7 +1179,7 @@ template <class Cfg> struct Traits {
     return true;
   }
 </script>
-<script type="text/x-code" id="p-returns" data-title="ChannelTx::collect_returns" data-src="include/zc/direct/communication/channel_tx.hpp:127-138" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L127-L138" data-hl="drop_holder|kCorrupt">
+<script type="text/x-code" id="p-returns" data-title="SlotTx::collect_returns" data-src="include/zc/direct/communication/slot_tx.hpp:127-138" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L127-L138" data-hl="drop_holder|kCorrupt">
   // Takes back what the subscriber returned. False when it returned garbage.
   bool collect_returns(Ledger &ledger) {
     const auto status = ring_.reap([&](const typename TxRing<kRing>::Returned &r) {
@@ -1193,7 +1193,7 @@ template <class Cfg> struct Traits {
     return status != TxRing<kRing>::Reap::kCorrupt;
   }
 </script>
-<script type="text/x-code" id="p-admit" data-title="Publisher::admit: Membership decides, ChannelTx follows" data-src="include/zc/direct/communication/publisher.hpp:346-359" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L346-L359" data-hl="membership_|set_delivery|fault">
+<script type="text/x-code" id="p-admit" data-title="Publisher::admit: Membership decides, SlotTx follows" data-src="include/zc/direct/communication/publisher.hpp:346-359" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L346-L359" data-hl="membership_|set_delivery|fault">
   ZC_COLD void admit(unsigned c) {
     Delivery delivery = Delivery::kQueue;
 
@@ -1209,7 +1209,7 @@ template <class Cfg> struct Traits {
     }
   }
 </script>
-<script type="text/x-code" id="p-membership-admit" data-title="Membership::admit: the join is checked against the epoch" data-src="include/zc/direct/control/membership.hpp:79-101" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp#L79-L101" data-hl="join_epoch|kBadDelivery">
+<script type="text/x-code" id="p-membership-admit" data-title="Membership::admit: the join is checked against the epoch" data-src="include/zc/direct/control/membership.hpp:77-99" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp#L77-L99" data-hl="join_epoch|kBadDelivery">
   // Serves the slot if its subscriber joined. `delivery` is what it asked for.
   ZC_COLD Admission admit(unsigned slot, Delivery &delivery) {
     Slot &s = slot_[slot];
@@ -1225,9 +1225,9 @@ template <class Cfg> struct Traits {
     if (s.sub->wakeups.load(std::memory_order_relaxed) != 0)
       wakeups_ |= bit(slot);
 
-    s.phase = ChannelPhase::kServing;
-    block_->channel[slot].status.store(channel_status(s.epoch, ChannelPhase::kServing),
-                                       std::memory_order_release);
+    s.phase = SlotPhase::kServing;
+    block_->slots[slot].status.store(slot_status(s.epoch, SlotPhase::kServing),
+                                     std::memory_order_release);
     open_ &= ~bit(slot);
     serving_ |= bit(slot);
 
@@ -1237,7 +1237,7 @@ template <class Cfg> struct Traits {
 <script type="text/x-code" id="p-close" data-title="Publisher::close: an incarnation ends, its buffers come back" data-src="include/zc/direct/communication/publisher.hpp:361-366" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L361-L366">
   // Ends an incarnation and takes back everything it held. Safe for everybody
   // but that incarnation: it left, broke the protocol, or is proven gone.
-  ZC_COLD void close(unsigned c, ChannelPhase phase) {
+  ZC_COLD void close(unsigned c, SlotPhase phase) {
     tx_[c].release(ledger_);
     membership_.close(c, phase);
   }
@@ -1256,7 +1256,7 @@ template <class Cfg> struct Traits {
       if (!sleeping(c))
         continue;
 
-      auto &word = block.channel[c].wake;
+      auto &word = block.slots[c].wake;
       word.store(word.load(std::memory_order_relaxed) + 1, std::memory_order_release);
       detail::futex_wake_all(word);
     }
@@ -1264,7 +1264,7 @@ template <class Cfg> struct Traits {
 </script>
 <script type="text/x-code" id="p-dtor" data-title="Publisher destructor" data-src="include/zc/direct/communication/publisher.hpp:146-159" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/publisher.hpp#L146-L159">
   // Subscribers see kPublisherGone once they have taken what was delivered to
-  // them: the header first, then every channel word, which is all a serving
+  // them: the header first, then every slot's status word, which is all a serving
   // subscriber checks. Subscribers asleep in wait_for() are woken to notice.
   // Destroy the publisher before the rendezvous whose objects it uses.
   ~Publisher() {
@@ -1293,16 +1293,16 @@ template <class Cfg> struct Traits {
         return found_nothing();
 
       // Samples are posted in order, so the gap in the tag places this one.
-      seq         = t.desc.tag == kLongGap ? load_once(w_.block->channel[w_.slot].seq[t.id])
+      seq         = t.desc.tag == kLongGap ? load_once(w_.block->slots[w_.slot].seq[t.id])
                                            : posted_seq_ + 1 + t.desc.tag;
       posted_seq_ = seq;
     } else {
       // Look before exchanging: polling an empty mailbox then costs no
       // ownership transfer of its cache line.
-      if (w_.mailbox->slot.load(std::memory_order_relaxed) == 0)
+      if (w_.mailbox->offer.load(std::memory_order_relaxed) == 0)
         return found_nothing();
 
-      const std::uint64_t v = w_.mailbox->slot.exchange(0, std::memory_order_acq_rel);
+      const std::uint64_t v = w_.mailbox->offer.exchange(0, std::memory_order_acq_rel);
       if (v == 0 || !ring_.adopt(offer_desc(v), t))
         return found_nothing();
       seq = offer_seq(v);
@@ -1379,7 +1379,7 @@ template <class Cfg> struct Traits {
     t_.own->join_epoch.store(e, std::memory_order_release);
   }
 </script>
-<script type="text/x-code" id="s-refresh" data-title="Subscription::refresh: one load while all is well" data-src="include/zc/direct/control/subscription.hpp:67-106" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp#L67-L106" data-hl="channel_status">
+<script type="text/x-code" id="s-refresh" data-title="Subscription::refresh: one load while all is well" data-src="include/zc/direct/control/subscription.hpp:67-106" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/subscription.hpp#L67-L106" data-hl="slot_status">
   // Re-reads the lifecycle words. `delivered_waiting()` tells whether
   // something delivered to this incarnation still waits to be taken.
   template <class Waiting> SubscriberState refresh(Waiting &&delivered_waiting) {
@@ -1397,10 +1397,10 @@ template <class Cfg> struct Traits {
     if (epoch_ == 0)
       return state_;
 
-    // One load while all is well; the publisher closes every channel word
-    // when it stops, after its header.
-    const std::uint64_t status = t_.block->channel[t_.slot].status.load(std::memory_order_acquire);
-    if (status == channel_status(epoch_, ChannelPhase::kServing))
+    // One load while all is well; the publisher closes every slot's status
+    // word when it stops, after its header.
+    const std::uint64_t status = t_.block->slots[t_.slot].status.load(std::memory_order_acquire);
+    if (status == slot_status(epoch_, SlotPhase::kServing))
       return state_ = SubscriberState::kServing;
 
     const auto &h              = t_.block->header;
@@ -1409,14 +1409,14 @@ template <class Cfg> struct Traits {
     // A publisher that stopped while serving us took nothing back: hand out
     // what it delivered before reporting it gone. Its last publish happened
     // before the status store we just acquired, so delivered_waiting() sees it.
-    if (status == channel_status(epoch_, ChannelPhase::kStopped) && same_publisher &&
+    if (status == slot_status(epoch_, SlotPhase::kStopped) && same_publisher &&
         state_ == SubscriberState::kServing && delivered_waiting())
       return state_;
 
     if (h.state.load(std::memory_order_relaxed) != static_cast<std::uint32_t>(BlockState::kReady) ||
         !same_publisher)
       return state_ = SubscriberState::kPublisherGone;
-    if (status == channel_status(epoch_, ChannelPhase::kOpen))
+    if (status == slot_status(epoch_, SlotPhase::kOpen))
       return state_; // not admitted yet
     return state_ = SubscriberState::kRevoked;
   }
@@ -1424,7 +1424,7 @@ template <class Cfg> struct Traits {
 <script type="text/x-code" id="s-wait" data-title="Subscriber::wait_for" data-src="include/zc/direct/communication/subscriber.hpp:221-249" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L221-L249" data-hl="sleeping|fence|futex_wait">
   // Blocks until a sample is there, at most `timeout`. Sleeps when joined with
   // Options::wakeups; polls otherwise. False when the time ran out or the
-  // channel will never deliver again (see state()).
+  // slot will never deliver again (see state()).
   bool wait_for(std::chrono::nanoseconds timeout) {
     const auto until = std::chrono::steady_clock::now() + timeout;
     for (;;) {
@@ -1453,7 +1453,7 @@ template <class Cfg> struct Traits {
   }
 </script>
 <script type="text/x-code" id="s-leave" data-title="Subscriber::leave" data-src="include/zc/direct/communication/subscriber.hpp:251-258" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp#L251-L258">
-  // Leaves the channel. Deferred until every Sample is released, so that no
+  // Leaves the slot. Deferred until every Sample is released, so that no
   // sample changes while it is still read.
   void leave() {
     if (live_.empty())
@@ -1625,7 +1625,7 @@ inline void futex_wake_all(std::atomic<std::uint32_t> &word) {
   void serve(PublisherT &pub) override {
     // Subscribers whose object is destroyed: in-process that is all a proof
     // of death has to establish, since a destroyed Subscriber (its Samples
-    // were emptied) can no longer touch the channel. Close their incarnation,
+    // were emptied) can no longer touch the slot. Close their incarnation,
     // whether or not it ever joined, and free the objects.
     for (Mask m = gone_mask_.exchange(0, std::memory_order_acq_rel); m != 0; m &= m - 1) {
       const unsigned c = static_cast<unsigned>(__builtin_ctz(m));
@@ -1907,17 +1907,17 @@ enum class Handshake : std::uint32_t {
   std::uint32_t incarnation_ = 0;
 
   Membership<Cfg>                       membership_;
-  std::array<ChannelTx<Cfg>, kSlots>    tx_{};
+  std::array<SlotTx<Cfg>, kSlots>       tx_{};
   BufferLedger<Tr::kPool, Tr::kWorking> ledger_;
 </script>
-<script type="text/x-code" id="b-offer" data-title="ChannelTx::Offer: what waits in the mailbox" data-src="include/zc/direct/communication/channel_tx.hpp:146-150" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L146-L150">
+<script type="text/x-code" id="b-offer" data-title="SlotTx::Offer: what waits in the mailbox" data-src="include/zc/direct/communication/slot_tx.hpp:146-150" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L146-L150">
   struct Offer {
     std::uint16_t desc   = kNone;
     std::uint16_t buffer = kNone;
     std::uint64_t seq    = 0;
   };
 </script>
-<script type="text/x-code" id="b-channel" data-title="ChannelTx: one record per slot" data-src="include/zc/direct/communication/channel_tx.hpp:219-232" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/channel_tx.hpp#L219-L232" data-hl="held_|next_seq_|posted_seq_|offer_|delivery_">
+<script type="text/x-code" id="b-slot" data-title="SlotTx: one record per slot" data-src="include/zc/direct/communication/slot_tx.hpp:219-232" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/slot_tx.hpp#L219-L232" data-hl="held_|next_seq_|posted_seq_|offer_|delivery_">
   unsigned slot_   = 0;
   Shared  *shared_ = nullptr;
 
@@ -1931,7 +1931,7 @@ enum class Handshake : std::uint32_t {
   std::uint64_t next_seq_   = 1;
   std::uint64_t posted_seq_ = 0; // queue delivery: number of the last posted sample
   Offer         offer_;          // latest delivery: what waits in the mailbox
-  ChannelStats  stats_;
+  SlotStats     stats_;
 </script>
 <script type="text/x-code" id="b-ledger" data-title="BufferLedger: the only ways a buffer changes role" data-src="include/zc/direct/communication/buffer_ledger.hpp:27-88" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp#L27-L88" data-hl="in_free_|loaned_|holders_|generation_|loans_out_">
   // ---- loans: the application writes a buffer
@@ -1980,18 +1980,18 @@ enum class Handshake : std::uint32_t {
       push_free(id);
   }
 
-  void drop_holder(std::uint16_t id, unsigned channel) {
-    holders_[id] &= ~bit(channel);
+  void drop_holder(std::uint16_t id, unsigned slot) {
+    holders_[id] &= ~bit(slot);
     if (holders_[id] == 0)
       push_free(id);
   }
 
-  // Takes back every buffer `channel` still holds; `held` counts them down
+  // Takes back every buffer `slot` still holds; `held` counts them down
   // and the scan stops when it reaches zero.
-  void drop_channel(unsigned channel, unsigned &held) {
+  void drop_slot(unsigned slot, unsigned &held) {
     for (std::size_t b = 0; b < kPool && held != 0; ++b) {
-      if ((holders_[b] & bit(channel)) != 0) {
-        drop_holder(static_cast<std::uint16_t>(b), channel);
+      if ((holders_[b] & bit(slot)) != 0) {
+        drop_holder(static_cast<std::uint16_t>(b), slot);
         --held;
       }
     }
@@ -2033,9 +2033,9 @@ enum class Handshake : std::uint32_t {
 </script>
 <script type="text/x-code" id="b-audit" data-title="BufferLedger::audit: exactly one role per buffer" data-src="include/zc/direct/communication/buffer_ledger.hpp:95-115" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/buffer_ledger.hpp#L95-L115" data-hl="roles|kPool">
   // Buffer conservation: every buffer is exactly one of loaned, free, held,
-  // and the counters agree. Adds, per channel, how many buffers it holds to
-  // `per_channel`, for the caller to compare with its own count.
-  template <std::size_t N> bool audit(std::array<unsigned, N> &per_channel) const {
+  // and the counters agree. Adds, per slot, how many buffers it holds to
+  // `per_slot`, for the caller to compare with its own count.
+  template <std::size_t N> bool audit(std::array<unsigned, N> &per_slot) const {
     std::size_t pinned = 0, loans = 0, free = 0;
 
     for (std::size_t b = 0; b < kPool; ++b) {
@@ -2047,7 +2047,7 @@ enum class Handshake : std::uint32_t {
       free += in_free_[b];
       pinned += holders_[b] != 0;
       for (unsigned c = 0; c < N; ++c)
-        per_channel[c] += (holders_[b] & bit(c)) != 0;
+        per_slot[c] += (holders_[b] & bit(c)) != 0;
     }
 
     return loans == loans_out_ && loans_out_ <= kWorking && free == free_.size() &&
@@ -2081,10 +2081,10 @@ enum class Handshake : std::uint32_t {
     h.state.store(static_cast<std::uint32_t>(BlockState::kReady), std::memory_order_release);
   }
 </script>
-<script type="text/x-code" id="b-membership" data-title="Membership: private records of the slots" data-src="include/zc/direct/control/membership.hpp:139-150" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp#L139-L150" data-hl="phase|epoch|serving_|open_|wakeups_">
+<script type="text/x-code" id="b-membership" data-title="Membership: private records of the slots" data-src="include/zc/direct/control/membership.hpp:136-147" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/control/membership.hpp#L136-L147" data-hl="phase|epoch|serving_|open_|wakeups_">
   struct Slot {
     const SubscriberBlock *sub   = nullptr;
-    ChannelPhase           phase = ChannelPhase::kClosed;
+    SlotPhase              phase = SlotPhase::kClosed;
     std::uint32_t          epoch = 0;
   };
 
@@ -2223,9 +2223,9 @@ private:
     char          topic[kTopicCapacity];
   };
 </script>
-<script type="text/x-code" id="o-channel" data-title="Layout::Channel: the words of one channel" data-src="include/zc/direct/memory/layout.hpp:61-79" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L61-L79" data-hl="status|wake|dropped|superseded|seq\[">
-  struct Channel {
-    // Lifecycle, channel_status(): rarely written, read by the subscriber
+<script type="text/x-code" id="o-slot" data-title="Layout::Slot: the words of one slot" data-src="include/zc/direct/memory/layout.hpp:61-79" data-href="https://github.com/obradovicn/zc/blob/master/include/zc/direct/memory/layout.hpp#L61-L79" data-hl="status|wake|dropped|superseded|seq\[">
+  struct Slot {
+    // Lifecycle, slot_status(): rarely written, read by the subscriber
     // when it finds nothing. A join quotes the epoch.
     alignas(kCacheLine) std::atomic<std::uint64_t> status;
 
@@ -2987,11 +2987,11 @@ ZT_TEST(direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held
 
   bad_objects.own->used.idx.store(7); // seven returns for one descriptor in flight
   m.pub.collect();
-  ZT_CHECK(m.pub.phase(0) == ChannelPhase::kFaulted && m.pub.stats(0).faults == 1);
+  ZT_CHECK(m.pub.phase(0) == SlotPhase::kFaulted && m.pub.stats(0).faults == 1);
   ZT_CHECK(m.pub.held(0) == 0); // only the offender could be hurt by taking it back
   ZT_CHECK(bad->refresh() == SubscriberState::kRevoked);
 
-  ZT_CHECK(m.pub.phase(1) == ChannelPhase::kServing); // the other channel did not notice
+  ZT_CHECK(m.pub.phase(1) == SlotPhase::kServing); // the other slot did not notice
   ZT_CHECK(send(m.pub, 2).receivers == 1);
   while (auto s = good->take())
     ZT_CHECK(value_of(*s) <= 2);
@@ -2999,17 +2999,17 @@ ZT_TEST(direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held
   ZT_CHECK(m.pub.check_invariants());
 }
 </script>
-<script type="text/x-code" id="t-mailbox" data-title="test: direct_a_corrupted_mailbox_cuts_off_only_that_channel" data-src="tests/direct/control/test_lifecycle.cpp:78-93" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp#L78-L93">
-ZT_TEST(direct_a_corrupted_mailbox_cuts_off_only_that_channel) {
+<script type="text/x-code" id="t-mailbox" data-title="test: direct_a_corrupted_mailbox_cuts_off_only_that_slot" data-src="tests/direct/control/test_lifecycle.cpp:78-93" data-href="https://github.com/obradovicn/zc/blob/master/tests/direct/control/test_lifecycle.cpp#L78-L93">
+ZT_TEST(direct_a_corrupted_mailbox_cuts_off_only_that_slot) {
   Manual      m;
   Incarnation bad_objects, good_objects;
   auto        bad  = m.join(0, bad_objects, Delivery::kLatest);
   auto        good = m.join(1, good_objects, Delivery::kLatest);
 
   (void)send(m.pub, 1);
-  bad_objects.mailbox->slot.store(pack_offer(3, 999)); // never offered
+  bad_objects.mailbox->offer.store(pack_offer(3, 999)); // never offered
   (void)send(m.pub, 2);
-  ZT_CHECK(m.pub.phase(0) == ChannelPhase::kFaulted && m.pub.phase(1) == ChannelPhase::kServing);
+  ZT_CHECK(m.pub.phase(0) == SlotPhase::kFaulted && m.pub.phase(1) == SlotPhase::kServing);
 
   auto s = good->take();
   ZT_CHECK(s && value_of(*s) == 2 && s->skipped() == 1);
@@ -3036,7 +3036,7 @@ ZT_TEST(direct_a_stale_incarnation_cannot_disturb_its_successor) {
   old_objects.own->used.idx.store(50);
   (void)send(m.pub, 2);
   m.pub.collect();
-  ZT_CHECK(m.pub.phase(0) == ChannelPhase::kServing); // the successor was not blamed
+  ZT_CHECK(m.pub.phase(0) == SlotPhase::kServing); // the successor was not blamed
 
   auto s = fresh->take();
   ZT_CHECK(s && value_of(*s) == 2);
@@ -3105,7 +3105,7 @@ ZT_TEST(posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shar
       ::_exit(4);
 
     // The kernel's view: the publisher's objects are read-only here, and the
-    // only writable ones are this subscriber's block and its channel's mailbox.
+    // only writable ones are this subscriber's block and its slot's mailbox.
     int read_only = 0, writable = 0, foreign_writable = 0;
     if (FILE *maps = std::fopen("/proc/self/maps", "r")) {
       char line[512];
@@ -3132,7 +3132,7 @@ ZT_TEST(posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shar
     });
     const int block = in_child([&] {
       auto *b = const_cast<Publisher<Small>::Block *>(client.block());
-      b->channel[1].avail.idx.store(40000); // another subscriber's ring
+      b->slots[1].avail.idx.store(40000); // another subscriber's ring
       return 0;
     });
 
@@ -3158,7 +3158,7 @@ ZT_TEST(posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shar
 "use strict";
 /* ---------------- syntax highlighting & snippets ---------------- */
 const KW=new Set("alignas alignof auto bool break case char class const constexpr continue default delete do else enum explicit false for friend if inline namespace new noexcept nullptr operator override private protected public return sizeof static static_assert static_cast reinterpret_cast const_cast struct switch template this true typename using virtual void volatile while final package topic sequence string".split(" "));
-const TY=new Set("std uint8_t uint16_t uint32_t uint64_t int64_t size_t int unsigned long float double Mask Desc UsedElem Taken Returned Sample Loan Layout Publisher Subscriber Traits Channel PublisherBlock Pool SubscriberBlock Mailbox Tag Header Offer Wiring Options ProofOfDeath LocalDomain TopicServer TopicClient Arena SampleView Seq Str Span TypedPublisher TypedSubscriber Snapshot Delivery Integrity OnMisuse Misuse SubscriberState Refusal Handshake PublishResult PublishStatus ChannelStats atomic optional array Fd Mapping TxRing RxRing u8 u16 u32 u64 i8 i16 i32 i64 f32 f64".split(" "));
+const TY=new Set("std uint8_t uint16_t uint32_t uint64_t int64_t size_t int unsigned long float double Mask Desc UsedElem Taken Returned Sample Loan Layout Publisher Subscriber Traits Slot PublisherBlock Pool SubscriberBlock Mailbox Tag Header Offer Wiring Options ProofOfDeath LocalDomain TopicServer TopicClient Arena SampleView Seq Str Span TypedPublisher TypedSubscriber Snapshot Delivery Integrity OnMisuse Misuse SubscriberState Refusal Handshake PublishResult PublishStatus SlotStats atomic optional array Fd Mapping TxRing RxRing u8 u16 u32 u64 i8 i16 i32 i64 f32 f64".split(" "));
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 function hlLine(line){
   const re=/(\/\/[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])')|(\b0x[0-9A-Fa-f']+(?:ull|u)?\b|\b\d[\w']*\b)|(#\s*\w+)|([A-Za-z_]\w*)|([\s\S])/g;
@@ -3396,18 +3396,18 @@ D.arch={id:"arch",w:1040,h:615,la:"mid",title:"One topic: who maps what",
  blocks:[
   {id:"app",x:26,y:46,w:218,h:58,kind:"pub",label:"Application",sub:"publisher thread",
    html:"Writes each sample <b>directly into a loaned buffer</b> of the pool. <code>Loan</code> is move-only and generation-stamped; <code>publish()</code> consumes it, so a buffer can never be published twice or written after publishing.",code:["p-loan","p-publish"]},
-  {id:"pub",x:26,y:168,w:218,h:104,kind:"pub",label:"Publisher",sub:"private: free list, holders,\nloan generations, ring state,\nepochs and offers per channel",
-   html:"The arbiter. All bookkeeping lives in <b>private memory</b> that no subscriber can reach: which buffer is free, loaned or held by whom, which descriptors are out, and what each channel was offered. Everything a subscriber writes is checked against these records before it is acted on, and a broken protocol cuts off only that channel. Every record is explained in <a href=\"#bookkeeping\">Bookkeeping</a>.",issues:["ZC-02","ZC-14","ZC-16"],code:["p-deliver","p-returns"]},
+  {id:"pub",x:26,y:168,w:218,h:104,kind:"pub",label:"Publisher",sub:"private: free list, holders,\nloan generations, ring state,\nepochs and offers per slot",
+   html:"The arbiter. All bookkeeping lives in <b>private memory</b> that no subscriber can reach: which buffer is free, loaned or held by whom, which descriptors are out, and what each slot was offered. Everything a subscriber writes is checked against these records before it is acted on, and a broken protocol cuts off only that slot. Every record is explained in <a href=\"#bookkeeping\">Bookkeeping</a>.",issues:["ZC-02","ZC-14","ZC-16"],code:["p-deliver","p-returns"]},
   {id:"srv",x:26,y:470,w:218,h:74,kind:"rdv",label:"TopicServer",sub:"rendezvous: socket, memfds,\npidfd watch",
    html:"Creates the publisher's objects as sealed memfds. It answers a client's <code>Hello</code> on the topic's socket with read-only descriptors (SCM_RIGHTS), takes a <b>pidfd of each client from its socket</b>, and resets a slot only when that pidfd says the process has exited. In one process, <code>LocalDomain</code> plays this role. The <a href=\"#protocols\">Join protocol</a> shows the handshake.",issues:["ZC-05","ZC-07"],code:["t-welcome","t-watch","t-connect"]},
-  {id:"pblk",x:340,y:44,w:280,h:80,kind:"pobj",label:"PublisherBlock",sub:"header · per channel: status word,\nwake word, loss counters,\ndescriptor table, avail ring",
-   html:"Written by the publisher only; subscribers map it <b>read-only</b>. The <code>status</code> word packs <code>(epoch, phase)</code>, so a subscriber checks its channel with one load, and descriptor tags carry the sample numbering.",issues:["ZC-10","ZC-12"],code:["o-pubblock"]},
+  {id:"pblk",x:340,y:44,w:280,h:80,kind:"pobj",label:"PublisherBlock",sub:"header · per slot: status word,\nwake word, loss counters,\ndescriptor table, avail ring",
+   html:"Written by the publisher only; subscribers map it <b>read-only</b>. The <code>status</code> word packs <code>(epoch, phase)</code>, so a subscriber checks its slot with one load, and descriptor tags carry the sample numbering.",issues:["ZC-10","ZC-12"],code:["o-pubblock"]},
   {id:"pool",x:340,y:140,w:280,h:64,kind:"pobj",label:"Pool",sub:"kPool sample buffers\n(at least S·G + W)",
    html:"The sample buffers. Only the publisher's application writes them, through loans; subscribers read them in place through a read-only mapping. With <code>kSealPublished</code>, a published buffer is read-only for the publisher too until it comes back.",issues:["ZC-01","ZC-03"],code:["o-pool","c-traits"]},
   {id:"sb0",x:340,y:238,w:280,h:60,kind:"sobj",label:"SubscriberBlock · slot 0",sub:"join/leave epochs · options · used ring",
    html:"Created by the subscriber incarnation itself, sealed, and handed to the publisher <b>read-only</b>. It is the only place this subscriber writes protocol state: its join and leave epochs, the delivery it asked for, and the used ring through which it returns descriptors. A new incarnation always brings a new block.",issues:["ZC-02","ZC-05","ZC-13"],code:["o-subblock"]},
   {id:"mb0",x:340,y:312,w:280,h:48,kind:"mbox",label:"Mailbox · slot 0",sub:"one word: the latest offer",
-   html:"The only object two parties write. It holds one 64-bit word, <code>(sample number &lt;&lt; 16) | descriptor</code>, which publisher and subscriber only ever <b>exchange</b>: whoever takes the word owns what it names. The publisher treats any value it did not write as a protocol fault of this channel.",code:["o-mailbox","o-offer"]},
+   html:"The only object two parties write. It holds one 64-bit word, <code>(sample number &lt;&lt; 16) | descriptor</code>, which publisher and subscriber only ever <b>exchange</b>: whoever takes the word owns what it names. The publisher treats any value it did not write as a protocol fault of this slot.",code:["o-mailbox","o-offer"]},
   {id:"sb1",x:340,y:396,w:280,h:60,kind:"sobj",label:"SubscriberBlock · slot 1",sub:"join/leave epochs · options · used ring",
    html:"Slot 1's own block. Slot 0 never receives it and so can never write it, and slot 1 never receives slot 0's block."},
   {id:"mb1",x:340,y:470,w:280,h:48,kind:"mbox",label:"Mailbox · slot 1",sub:"one word: the latest offer"},
@@ -3416,7 +3416,7 @@ D.arch={id:"arch",w:1040,h:615,la:"mid",title:"One topic: who maps what",
   {id:"s0",x:750,y:232,w:260,h:80,kind:"sub",label:"Subscriber · slot 0",sub:"TopicClient + Subscriber\nreads samples in place",
    html:"Reads samples in place. It copies every descriptor once into private memory and checks it before use, numbers samples from the descriptor tags, and returns descriptors through its own used ring. A <code>Sample</code> is RAII: destroying it gives the buffer back.",issues:["ZC-06","ZC-08","ZC-11"],code:["s-take-raw","s-release"]},
   {id:"s1",x:750,y:400,w:260,h:80,kind:"bad",label:"Subscriber · slot 1",sub:"faulty: crashes, hangs,\nwrites garbage",
-   html:"What a faulty subscriber can still do: write garbage into <i>its own</i> block and mailbox, hold its whole grant forever, or crash. Each is contained:<ul class='tight'><li>the publisher detects garbage and cuts off only this channel;</li><li>holding its grant costs nobody a buffer (the isolation rule);</li><li>a crash is noticed through a pidfd, and its buffers come back.</li></ul>It cannot write the pool or any block it does not own (MMU), resize anything (seals), or make the publisher wait (no locks).",issues:["ZC-01","ZC-02","ZC-04","ZC-05"],code:["t-forged"]}],
+   html:"What a faulty subscriber can still do: write garbage into <i>its own</i> block and mailbox, hold its whole grant forever, or crash. Each is contained:<ul class='tight'><li>the publisher detects garbage and cuts off only this slot;</li><li>holding its grant costs nobody a buffer (the isolation rule);</li><li>a crash is noticed through a pidfd, and its buffers come back.</li></ul>It cannot write the pool or any block it does not own (MMU), resize anything (seals), or make the publisher wait (no locks).",issues:["ZC-01","ZC-02","ZC-04","ZC-05"],code:["t-forged"]}],
  arrows:[
   {from:"app",to:"pool",kind:"rw",label:"fills a loan",html:"Zero copy starts here: the application builds the sample in the buffer that subscribers will read."},
   {from:"pub",to:"pblk",kind:"rw",label:"descriptors",html:"Only the publisher writes descriptors and the avail ring, so a subscriber can never forge a delivery for another one.",code:["r-prepare"]},
@@ -3430,7 +3430,7 @@ D.arch={id:"arch",w:1040,h:615,la:"mid",title:"One topic: who maps what",
   {from:"s0",to:"mb0",kind:"rw",label:"takes offer",both:true,html:"Latest delivery: <code>take()</code> exchanges the mailbox word with 0 and adopts the descriptor it found.",code:["s-take-raw"]},
   {from:"s1",to:"pool",kind:"bad",label:"write: SIGSEGV",lt:.22,html:"A write into the pool faults in the writer. Test <code>posix_a_subscriber_process_reads_in_place_and_cannot_write_anything_shared</code>; the vandal in example <code>ipc_direct_pubsub</code>.",issues:["ZC-01"],code:["t-cannot-write"]},
   {from:"s1",to:"sb0",kind:"bad",label:"not mapped",html:"A subscriber never receives another subscriber's objects, so there is nothing of theirs it could write."},
-  {from:"s1",to:"sb1",kind:"rw",label:"garbage → faults",html:"Forged returns, impossible indices, or a mailbox value it was never given: the publisher detects them and cuts off this channel only, taking back what it held.",issues:["ZC-02"],code:["t-forged"]}]};
+  {from:"s1",to:"sb1",kind:"rw",label:"garbage → faults",html:"Forged returns, impossible indices, or a mailbox value it was never given: the publisher detects them and cuts off this slot only, taking back what it held.",issues:["ZC-02"],code:["t-forged"]}]};
 
 /* ============================ a typed sample ============================ */
 D.sample={id:"sample",w:960,h:330,la:"mid",title:"A PointCloud sample in its buffer",
@@ -3492,28 +3492,28 @@ const PROTO=[
    {from:1,to:1,label:"check version, layout fingerprint, type id, peer uid; pick a free slot",note:"Refusals are explicit (<code>Handshake</code>): layout or type mismatch, access denied, no free slot. The server never blocks on a client: handshakes are non-blocking and time-limited.",code:["t-handshake"]},
    {from:1,to:3,label:"create the pair's Mailbox; map the block read-only, check tag and seals",note:"Every object is checked before use: tag (magic, kind, version, fingerprint, size) and seals.",code:["o-check"]},
    {from:1,to:2,label:"attach(slot, block, mailbox) → epoch",note:"Only on a free slot. The epoch is one more than the last one of the slot, and survives publisher restarts.",code:["p-attach"]},
-   {from:2,to:3,label:"status[slot] = (epoch, kOpen)",note:"One 64-bit word per channel tells a subscriber everything about its channel's lifecycle."},
+   {from:2,to:3,label:"status[slot] = (epoch, kOpen)",note:"One 64-bit word per slot tells a subscriber everything about its slot's lifecycle."},
    {from:1,to:0,label:"Welcome{slot, epoch} + PublisherBlock, Pool (read-only), Mailbox (read-write)",note:"The client maps them; it checks tags and sizes before reading anything."},
    {from:0,to:3,label:"meet_publisher(): type id, integrity → zero copy allowed?",note:"A subscriber that needs more integrity than the publisher declares is limited to checked copies (the integrity gate).",code:["s-meet"]},
    {from:0,to:3,label:"own block: delivery, wakeups; join_epoch = epoch (release)",note:"The only way to join: quote the epoch you were given, in your own block.",code:["s-join"]},
-   {from:2,to:3,label:"loan()/collect(): admit if join_epoch == epoch and delivery is valid",note:"Anything else faults this channel only.",issues:["ZC-07"],code:["p-admit","p-membership-admit"]},
+   {from:2,to:3,label:"loan()/collect(): admit if join_epoch == epoch and delivery is valid",note:"Anything else faults this slot only.",issues:["ZC-07"],code:["p-admit","p-membership-admit"]},
    {from:2,to:3,label:"status[slot] = (epoch, kServing)",note:"From now on samples addressed to this slot are delivered."},
    {from:0,to:3,label:"refresh(): status == (epoch, kServing) → kServing",note:"One load. In-process, <code>LocalDomain</code> does steps 2–7 with function calls, the rest is identical.",code:["s-refresh"]}]},
  {tab:"2 · Queue delivery",id:"queue",title:"Queue delivery",intro:"every sample, in order, zero copy.",
   lanes:[L.app,L.pub,L.shm,L.sub],
   lead:"The hot path. Every arrow is a plain store or load except the release/acquire pair on the ring indices: no locks, no syscalls, no read-modify-write. Every value one side writes is copied once and checked by the other before use.",
   msgs:[
-   {from:0,to:1,label:"loan()",note:"Serves membership, and takes a channel's returns back in a batch once it holds <code>kReapBatch</code> (8) descriptors: one cache line of the used ring per look. A free buffer is guaranteed by the isolation rule.",code:["p-loan","p-tend"]},
+   {from:0,to:1,label:"loan()",note:"Serves membership, and takes a slot's returns back in a batch once it holds <code>kReapBatch</code> (8) descriptors: one cache line of the used ring per look. A free buffer is guaranteed by the isolation rule.",code:["p-loan","p-tend"]},
    {from:1,to:0,label:"Loan: move-only, generation-stamped buffer",note:"Returned to the pool when destroyed without being published."},
    {from:0,to:0,label:"write the sample into the buffer, in place",note:"Zero copy: this is the only time the sample's bytes are written."},
    {from:0,to:1,label:"publish(std::move(loan), size, to)",note:"Refused and counted (never executed) for an empty, stale or foreign loan, or a bad size.",issues:["ZC-14"],code:["p-publish"]},
    {from:1,to:1,label:"deliver(): grant left? else take returns back, else drop and count",note:"A subscriber holding its whole grant loses the newest samples and sees it (sample numbers, <code>dropped</code> counter). Nobody else is affected.",issues:["ZC-08"],code:["p-room","p-deliver"]},
    {from:1,to:2,label:"desc[d] = {offset, size, read, tag = gap}; avail ring, idx (release)",note:"The tag says how many samples this subscriber missed just before this one, so numbering costs no extra cache line.",code:["r-prepare"]},
-   {from:3,to:2,label:"take(): idx (acquire); at most what can be out; desc copied once",note:"A flooded index, an id out of range or handed out twice breaks this channel only, at once.",issues:["ZC-06"],code:["r-rx-take","r-rx-accept"]},
+   {from:3,to:2,label:"take(): idx (acquire); at most what can be out; desc copied once",note:"A flooded index, an id out of range or handed out twice breaks this slot only, at once.",issues:["ZC-06"],code:["r-rx-take","r-rx-accept"]},
    {from:3,to:3,label:"check the buffer it names; seq = previous + 1 + tag",note:"<code>Sample::seq()</code> and <code>skipped()</code> make every loss visible to the subscriber itself.",code:["s-take-raw"]},
    {from:3,to:3,label:"the application reads the sample in place",note:"Through <code>Sample::data()</code>; the Sample is move-only RAII."},
    {from:3,to:2,label:"Sample destroyed: used ring entry, idx (release), in its OWN block",note:"A double or foreign release never reaches the publisher: the subscriber's ring half refuses and counts it.",code:["r-give-back"]},
-   {from:1,to:2,label:"a later loan(): reap the batch, each entry checked against private state",note:"More returns than descriptors out, or an id not out: this channel is faulted and everything it held comes back.",issues:["ZC-02"],code:["r-reap","p-returns"]},
+   {from:1,to:2,label:"a later loan(): reap the batch, each entry checked against private state",note:"More returns than descriptors out, or an id not out: this slot is faulted and everything it held comes back.",issues:["ZC-02"],code:["r-reap","p-returns"]},
    {from:1,to:1,label:"the buffer is free again once its last holder returned it",note:"Holder masks are private: <code>check_invariants()</code> verifies that every buffer is exactly one of loaned, free or held."}]},
  {tab:"3 · Latest delivery",id:"latest",title:"Latest delivery",intro:"a slow subscriber always gets the newest sample.",
   lanes:[L.pub,L.mb,L.sub],
@@ -3529,7 +3529,7 @@ const PROTO=[
    {from:0,to:1,label:"offer #7",note:"Always the newest."},
    {from:2,to:1,label:"release #5; take() → (d7, 7): the newest, skipped = 1",note:"The subscriber sees exactly what it missed."},
    {from:2,to:1,kind:"bad",label:"a faulty subscriber writes a word it was never given",note:"It can only write its own pair's mailbox."},
-   {from:0,to:1,kind:"bad",label:"the next exchange returns a foreign value → fault(this channel)",note:"Only this channel is cut off; its buffers come back.",code:["t-mailbox"]}]},
+   {from:0,to:1,kind:"bad",label:"the next exchange returns a foreign value → fault(this slot)",note:"Only this slot is cut off; its buffers come back.",code:["t-mailbox"]}]},
  {tab:"4 · Leave and recovery",id:"leave",title:"Leaving, faults and proof of death",intro:"how a slot becomes free again, and why only then.",
   lanes:[L.sub,L.blk,L.pub,L.kern],
   lead:"The publisher takes buffers back <b>at once</b> from a subscriber that left or broke the protocol: only that subscriber can be hurt. From a subscriber that merely stopped responding it takes nothing without <b>proof of death</b>: taking buffers from a slow but live subscriber would change data under it.",
@@ -3537,14 +3537,14 @@ const PROTO=[
    {from:0,to:0,label:"leave(): deferred until every Sample is released",note:"So that no sample changes while it is still being read.",code:["s-leave"]},
    {from:0,to:1,label:"leave_epoch = epoch (release)",note:"In its own block."},
    {from:2,to:1,label:"loan()/collect(): leave_epoch == epoch → close(slot)",note:"",code:["p-close"]},
-   {from:2,to:2,label:"everything the channel held is back; status (epoch, kClosed)",note:"The slot is free for a successor, which will bring new objects.",issues:["ZC-13"]},
+   {from:2,to:2,label:"everything the slot held is back; status (epoch, kClosed)",note:"The slot is free for a successor, which will bring new objects.",issues:["ZC-13"]},
    {from:0,to:1,kind:"bad",label:"faulty: used idx beyond what is out, or an unknown id",note:"Or a mailbox value it was never given, or an invalid delivery option."},
-   {from:2,to:2,kind:"bad",label:"reap detects it → fault(slot): only this channel is cut off",note:"Its buffers come back immediately; every other channel carries on.",issues:["ZC-02"],code:["t-forged"]},
+   {from:2,to:2,kind:"bad",label:"reap detects it → fault(slot): only this slot is cut off",note:"Its buffers come back immediately; every other slot carries on.",issues:["ZC-02"],code:["t-forged"]},
    {from:0,to:0,label:"hangs holding its whole grant: nobody else notices",note:"The pool holds S·G + W buffers: with every subscriber holding its whole grant and the application all its loans, one buffer is still free."},
    {from:3,to:2,label:"the process exits: its pidfd becomes readable",note:"Taken from the socket with SO_PEERPIDFD: no pid-reuse race.",issues:["ZC-05"],code:["t-watch"]},
    {from:2,to:2,label:"reset(ProofOfDeath{slot, epoch}): close that incarnation",note:"A proof names the epoch: a proof for an older incarnation is ignored.",code:["p-reset","pr-proof"]},
    {from:0,to:1,label:"a zombie of an older epoch writes into its own, abandoned block",note:"It never touches its successor: new block, new mailbox, new epoch.",code:["t-stale"]},
-   {from:2,to:2,label:"in-process: a destroyed Subscriber is proof enough (LocalDomain)",note:"Its Samples were emptied first, so it can no longer touch the channel.",code:["l-serve"]}]},
+   {from:2,to:2,label:"in-process: a destroyed Subscriber is proof enough (LocalDomain)",note:"Its Samples were emptied first, so it can no longer touch the slot.",code:["l-serve"]}]},
  {tab:"5 · Wake-ups",id:"wake",title:"Sleeping until a sample arrives",intro:"without ever making the publisher wait.",
   lanes:[L.sub,L.wake,L.pub],
   lead:"A subscriber that joined with <code>Options::wakeups</code> may sleep in <code>wait_for()</code>. The publisher bumps a word in <i>its own</i> block and calls <code>futex_wake</code>, and only for subscribers that said they are about to sleep: polling subscribers cost it nothing. The two fences make it impossible that both miss each other.",
@@ -3559,10 +3559,10 @@ const PROTO=[
    {from:0,to:0,label:"wakes up, sleeping = 0, takes the sample",note:"Tested by <code>threads_a_sleeping_subscriber_is_woken_for_every_sample</code>."}]},
  {tab:"6 · Publisher stop and restart",id:"restart",title:"When the publisher stops",intro:"subscribers get what was delivered, then find out, even while polling or asleep.",
   lanes:[L.pub,L.pblk,L.sub,L.sock],
-  lead:"A subscriber checks a single status word whenever it finds nothing to take. The publisher therefore updates every channel word when it stops, after its header. A channel it was serving is marked <b>stopped</b>, not closed: the publisher takes nothing back, so the subscriber hands out what was already delivered first, and the last samples before a shutdown are never lost. A new publisher on the same objects bumps the incarnation, so stale subscribers can never mistake it for theirs.",
+  lead:"A subscriber checks a single status word whenever it finds nothing to take. The publisher therefore updates every slot's status word when it stops, after its header. A slot it was serving is marked <b>stopped</b>, not closed: the publisher takes nothing back, so the subscriber hands out what was already delivered first, and the last samples before a shutdown are never lost. A new publisher on the same objects bumps the incarnation, so stale subscribers can never mistake it for theirs.",
   msgs:[
    {from:0,to:1,label:"~Publisher: header.state = kClosed",note:"",code:["p-dtor"]},
-   {from:0,to:1,label:"serving channels: status = (epoch, kStopped), release; the others kClosed",note:"Released after the header and after every earlier publish: whoever sees the stopped channel also sees the samples posted before it."},
+   {from:0,to:1,label:"serving slots: status = (epoch, kStopped), release; the others kClosed",note:"Released after the header and after every earlier publish: whoever sees the stopped slot also sees the samples posted before it."},
    {from:0,to:2,label:"wake subscribers asleep in wait_for() (futex)",note:"So that they notice at once instead of at their timeout. Tested by <code>threads_a_waiting_subscriber_notices_its_publisher_stopping</code>."},
    {from:2,to:1,label:"refresh(): kStopped and samples still waiting → stays kServing",note:"take() hands them out in order; latest delivery still gets the offer waiting in its mailbox.",code:["s-refresh","t-drain"]},
    {from:2,to:2,label:"nothing left to take → kPublisherGone",note:"",issues:["ZC-10"]},
@@ -3574,28 +3574,28 @@ const PROTO=[
 const STATE_LEGEND=[[ACOL.norm,"a call of the owner of the record"],[ACOL.rw,"a call of the other side"],[ACOL.ctl,"recovery: a proof, a restart, a destroyed object"],[ACOL.bad,"fault, refusal, timeout"]];
 
 D.buf={id:"buf",w:1000,h:360,la:"mid",title:"A pool buffer: exactly one of three roles",
- intro:"Every buffer of the pool is, at every moment, <b>free</b>, <b>loaned</b> to the publisher's application, or <b>held</b> by one or more channels. The five records <code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code> and <code>generation_</code> only express this fact; <code>check_invariants()</code> verifies that exactly one of them claims each buffer. The values under each state are what the records hold for a buffer <i>b</i> in it.",
+ intro:"Every buffer of the pool is, at every moment, <b>free</b>, <b>loaned</b> to the publisher's application, or <b>held</b> by one or more slots. The five records <code>free_</code>, <code>in_free_</code>, <code>loaned_</code>, <code>holders_</code> and <code>generation_</code> only express this fact; <code>check_invariants()</code> verifies that exactly one of them claims each buffer. The values under each state are what the records hold for a buffer <i>b</i> in it.",
  blocks:[
   {id:"loaned",x:370,y:30,w:260,h:104,kind:"pub",label:"Loaned",sub:"loaned_[b] = 1 · generation_[b] = g\nin_free_[b] = 0 · holders_[b] = 0\ncounted by loans_out_",
    html:"The application writes the sample into the buffer through a move-only <code>Loan</code> that carries the generation <code>g</code>. At most <code>kWorking</code> buffers are in this state at once. With <code>kSealPublished</code>, the publisher's own mapping of the buffer is writable only while it is loaned.",code:["p-loan"]},
   {id:"free",x:40,y:218,w:260,h:104,kind:"priv",label:"Free",sub:"b is in free_ · in_free_[b] = 1\nloaned_[b] = 0 · holders_[b] = 0",
    html:"The buffer waits in the <code>free_</code> queue. <code>loan()</code> takes the one at the front, so a buffer that has just come back is lent last. In this state the three flags agree: in the queue, not loaned, no holder.",code:["b-ledger","c-indexring"]},
-  {id:"held",x:700,y:218,w:260,h:104,kind:"sub",label:"Held",sub:"holders_[b] ≠ 0, bit c = channel c\nloaned_[b] = 0 · in_free_[b] = 0\none descriptor in flight per holder",
-   html:"One or more channels read the sample. <code>holders_[b]</code> has one bit per channel, and each holder has a descriptor in flight (counted in that channel's <code>held</code>, at most <code>kGrant</code>). The application has no <code>Loan</code> for it any more.",code:["p-publish","p-returns"]}],
+  {id:"held",x:700,y:218,w:260,h:104,kind:"sub",label:"Held",sub:"holders_[b] ≠ 0, bit c = slot c\nloaned_[b] = 0 · in_free_[b] = 0\none descriptor in flight per holder",
+   html:"One or more slots read the sample. <code>holders_[b]</code> has one bit per slot, and each holder has a descriptor in flight (counted in that slot's <code>held</code>, at most <code>kGrant</code>). The application has no <code>Loan</code> for it any more.",code:["p-publish","p-returns"]}],
  arrows:[
   {from:"free",to:"loaned",kind:"norm",step:1,label:"loan()",bend:-35,la:"left",
    html:"<code>tend()</code> runs first (it takes returns back in batches and admits joins). <code>loan()</code> refuses with <code>kWorkingExceeded</code> when <code>kWorking</code> loans are out. Otherwise it pops the front of <code>free_</code>, clears <code>in_free_[b]</code>, sets <code>loaned_[b]</code>, increments <code>generation_[b]</code> and <code>loans_out_</code>.",code:["p-loan"]},
-  {from:"loaned",to:"held",kind:"norm",step:2,label:"publish() to one or more channels",bend:-35,la:"right",
-   html:"<code>publish()</code> checks the loan (owner, <code>loaned_[b]</code>, generation, 0 &lt; size ≤ <code>kBufferSize</code>) and clears <code>loaned_[b]</code>. Then <code>deliver()</code> posts a descriptor on every addressed, serving channel that has grant left. <code>holders_[b]</code> becomes the set of those channels. Test: <code>direct_misuse_is_refused_and_counted_never_executed</code>.",code:["p-publish","p-deliver"]},
+  {from:"loaned",to:"held",kind:"norm",step:2,label:"publish() to one or more slots",bend:-35,la:"right",
+   html:"<code>publish()</code> checks the loan (owner, <code>loaned_[b]</code>, generation, 0 &lt; size ≤ <code>kBufferSize</code>) and clears <code>loaned_[b]</code>. Then <code>deliver()</code> posts a descriptor on every addressed, serving slot that has grant left. <code>holders_[b]</code> becomes the set of those slots. Test: <code>direct_misuse_is_refused_and_counted_never_executed</code>.",code:["p-publish","p-deliver"]},
   {from:"held",to:"free",kind:"rw",step:3,label:"the last holder lets go",bend:-45,la:"mid",
-   html:"A holder lets go in one of three ways, and all of them end in <code>drop_holder()</code>: its return is <b>reaped</b> (<code>collect_returns</code>), its offer is <b>withdrawn</b> (latest delivery: superseded), or its channel is <b>closed</b> (leave, fault or proof of death: <code>close()</code> scans <code>holders_</code>). <code>holders_[b]</code> loses one bit each time. When the last bit clears, <code>push_free()</code> puts the buffer at the back of the queue.",code:["b-ledger","p-returns","p-withdraw","p-close"]},
+   html:"A holder lets go in one of three ways, and all of them end in <code>drop_holder()</code>: its return is <b>reaped</b> (<code>collect_returns</code>), its offer is <b>withdrawn</b> (latest delivery: superseded), or its slot is <b>closed</b> (leave, fault or proof of death: <code>close()</code> scans <code>holders_</code>). <code>holders_[b]</code> loses one bit each time. When the last bit clears, <code>push_free()</code> puts the buffer at the back of the queue.",code:["b-ledger","p-returns","p-withdraw","p-close"]},
   {from:"loaned",to:"free",kind:"ctl",label:"cancel() · ~Loan",bend:-30,la:"left",lt:.68,
    html:"A loan that is neither published nor cancelled goes back when it is destroyed. <code>return_loan(id, gen)</code> accepts it only while <code>loaned_[b]</code> is set and the generation matches, then pushes the buffer to the back of <code>free_</code>.",code:["b-ledger"]},
   {from:"loaned",to:"free",kind:"ctl",label:"publish(): no receiver",bend:-95,la:"right",lt:.4,
-   html:"No addressed channel is serving with grant left, or <code>to</code> was empty. <code>holders_[b]</code> stays 0, the buffer is freed at once and the result is <code>kNoReceivers</code>. This is not an error; it is what a publisher without subscribers sees."}]};
+   html:"No addressed slot is serving with grant left, or <code>to</code> was empty. <code>holders_[b]</code> stays 0, the buffer is freed at once and the result is <code>kNoReceivers</code>. This is not an error; it is what a publisher without subscribers sees."}]};
 
-D.desc={id:"desc",w:1000,h:380,la:"mid",title:"A descriptor in one channel's ring",
- intro:"The records of a <code>TxRing</code> are indexed by <b>descriptor id</b> <i>d</i>. A descriptor is a position in one channel's ring; the buffer it stands for is remembered in <code>cookie_[d]</code>. The publisher knows three states; whether the subscriber has <i>taken</i> a descriptor is something only the subscriber knows (<code>RxRing::held_</code>), so the fourth state is shown for completeness.",
+D.desc={id:"desc",w:1000,h:380,la:"mid",title:"A descriptor in one slot's ring",
+ intro:"The records of a <code>TxRing</code> are indexed by <b>descriptor id</b> <i>d</i>. A descriptor is a position in one slot's ring; the buffer it stands for is remembered in <code>cookie_[d]</code>. The publisher knows three states; whether the subscriber has <i>taken</i> a descriptor is something only the subscriber knows (<code>RxRing::held_</code>), so the fourth state is shown for completeness.",
  blocks:[
   {id:"free",x:10,y:140,w:170,h:104,kind:"priv",label:"Free",sub:"on the free_[] stack\nstate_[d] = kFree",
    html:"The id is on the ring's free stack. After <code>reset()</code> all N ids are free, with id 0 on top.",code:["b-txring"]},
@@ -3619,7 +3619,7 @@ D.desc={id:"desc",w:1000,h:380,la:"mid",title:"A descriptor in one channel's rin
   {from:"prep",to:"free",kind:"ctl",label:"revoke()",bend:-30,la:"mid",lt:.5,
    html:"Latest delivery: when a newer sample is published and the mailbox exchange returns the publisher's own offer, the subscriber never took it. <code>revoke()</code> returns the id to the stack at once and the caller drops the holder.",code:["p-withdraw"]}]};
 
-D.chan={id:"chan",w:1000,h:470,la:"mid",title:"The life of a channel (the publisher's view of one slot)",
+D.chan={id:"chan",w:1000,h:470,la:"mid",title:"The life of a slot (the publisher's view of one slot)",
  intro:"<code>ch_[c].phase</code> is the publisher's own truth; the shared <code>status</code> word, <code>(epoch &lt;&lt; 32) | phase</code>, is a copy for the subscriber. A slot can take a new incarnation in <code>kClosed</code> and in <code>kFaulted</code> (<code>slot_free()</code>); every <code>attach()</code> raises the epoch by one.",
  blocks:[
   {id:"closed",x:30,y:70,w:200,h:92,kind:"priv",label:"Closed",sub:"phase = kClosed\nsub = mailbox = null\nslot_free",
@@ -3631,29 +3631,29 @@ D.chan={id:"chan",w:1000,h:470,la:"mid",title:"The life of a channel (the publis
   {id:"faulted",x:400,y:250,w:200,h:92,kind:"bad",label:"Faulted",sub:"phase = kFaulted\nslot_free",
    html:"The subscriber broke the protocol. Everything it held was taken back at once, <code>stats.faults</code> was raised, and <code>(epoch, kFaulted)</code> was published, which the subscriber sees as <code>kRevoked</code>. The slot can be attached again.",code:["p-close","t-forged"]},
   {id:"stopped",x:770,y:250,w:200,h:92,kind:"tool",label:"Stopped",sub:"status = (epoch, kStopped)\nwritten by ~Publisher only",
-   html:"Only in the <i>shared</i> word: the destructor marks channels it was serving as stopped, not closed, because it takes nothing back. What it delivered stays valid; nothing new comes. The subscriber hands out the remaining samples first, then reports <code>kPublisherGone</code>. Channels that were not serving become <code>kClosed</code>.",code:["p-dtor","t-drain"]}],
+   html:"Only in the <i>shared</i> word: the destructor marks slots it was serving as stopped, not closed, because it takes nothing back. What it delivered stays valid; nothing new comes. The subscriber hands out the remaining samples first, then reports <code>kPublisherGone</code>. Slots that were not serving become <code>kClosed</code>.",code:["p-dtor","t-drain"]}],
  arrows:[
   {from:"closed",to:"open",kind:"norm",step:1,label:"attach()",
    html:"Only on a free slot with two valid objects (<code>Layout::check()</code>). Returns the epoch the subscriber must quote.",code:["p-attach"]},
   {from:"open",to:"serving",kind:"norm",step:2,label:"admit()",
    html:"<code>join_epoch == epoch</code> and <code>delivery</code> is queue or latest. A wake-up request is copied into <code>wakeups_</code>.",code:["p-admit","p-membership-admit"]},
   {from:"serving",to:"closed",kind:"ctl",label:"leave_epoch == epoch · reset(proof)",bend:95,la:"mid",lt:.5,
-   html:"Two ways: the subscriber announced its leave (<code>tend()</code> sees <code>leave_epoch == epoch</code>), or a rendezvous holds a <b>proof of death</b> for exactly this epoch (<code>reset()</code>; a proof for an older epoch is ignored). <code>close()</code> takes back everything the channel held, clears the bit in <code>serving_</code>, <code>open_</code> and <code>wakeups_</code>, and publishes <code>(epoch, kClosed)</code>.",code:["p-tend","p-reset","p-close"]},
+   html:"Two ways: the subscriber announced its leave (<code>tend()</code> sees <code>leave_epoch == epoch</code>), or a rendezvous holds a <b>proof of death</b> for exactly this epoch (<code>reset()</code>; a proof for an older epoch is ignored). <code>close()</code> takes back everything the slot held, clears the bit in <code>serving_</code>, <code>open_</code> and <code>wakeups_</code>, and publishes <code>(epoch, kClosed)</code>.",code:["p-tend","p-reset","p-close"]},
   {from:"open",to:"closed",kind:"ctl",label:"reset(proof) before it joined",bend:-45,la:"mid",lt:.5,
    html:"A subscriber that never joined can still be proven gone (a destroyed in-process <code>Subscriber</code>, a client process that exited during the handshake). <code>reset()</code> accepts the proof when the slot is not free and the epoch matches.",code:["p-reset"]},
   {from:"serving",to:"faulted",kind:"bad",label:"fault()",la:"right",
    html:"<code>collect_returns()</code> or <code>withdraw_offer()</code> found something no correct subscriber writes: more returns than descriptors out, an id that is not out, a mailbox value that was never offered. Test: <code>direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held</code>.",code:["p-returns","p-withdraw","t-forged"]},
   {from:"open",to:"faulted",kind:"bad",label:"invalid delivery option",bend:38,la:"left",
-   html:"<code>admit()</code> reads the requested delivery once; a value that is neither queue nor latest faults the channel before it ever served.",code:["p-admit","p-membership-admit"]},
+   html:"<code>admit()</code> reads the requested delivery once; a value that is neither queue nor latest faults the slot before it ever served.",code:["p-admit","p-membership-admit"]},
   {from:"faulted",to:"open",kind:"norm",label:"attach() again",bend:38,la:"right",
    html:"A faulted slot is free: the next incarnation gets a new block, a new mailbox and epoch + 1.",code:["p-attach"]},
   {from:"serving",to:"stopped",kind:"ctl",label:"~Publisher",la:"right",
-   html:"The destructor writes <code>header.state = kClosed</code>, then every channel word, with release semantics, so whoever sees the stopped channel also sees every sample posted before it. Sleeping subscribers are woken.",code:["p-dtor"]},
+   html:"The destructor writes <code>header.state = kClosed</code>, then every slot's status word, with release semantics, so whoever sees the stopped slot also sees every sample posted before it. Sleeping subscribers are woken.",code:["p-dtor"]},
   {from:"stopped",to:"closed",kind:"ctl",label:"a new Publisher is constructed",bend:-300,la:"mid",lt:.5,
    html:"The constructor of the next <code>Publisher</code> on the same objects reads each epoch from the status word, adds 1 to <code>header.incarnation</code> and stores <code>(epoch, kClosed)</code>. Epochs go on across publishers; subscribers of the old run see a different <code>incarnation</code> and report <code>kPublisherGone</code>.",code:["b-ctor","t-restart"]}]};
 
 D.sub={id:"sub",w:1040,h:500,la:"mid",title:"The states of a Subscriber",
- intro:"A subscriber starts in <code>kJoining</code>, or in <code>kRefused</code> when it cannot join at all. Of the seven states, only <code>kJoining</code> and <code>kServing</code> can change; <code>refresh()</code> returns the other five unchanged. <code>take()</code> calls <code>refresh()</code> whenever it finds nothing to take, so a quiet subscriber still notices a change within one load of the channel's status word.",
+ intro:"A subscriber starts in <code>kJoining</code>, or in <code>kRefused</code> when it cannot join at all. Of the seven states, only <code>kJoining</code> and <code>kServing</code> can change; <code>refresh()</code> returns the other five unchanged. <code>take()</code> calls <code>refresh()</code> whenever it finds nothing to take, so a quiet subscriber still notices a change within one load of the slot's status word.",
  blocks:[
   {id:"refused",x:30,y:36,w:210,h:84,kind:"bad",label:"kRefused",sub:"final · refusal() says why",
    html:"The subscriber cannot join: <code>kSlotBusy</code> (another <code>Subscriber</code> object holds the slot asked for; asked for any slot, every slot is held), <code>kBadObjects</code> (a mapping is missing or fails <code>Layout::check()</code>) or <code>kTypeMismatch</code> (the publisher publishes another type). Nothing was attached; destroying it sends no leave.",code:["b-state-enum","s-meet"]},
@@ -3662,9 +3662,9 @@ D.sub={id:"sub",w:1040,h:500,la:"mid",title:"The states of a Subscriber",
   {id:"serving",x:400,y:200,w:220,h:100,kind:"rdv",label:"kServing",sub:"status == (epoch_, kServing)\nsamples flow",
    html:"One acquire load of the status word is all <code>refresh()</code> costs while all is well. <code>take()</code> and <code>wait_for()</code> work only in this state. A publisher that stopped while serving keeps the subscriber here until what it delivered is taken.",code:["s-refresh","s-take-raw"]},
   {id:"revoked",x:810,y:36,w:210,h:84,kind:"bad",label:"kRevoked",sub:"final",
-   html:"The publisher is still ready, but the channel word is no longer <code>(epoch, kServing)</code> and not <code>kOpen</code>: the publisher closed this incarnation or cut it off for breaking the protocol. Test: <code>direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held</code>.",code:["s-refresh"]},
+   html:"The publisher is still ready, but the slot's status word is no longer <code>(epoch, kServing)</code> and not <code>kOpen</code>: the publisher closed this incarnation or cut it off for breaking the protocol. Test: <code>direct_a_forged_return_cuts_off_only_the_offender_and_frees_what_it_held</code>.",code:["s-refresh"]},
   {id:"gone",x:810,y:200,w:210,h:100,kind:"tool",label:"kPublisherGone",sub:"final · the publisher stopped\nor restarted",
-   html:"The header is not <code>kReady</code>, or <code>header.incarnation</code> differs from the one this subscriber met. A subscriber served by a publisher that stopped first hands out everything that was delivered (the channel is <code>kStopped</code>) and only then reports this. Tests: <code>direct_a_publisher_restart_is_noticed_by_its_subscribers</code>, <code>direct_samples_published_before_the_publisher_stops_are_still_taken</code>.",code:["s-refresh","t-drain","t-restart"]},
+   html:"The header is not <code>kReady</code>, or <code>header.incarnation</code> differs from the one this subscriber met. A subscriber served by a publisher that stopped first hands out everything that was delivered (the slot is <code>kStopped</code>) and only then reports this. Tests: <code>direct_a_publisher_restart_is_noticed_by_its_subscribers</code>, <code>direct_samples_published_before_the_publisher_stops_are_still_taken</code>.",code:["s-refresh","t-drain","t-restart"]},
   {id:"broken",x:400,y:380,w:220,h:84,kind:"bad",label:"kBroken",sub:"final · RxRing::broken_",
    html:"The publisher posted something impossible: more descriptors than it can have out, an id out of range or handed out twice. <code>found_nothing()</code> sets the state. The subscriber stops taking; the publisher is the arbiter and will see its own fault.",code:["r-rx-take","r-rx-accept","s-take-raw"]},
   {id:"left",x:30,y:380,w:210,h:84,kind:"priv",label:"kLeft",sub:"final · leave_epoch = epoch",
@@ -3675,15 +3675,15 @@ D.sub={id:"sub",w:1040,h:500,la:"mid",title:"The states of a Subscriber",
   {from:"joining",to:"refused",kind:"bad",label:"cannot join",la:"left",
    html:"The constructor, or <code>meet_publisher()</code> on a type mismatch, ends here. See <code>kRefused</code>.",code:["s-meet"]},
   {from:"serving",to:"revoked",kind:"bad",label:"closed or cut off by the publisher",bend:-35,la:"mid",lt:.5,
-   html:"The publisher is the same run and still ready, but the status word of this channel changed to <code>kClosed</code> or <code>kFaulted</code> for this epoch (or to another epoch).",code:["s-refresh"]},
+   html:"The publisher is the same run and still ready, but the status word of this slot changed to <code>kClosed</code> or <code>kFaulted</code> for this epoch (or to another epoch).",code:["s-refresh"]},
   {from:"serving",to:"gone",kind:"ctl",label:"publisher stopped or restarted",
-   html:"Header not <code>kReady</code>, or another <code>incarnation</code>. If the channel was <code>kStopped</code> and samples are still waiting, <code>refresh()</code> stays <code>kServing</code> until they are taken.",code:["s-refresh"]},
+   html:"Header not <code>kReady</code>, or another <code>incarnation</code>. If the slot was <code>kStopped</code> and samples are still waiting, <code>refresh()</code> stays <code>kServing</code> until they are taken.",code:["s-refresh"]},
   {from:"joining",to:"gone",kind:"ctl",label:"publisher stopped before serving",bend:-120,la:"mid",lt:.5,
    html:"The same check applies to a subscriber that never became serving."},
   {from:"serving",to:"broken",kind:"bad",label:"ring_.broken()",la:"right",
    html:"Set by <code>RxRing::fail()</code>; <code>take_raw()</code> reports it through <code>found_nothing()</code>.",code:["s-take-raw"]},
   {from:"serving",to:"left",kind:"norm",label:"leave() · ~Subscriber",bend:40,la:"mid",lt:.5,
-   html:"Every live <code>Sample</code> is released (or detached by the destructor), then <code>announce_leave()</code> stores <code>leave_epoch = epoch_</code> and the state becomes <code>kLeft</code>. The publisher closes the channel on its next <code>tend()</code>.",code:["s-leave"]},
+   html:"Every live <code>Sample</code> is released (or detached by the destructor), then <code>announce_leave()</code> stores <code>leave_epoch = epoch_</code> and the state becomes <code>kLeft</code>. The publisher closes the slot on its next <code>tend()</code>.",code:["s-leave"]},
   {from:"joining",to:"left",kind:"norm",label:"leave() · ~Subscriber",la:"left",
    html:"Also possible before serving: if the epoch is known it is stored in <code>leave_epoch</code>; otherwise nothing is announced."}]};
 
@@ -3701,7 +3701,7 @@ D.srv={id:"srv",w:1040,h:420,la:"mid",title:"TopicServer: the life of one connec
   {id:"timeout",x:290,y:310,w:200,h:84,kind:"bad",label:"Timed out",sub:"erased from waiting_\nsocket closed",
    html:"<code>Clock::now() − since &gt; handshake_timeout</code> (1 s by default): the client connected and then said nothing. Its connection is dropped without an answer.",code:["t-records"]},
   {id:"ended",x:850,y:150,w:170,h:96,kind:"priv",label:"Ended",sub:"cl = Client{}\nmappings, pidfd, socket closed",
-   html:"The record is reset: the socket is closed (the client's <code>publisher_alive()</code> turns false), both mappings are unmapped and the pidfd is closed. By now the publisher has already closed the channel, so no raw pointer into those mappings is left.",code:["t-watch"]}],
+   html:"The record is reset: the socket is closed (the client's <code>publisher_alive()</code> turns false), both mappings are unmapped and the pidfd is closed. By now the publisher has already closed the slot, so no raw pointer into those mappings is left.",code:["t-watch"]}],
  arrows:[
   {from:"listen",to:"wait",kind:"norm",step:1,label:"accept_new()",
    html:"<code>accept4(..., SOCK_NONBLOCK | SOCK_CLOEXEC)</code> in a loop until nothing is pending; each connection is appended to <code>waiting_</code>. The vector is not bounded: see the limits.",code:["t-records"]},
@@ -3712,9 +3712,9 @@ D.srv={id:"srv",w:1040,h:420,la:"mid",title:"TopicServer: the life of one connec
   {from:"wait",to:"timeout",kind:"bad",label:"timeout",la:"right",
    html:"Checked in <code>serve()</code> for every entry that <code>welcome()</code> did not finish.",code:["t-records"]},
   {from:"active",to:"ended",kind:"norm",label:"slot closed",bend:30,la:"mid",lt:.5,
-   html:"<code>pub.slot_free(c)</code> or <code>pub.epoch(c) != cl.epoch</code>: the subscriber left or was cut off and the publisher already closed the channel. The server hangs up.",code:["t-watch"]},
+   html:"<code>pub.slot_free(c)</code> or <code>pub.epoch(c) != cl.epoch</code>: the subscriber left or was cut off and the publisher already closed the slot. The server hangs up.",code:["t-watch"]},
   {from:"active",to:"ended",kind:"ctl",label:"pidfd readable",bend:-40,la:"right",lt:.65,
-   html:"The pidfd becomes readable when the process has exited: <code>ProofOfDeath::from_pidfd</code> yields a proof for this slot and epoch, <code>pub.reset()</code> closes the channel and takes back what it held, then the record is reset. Test: <code>posix_a_killed_subscriber_process_is_reset_by_a_verified_proof</code>.",code:["t-watch","pr-proof"]}]};
+   html:"The pidfd becomes readable when the process has exited: <code>ProofOfDeath::from_pidfd</code> yields a proof for this slot and epoch, <code>pub.reset()</code> closes the slot and takes back what it held, then the record is reset. Test: <code>posix_a_killed_subscriber_process_is_reset_by_a_verified_proof</code>.",code:["t-watch","pr-proof"]}]};
 
 /* ============================ boot ============================ */
 document.addEventListener("DOMContentLoaded",()=>{

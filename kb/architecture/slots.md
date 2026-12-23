@@ -5,11 +5,12 @@ tags: [architecture, slots, decision]
 ---
 # Slots
 
-> **In one line:** a slot is the index of a subscriber's channel in the publisher's block. The library needs it;
-> the application usually does not, because both rendezvous give the lowest free slot unless one is pinned.
+> **In one line:** a slot is a subscriber's place in a topic. Its index selects the subscriber's part of the
+> publisher's block and its bit in every mask. The library needs it; the application usually does not, because
+> both rendezvous give the lowest free slot unless one is pinned.
 
 ## What uses the slot
-- **The `Subscriber` object reads its part of the publisher's block, `channel[slot]`:**
+- **The `Subscriber` object reads its part of the publisher's block, `slots[slot]`:**
   - the descriptors and the avail ring, for both deliveries (latest delivery's mailbox holds only a descriptor
     index);
   - the status word;
@@ -43,7 +44,7 @@ With any-slot subscribers, a publisher process cannot learn who got which slot: 
 - **Generate the slot table.** A service description declares the consumers, and the generator assigns their slots.
   Collisions then fail the build instead of the run.
 
-A separate shared-memory object per channel would make the index unnecessary. It would cost up to 32 more objects
+A separate shared-memory object per slot would make the index unnecessary. It would cost up to 32 more objects
 per topic and would hide little, because every subscriber maps the whole pool anyway.
 
 ## Evidence

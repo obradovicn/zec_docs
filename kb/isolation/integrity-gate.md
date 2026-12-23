@@ -24,6 +24,16 @@ tags: [isolation, integrity, sealing]
 - Gap: the results of `mprotect` are not checked yet. If the kernel refused one (for example at the limit on memory
   mappings), a published buffer would stay writable, or a loaned one read-only.
 
+## Reading in place from a lower integrity
+- Possible only with `zero_copy_integrity` at or below the publisher's level. The IDL draft allows it per
+  connection (`snapshot = false`) and then requires the topic's transport to seal
+  ([IDL options](../typed/idl-options.md)).
+- The seal makes a write after `publish()` fault in the publisher. It does not stop a buffer that corrupted
+  bookkeeping lends again while a reader still reads it; a generation per buffer, checked by the reader after use,
+  would detect that.
+- The reader's code must read each count and each value once.
+- ASan detects neither case: the pool is valid memory, and ASan runs only in tests.
+
 ## Evidence
 - [`communication/subscriber.hpp`](https://github.com/obradovicn/zc/blob/master/include/zc/direct/communication/subscriber.hpp)
   (`take`, `take_copy`),
@@ -37,3 +47,4 @@ tags: [isolation, integrity, sealing]
 - child_of → [Freedom from interference](README.md)
 - related → [Variable size](../typed/variable-size.md)
 - related → [Misuse and loans](../protocols/misuse-and-loans.md)
+- related → [IDL options](../typed/idl-options.md)

@@ -23,9 +23,9 @@ tags: [index, backlog]
 3. **`mprotect` results are not checked** in sealed publishing. → [integrity gate](isolation/integrity-gate.md)
 4. **A forged return of the current latest offer goes undetected.** A subscriber can put the offered descriptor on
    its used ring without swapping the mailbox word; the publisher then forgets the offer. Only the forger is harmed.
-   Hardening: on such a return, check that the word no longer holds the offer, else fault the channel.
+   Hardening: on such a return, check that the word no longer holds the offer, else fault the slot.
    → [latest delivery](protocols/latest-delivery.md)
-5. **A publisher killed without its destructor leaves its channels serving.** Subscribers learn of it only from
+5. **A publisher killed without its destructor leaves its slots serving.** Subscribers learn of it only from
    `TopicClient::publisher_alive()`, and one asleep in `wait_for()` wakes at its timeout. Idea: the client watches the
    publisher's pidfd. → [publisher stop](protocols/publisher-stop.md)
 6. **`BufferLedger::is_lent()` has no `id < kPool` range check.** It is defensive only: the id comes from a loan
@@ -36,7 +36,7 @@ tags: [index, backlog]
 8. `LocalDomain::subscribe(kAnySlot)` is refused as out of range; leave the slot out instead. → [slots](architecture/slots.md)
 9. Report who holds which slot (credentials per slot, on join and leave), so that a publisher process can address
    subscriber processes without pinned slots. → [slots](architecture/slots.md)
-10. A per-channel grant. It would allow a cheap grant-1 queue mode for event-driven subscribers without limiting the
+10. A per-slot grant. It would allow a cheap grant-1 queue mode for event-driven subscribers without limiting the
     topic's other subscribers. → [latest alternatives](protocols/latest-alternatives.md)
 11. Optional: a latest delivery without a word written by both sides (Simpson's four-slot mechanism).
     → [latest alternatives](protocols/latest-alternatives.md)

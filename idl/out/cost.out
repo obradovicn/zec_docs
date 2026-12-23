@@ -1,5 +1,4 @@
 cache lines loaded per 1024 points of PointCloud.columns.points, and the share of their bytes used
-  profile         reads                                         columns (chosen)   chunks of 16   packed (AoS)
+  subscriber      reads                                         columns (chosen)   chunks of 16   packed (AoS)
   ground_input    position.z, valid                                  66 (100%)      128 ( 52%)      256 ( 31%)
-  health_writer   ring, valid                                        18 (100%)       64 ( 28%)      256 ( 12%)
   tracker_input   position, intensity, valid                        226 (100%)      256 ( 88%)      256 ( 94%)
