@@ -23,9 +23,14 @@ which <code>wake_protocol.hpp</code> uses; the warning is expected.</p>
 <li><code>zc_tests</code>: the unit, thread and process tests under <code>tests/direct/</code>, one directory per unit
 of the library. Every guarantee on this page links to the tests that check it.</li>
 <li><code>zc_overcommit_refused</code>: a Config whose pool is below the isolation minimum must not compile.</li>
-<li><code>zidl_generated_header_is_current</code>, <code>zidl_tests</code>: the IDL generator.</li>
-<li><code>mvp_*</code> and the three examples: every program of this page runs and checks its own result.</li>
+<li><code>zidl_tests</code>: zidl's own tests (<code>tools/zidl/test_zidl.lua</code>): numbers, generated code, the
+impact of changes, and a catalogue of mistakes that zidl must name at their line.</li>
+<li><code>zc_idl_tests</code>: the IDL layer with the code zidl generates from <code>tests/idl/spec</code>.</li>
+<li><code>mvp_*</code>, the two examples and <code>idl_two_apps</code>, which runs the IDL's two example programs: every
+program of this page runs and checks its own result.</li>
 </ul>
+<p>The IDL's tests and programs need Lua 5.4 for zidl: CMake finds it, or downloads and builds it (see the section on
+the IDL). Without Lua they are skipped, and the library's own tests run as before.</p>
 
 <h3>Benchmarks</h3>
 <pre class="code plain">cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release -DZC_BUILD_BENCH=ON &amp;&amp; cmake --build build-bench -j
@@ -34,11 +39,12 @@ CPU_A=9 CPU_B=10 REPS=5 bench/run_pingpong_vs_iceoryx2.sh   # builds iceoryx2 fr
 the cores up first.</p>
 
 <h3>This page</h3>
-<p>This page, the design internals and the IDL draft are generated in the documentation repository, zec_docs; do not
+<p>This page, the design internals and the IDL page are generated in the documentation repository, zec_docs; do not
 edit <code>index.html</code>, <code>zc_direct.html</code> or <code>idl.html</code>. Change the sources, or the texts in
 <code>guide/</code>, <code>src/</code> and <code>idl/</code>, and run in zec_docs:</p>
 <pre class="code plain">python3 src/gen.py              # writes zc_direct.html, the design internals
-python3 idl/gen.py              # writes idl.html, the IDL draft
+idl/run.sh                      # runs zidl on zec_direct's examples/idl: reports, generated code
+python3 idl/gen.py              # writes idl.html, the IDL from model to deployment
 python3 guide/gen.py            # writes index.html; its file table counts the lines of the other two
 python3 src/gen.py --check      # exit 1 when zc_direct.html is stale
 python3 idl/gen.py --check      # exit 1 when idl.html is stale
@@ -51,8 +57,9 @@ that source links point to, from <code>guide/site.json</code>:</p>
   "docs_repository": "https://github.com/OWNER/zec_docs", "docs_ref": "main" }</pre>
 <p><code>source</code> is the checkout, relative to <code>site.json</code>; <code>--source</code> or
 <code>ZEC_DIRECT_ROOT</code> override it, and without any of them the generators look for <code>zec_direct</code> next to
-zec_docs. With an empty <code>repository</code>, links point into the local checkout. The IDL draft quotes files of
-zec_docs itself, which <code>docs_repository</code> names; its numbers come from a prototype that
-<code>idl/prototype/run.sh</code> runs, and which needs Lua 5.4. The design internals (protocols, bookkeeping,
+zec_docs. With an empty <code>repository</code>, links point into the local checkout. The IDL page quotes the spec tree and
+the programs of zec_direct's <code>examples/idl</code>, and what zidl reports and generates from them:
+<code>idl/run.sh</code> runs zec_direct's <code>tools/zidl</code>, which needs Lua 5.4, and writes its output to
+<code>idl/out/</code>. The design internals (protocols, bookkeeping,
 performance experiments) are documented in <a href="zc_direct.html">zc_direct.html</a>.</p>
 </section>

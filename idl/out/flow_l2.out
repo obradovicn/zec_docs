@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 /lidar_front/points in l2: who writes and who reads each field
   blocked                health_writer  record_points
   frame                  scan_writer    record_points
@@ -9,4 +10,17 @@
   points[].valid         scan_writer    health_writer, ground_input, tracker_input, record_points
   quality                health_writer  tracker_input, record_points
   stamp                  scan_writer    ground_input, tracker_input, record_points
+=======
+lidar_driver/front/points in l2: lidar_driver (QM) writes every field through scan_writer; who reads each field, at which integrity
+  blocked                record_points (QM)
+  frame                  record_points (QM)
+  points[].intensity     tracker_input (QM), record_points (QM)
+  points[].position.x    tracker_input (QM), record_points (QM)
+  points[].position.y    tracker_input (QM), record_points (QM)
+  points[].position.z    ground_input (B, snapshots), tracker_input (QM), record_points (QM)
+  points[].ring          record_points (QM)
+  points[].valid         ground_input (B, snapshots), tracker_input (QM), record_points (QM)
+  quality                tracker_input (QM), record_points (QM)
+  stamp                  ground_input (B, snapshots), tracker_input (QM), record_points (QM)
+>>>>>>> Stashed changes
   read by the algorithms (not the recorder): points, quality, stamp; the representation's hot group: stamp, points, quality

@@ -83,33 +83,21 @@
 </ul>
 </section>
 
-<section id="typed">
-<h2>7 · Typed samples: blocks, arena, views, integrity</h2>
-<p>The typed layer turns a raw buffer into a sample of type <code>T</code>, with variable parts behind it. Click the blocks.</p>
-<div class="diagram" id="d-sample"></div>
-<h3>Typed publisher and subscriber</h3>
-<p>From <code>examples/typed_pubsub.cpp</code>, with types generated from <code>idl/demo.zidl</code>.</p>
-<div class="snip" data-ref="e-typed-cloud"></div>
-<p>A topic is a struct, generated from IDL or written by hand, holding the type, name, type id and configuration. <code>TypedTopic&lt;Topic&gt;</code> checks once that the type is trivially copyable and standard layout, that it fits the buffer, and that the name follows the rules.</p>
-<div class="snip" data-ref="ty-topic"></div>
-<h3 id="arena">The arena allocator</h3>
-<p>The arena is a bump allocator over the loaned buffer. <code>allocate(field, count)</code> aligns, checks that the part fits, and sets the field's offset and count; <code>assign()</code> copies in a range or a string. Nothing is ever freed: the whole arena goes with the sample, and <code>publish()</code> sends exactly <code>used()</code> bytes. When a part does not fit, <code>allocate()</code> returns nullptr and leaves the field untouched (<code>typed_the_arena_refuses_what_does_not_fit</code>).</p>
-<div class="two"><div class="snip" data-ref="a-seq"></div><div class="snip" data-ref="a-arena"></div></div>
-<h3 id="views">Checked views</h3>
-<p>A reader reaches variable parts only through <code>SampleView::view(field, max)</code>. It reads the field once and checks offset, count, alignment and the IDL bound against the sample's size. A sample from a faulty publisher can be wrong, but it can never make the reader read outside the sample, even if the publisher changes the field afterwards (<code>typed_a_view_never_leaves_the_sample_even_if_the_field_changes_later</code>). <code>TypedSubscriber::take()</code> runs the generated <code>validate()</code> first, and gives back and counts whatever fails (<code>typed_malformed_samples_are_rejected_before_anyone_reads_them</code>).</p>
-<div class="snip" data-ref="a-view"></div>
-<h3 id="integrity">The integrity gate</h3>
+<section id="integrity">
+<h2>7 · Integrity and topic names</h2>
+<h3 id="gate">The integrity gate</h3>
 <p>Zero copy means trusting the publisher not to change a sample while it is read: checking a shared buffer proves nothing about the next read. So a publisher declares the integrity level its process is developed to (<code>kIntegrity</code>, stored in its block), and a subscriber states what it needs in order to read in place (<code>Options::zero_copy_integrity</code>).</p>
 <table>
-<tr><th>Publisher declares</th><th>Example</th><th><code>take()</code></th><th><code>take_copy()</code> / <code>take_snapshot()</code></th></tr>
+<tr><th>Publisher declares</th><th>Example</th><th><code>take()</code></th><th><code>take_copy()</code></th></tr>
 <tr><td>at least what the subscriber needs</td><td>a B subscriber, a B publisher</td><td class="good">allowed: zero copy</td><td class="good">allowed</td></tr>
 <tr><td>less than the subscriber needs</td><td>a D subscriber, a B publisher</td><td class="bad">refused, counted as misuse</td><td class="good">allowed: the copy is checked, and the publisher can no longer change it</td></tr>
 </table>
-<p>Tests: <code>typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots</code>; section 3 of <code>examples/typed_pubsub.cpp</code>.</p>
-<div class="snip" data-ref="ty-snapshot"></div>
+<p>The subscriber compares the two levels once, when it meets the publisher. If the publisher declares less, <code>take()</code> refuses, and <code>take_copy()</code> copies the sample into private memory and gives the buffer back at once. Above the library, zidl states <code>zero_copy_integrity</code> for each subscriber from the deployment (<a href="#idl">section 8</a>). Tests: <code>idl_plain_c_reads_in_place_and_as_snapshot</code>, in which a D subscriber of a B publisher reads checked copies; the example <a href="{{HREF:examples/mvp/mixed_integrity.cpp}}"><code>mvp_mixed_integrity</code></a>.</p>
+<div class="two"><div class="snip" data-ref="s-meet"></div><div class="snip" data-ref="s-take s-take-copy"></div></div>
 <h3 id="sealing">Sealed publishing</h3>
 <p>With <code>kSealPublished</code>, the publisher's own mapping of a buffer is <code>mprotect</code>ed read-only while the buffer is published, and becomes writable only when it is loaned out again. A publisher bug that writes into a published sample then faults in the publisher instead of changing data under its readers (<code>posix_sealed_publishing_makes_a_published_buffer_read_only_for_the_publisher</code>). Buffers are page-sized in this mode.</p>
 <div class="snip" data-ref="x-seal"></div>
+<<<<<<< Updated upstream
 </section>
 
 <section id="idl">
@@ -150,6 +138,8 @@
 </ul>
 <div class="two"><div class="snip" data-ref="i-gen-struct"></div><div class="snip" data-ref="i-gen-validate i-gen-topic"></div></div>
 <p>Command line: <code>python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp</code>. With <code>--check</code> it writes nothing and fails when the output is not current. CMake runs that check (<code>zidl_generated_header_is_current</code>) and the generator's unit tests (<code>zidl_tests</code>).</p>
+=======
+>>>>>>> Stashed changes
 <h3 id="naming">Topic names</h3>
 <table>
 <tr><th>Rule</th><th>Violated by</th></tr>
@@ -160,6 +150,35 @@
 <tr><td>at most 95 characters in total</td><td></td></tr>
 <tr><td><code>/zc/…</code> is reserved for the library</td><td><code>/zc/internal</code></td></tr>
 </table>
-<p>Names are checked at compile time for typed topics (a <code>static_assert</code> in <code>TypedTopic</code>), at generation time by zidl, and at run time by <code>TopicServer</code>/<code>TopicClient</code> (<code>kBadName</code>). The name also determines the operating-system names: the abstract socket <code>"\0zc" + name</code>, and the memfds <code>"zc" + name</code> followed by <code>#block</code>, <code>#pool</code>, <code>#sub</code> or <code>#mailbox&lt;slot&gt;</code>. That makes every object identifiable in <code>/proc/&lt;pid&gt;/maps</code>.</p>
+<p>Names are checked by zidl, when it checks a deployment, and at run time by <code>TopicServer</code>/<code>TopicClient</code> (<code>kBadName</code>). <code>check_topic_name()</code> is <code>constexpr</code>, so a program can check its names at compile time too. The name also determines the operating-system names: the abstract socket <code>"\0zc" + name</code>, and the memfds <code>"zc" + name</code> followed by <code>#block</code>, <code>#pool</code>, <code>#sub</code> or <code>#mailbox&lt;slot&gt;</code>. That makes every object identifiable in <code>/proc/&lt;pid&gt;/maps</code>.</p>
 <div class="snip" data-ref="n-check"></div>
+</section>
+
+<section id="idl">
+<h2>8 · Above the library: the IDL layer</h2>
+<p><code>zc::idl</code> (<a href="{{HREF:include/zc/idl}}"><code>include/zc/idl/</code></a>) is a layer above the library. It uses only the public API of <code>zc::direct</code>, as any application does. The library has no code for it. A <code>Writer</code> publishes one channel through a <code>TopicServer</code> and its <code>Publisher</code>. A <code>Reader</code> subscribes to one channel through a <code>TopicClient</code> and its <code>Subscriber</code>. zidl, the IDL compiler, generates a <code>Writer</code> or a <code>Reader</code> for each end of an application. This section shows how the layer uses the library. <a href="idl.html">idl.html</a> describes the IDL, and the <a href="index.html#idl">guide</a> documents its API.</p>
+<div class="two"><div class="snip" data-ref="idl-writer"></div><div class="snip" data-ref="idl-reader"></div></div>
+<h3>What the layer adds</h3>
+<table>
+<tr><th>Feature</th><th>How the layer does it with the API of the library</th><th>Tests</th></tr>
+<tr><td>Slot table by uid</td><td>The <code>Writer</code> gives its <code>TopicServer</code> an <code>allow</code> callback. The callback admits only the uids in the slot table of the channel. The generated <code>Reader</code> asks for the slot of its uid (<code>kSlot</code>).</td><td><code>idl_slot_table_refuses_other_uids</code></td></tr>
+<tr><td>History</td><td>The <code>Writer</code> keeps copies of the last N samples in its own memory. A new epoch on a slot means a new subscriber. The <code>Writer</code> then publishes the copies again, only to the slots with a new subscriber, with <code>publish(loan, size, to)</code>. For this, zidl gives <code>kWorking</code> one loan more. A loan can admit a subscriber that joined meanwhile, so the <code>Writer</code> repeats the round until no slot is new: no subscriber gets a sample before the history. The copies are private, so the pool does not grow by N.</td><td><code>idl_history_reaches_a_late_subscriber</code>, <code>idl_history_comes_first_for_a_subscriber_admitted_while_it_is_given</code></td></tr>
+<tr><td>CRC-32C</td><td>The <code>Writer</code> writes the CRC into the 4 bytes after the sample. A <code>Reader</code> that checks the CRC compares it before the application sees the sample.</td><td><code>idl_checks_reject_what_breaks_the_model</code>, <code>idl_crc32c_and_views_keep_their_bounds</code></td></tr>
+<tr><td>In place, snapshot, partial snapshot</td><td>In place: <code>take()</code>. Snapshot: <code>take_copy()</code>, which copies the whole sample. Partial snapshot: <code>take()</code>, then a copy of the header and of the columns that the subscriber reads; the buffer goes back before the checks. A partial snapshot copies through <code>take()</code>, so it states the level of the publisher as its <code>zero_copy_integrity</code>. A subscriber above the level of its publisher takes snapshots; it reads in place only from a sealed channel.</td><td><code>idl_plain_c_reads_in_place_and_as_snapshot</code>, <code>idl_columns_read_in_place_and_as_partial_snapshot</code></td></tr>
+<tr><td>Checks</td><td>A <code>Reader</code> checks each sample before the application sees it. It always checks the size and the structure: counts within their capacity, bools 0 or 1, map keys in ascending order. If the subscriber asks for them, it also checks the CRC, the age, and the ranges and enum codes of the fields it reads. It gives back a sample that fails, and counts it in <code>rejected()</code>.</td><td><code>idl_checks_reject_what_breaks_the_model</code></td></tr>
+<tr><td>Hold</td><td>A <code>Reader</code> takes nothing while it holds <code>hold</code> samples, in place or as snapshots. zidl sizes the grant from <code>hold</code>.</td><td><code>idl_hold_limits_what_a_subscriber_keeps</code></td></tr>
+</table>
+<div class="two"><div class="snip" data-ref="idl-allow idl-history"></div><div class="snip" data-ref="idl-take idl-judge"></div></div>
+<h3 id="counts">Counts are read once</h3>
+<p>A sample holds counts that a faulty publisher can write at any time. Each view reads a count once, with <code>load_once</code>, and bounds it by its capacity. A loop over a list or a column therefore cannot run past its end. A partial snapshot copies as many elements as the copied header counts, and the checks then run on the copy.</p>
+<div class="two"><div class="snip" data-ref="idl-list-view"></div><div class="snip" data-ref="idl-copy-read"></div></div>
+<h3>zidl and the generated code</h3>
+<p>zidl (<a href="{{HREF:tools/zidl}}"><code>tools/zidl/</code></a>) is a Lua 5.4 program. It reads a spec tree: models, representations, transports, one <code>io.lua</code> for each application, and deployments. It checks them together. For a deployment, it generates <code>models.hpp</code>, <code>channels.hpp</code> and one <code>&lt;app&gt;/io.hpp</code> for each application:</p>
+<ul class="tight">
+<li><code>models.hpp</code>: each model in plain C, with <code>static_assert</code> checks that pin its layout.</li>
+<li><code>channels.hpp</code>: one <code>zc::direct</code> Config for each channel on zec_direct, with the topic, the slot table, history and CRC. Its <code>kTypeId</code> is the layout id, so the library refuses a subscriber of another layout when it joins.</li>
+<li><code>&lt;app&gt;/io.hpp</code>: the views, a Setup for each subscriber, and class <code>Io</code> with a member for each end.</li>
+</ul>
+<p>CMake runs zidl through <code>zc_idl_generate()</code> (<a href="{{HREF:cmake/zidl.cmake}}"><code>cmake/zidl.cmake</code></a>). ctest runs the {{ZIDL_TESTS}} tests of zidl (<code>zidl_tests</code>) and the {{IDL_TESTS}} tests of the layer (<code>zc_idl_tests</code>). <a href="{{HREF:examples/idl}}"><code>examples/idl/</code></a> is a complete spec tree, with two programs built from it. An end that a deployment does not connect, or whose transport is a placeholder (SOME/IP, gRPC, UDP), is an <code>UnconnectedWriter</code> or an <code>UnconnectedReader</code>: it builds, and nothing reaches it (<code>idl_unconnected_and_placeholder_ends_do_nothing</code>).</p>
+<p><b>Limits.</b> The <code>allow</code> callback of <code>TopicServer</code> sees the credentials of a peer, not the slot that the peer asks for. Code that zidl did not generate, running under an admitted uid, can therefore ask for the slot of another admitted uid. All slots of a channel share one grant: a grant per slot needs a change to the library.</p>
 </section>

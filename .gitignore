@@ -1,3 +1,4 @@
 # Ignore Python bytecode cache everywhere
 __pycache__/
 *.pyc
+.lua/

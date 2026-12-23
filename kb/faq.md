@@ -35,18 +35,39 @@ Yes, but it would keep the oldest untaken sample instead of the newest, because 
 back. → [latest alternatives](protocols/latest-alternatives.md)
 
 **How are variable-size types handled?**
-Bounded in the IDL; a fixed part plus an arena in one worst-case-sized buffer; offsets instead of pointers; checked
-views for the reader. → [variable size](typed/variable-size.md)
+Bounded in the IDL. In plain C a list or a map keeps a count and room for its maximum, so a sample is one struct of
+fixed size, without pointers or offsets. Readers read each count once and never past the maximum.
+→ [representations](typed/representations.md)
 
 **Why does `publish()` not use the loan's data pointer?**
 It derives the address from the validated buffer id; the pointer is only the application's cache.
 → [misuse and loans](protocols/misuse-and-loans.md)
 
 **Should the IDL be Cap'n Proto? What are the options for IDL and service descriptions?**
+<<<<<<< Updated upstream
 Keep zidl's checks; the current draft is a chain of model, representation, interface, access profile and deployment
 files in Lua, evaluated into a JSON IR, with CDR for logging (see [`idl.html`](../idl.html)).
 → [IDL options](typed/idl-options.md)
 
+=======
+No: zec_direct has an IDL of its own. zidl, one Lua program, checks five kinds of Lua files together (model,
+representation, transport, publishers and subscribers, deployment) and generates the C++ for `zc::idl`. Protobuf and
+SOME/IP are placeholders: checked, not generated (see [`idl.html`](../idl.html)).
+→ [IDL options](typed/idl-options.md)
+
+**Can each subscriber of a channel get a grant of its own?**
+Not without a library change. The IDL layer gives every slot the same grant: the largest that one of its subscribers
+needs. With latest delivery the library replaces offers inside `publish()`, and `held(slot)` cannot tell a pending
+offer from a taken sample. → [IDL options](typed/idl-options.md)
+
+**Must an ASIL B reader of a QM publisher copy? Is `kSealPublished` not enough?**
+By default it takes checked snapshots; with columns and a `read` set, partial ones of the columns it reads. In the
+IDL the subscriber's team can state `snapshot = false`, and zidl then requires the channel to be on a transport that
+seals (`kSealPublished`) in every deployment where the subscriber reads below its level. The seal stops a write after
+`publish()`, but not a buffer lent again by corrupted bookkeeping, and ASan sees neither.
+→ [integrity gate](isolation/integrity-gate.md), [snapshots and checks](typed/snapshots-and-checks.md)
+
+>>>>>>> Stashed changes
 **How does the comparison with iceoryx2 work, and why is zec_direct faster?**
 Both tools run iceoryx2's own ping-pong loop on the same cores. The gap comes from cache lines written by both sides
 (about two thirds) and code (one third). → [vs iceoryx2](performance/vs-iceoryx2.md)

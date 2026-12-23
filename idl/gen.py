@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Builds idl.html, the draft of the IDL chain, from the text in idl/content.html, the diagram in
-idl/diagram.py, code cut from the example in idl/example/, sketches in idl/sketch/, and what the
-prototype wrote to idl/out/. Styles and scripts are the guide's.
+"""Builds idl.html, the IDL from model to deployment, from the text in idl/content.html, the diagram in
+idl/diagram.py, files of the zec_direct checkout (the spec tree and the programs in examples/idl, and zidl in
+tools/zidl), and what zidl wrote to idl/out/. Styles and scripts are the guide's.
 
     python3 idl/gen.py           write idl.html
     python3 idl/gen.py --check   exit 1 when idl.html is not what the sources give
+    python3 idl/gen.py --root    print the zec_direct checkout the page is cut from
 
-idl/out/ is written by idl/prototype/run.sh, which needs Lua 5.4. The generator fails while it is
-older than the example or the prototype: change a spec, run run.sh, then this.
+idl/out/ is written by idl/run.sh, which runs zec_direct's zidl and needs Lua 5.4. The generator fails while
+idl/out/ is older than the example, zidl, or the scripts that ran it: change them, run run.sh, then this.
 """
 import argparse
 import hashlib
 import html
 import json
+import os
 import pathlib
 import re
 import sys
@@ -24,12 +26,34 @@ GUIDE = DOCS / "guide"
 sys.path[:0] = [str(HERE), str(GUIDE)]  # diagram.py here; diagrams.py of the guide
 
 SITE = json.loads((GUIDE / "site.json").read_text())
-REPO = SITE.get("docs_repository", "").strip().rstrip("/")
-REF = SITE.get("docs_ref", "main").strip() or "main"
+REPO = SITE.get("repository", "").strip().rstrip("/")
+REF = SITE.get("ref", "main").strip() or "main"
+DOCS_REPO = SITE.get("docs_repository", "").strip().rstrip("/")
+DOCS_REF = SITE.get("docs_ref", "main").strip() or "main"
 
 
 class GenError(Exception):
     pass
+
+
+def resolve_root():
+    """The zec_direct checkout: $ZEC_DIRECT_ROOT, site.json's "source", or zec_direct next to zec_docs."""
+    env = os.environ.get("ZEC_DIRECT_ROOT", "").strip()
+    src = SITE.get("source", "").strip()
+    for cand in ([pathlib.Path(env)] if env else []) + ([GUIDE / src] if src else []) + [DOCS.parent / "zec_direct"]:
+        if (cand / "tools" / "zidl" / "zidl.lua").is_file():
+            return cand.resolve()
+    raise GenError("no zec_direct checkout: set ZEC_DIRECT_ROOT, or site.json's source")
+
+
+ROOT = None
+
+
+def root():
+    global ROOT
+    if ROOT is None:
+        ROOT = resolve_root()
+    return ROOT
 
 
 def esc(text):
@@ -37,24 +61,29 @@ def esc(text):
 
 
 def inputs_hash():
-    """What run.sh read: every file of the example and of the prototype."""
+    """What run.sh read: zec_direct's example and zidl, and the scripts that ran it."""
     h = hashlib.sha256()
-    for top in ("example", "prototype"):
-        for p in sorted((HERE / top).rglob("*")):
-            rel = p.relative_to(HERE)
-            if p.is_dir() or any(part.startswith(".") or part == "__pycache__" for part in rel.parts):
-                continue
-            h.update(str(rel).encode() + b"\0" + p.read_bytes() + b"\0")
+    files = []
+    for top in ("examples/idl", "tools/zidl"):
+        files += [(top, p) for p in sorted((root() / top).rglob("*"))]
+    files += [("idl", HERE / name) for name in ("run.sh", "mistakes.sh", "changes.sh")]
+    for top, p in files:
+        rel = p.relative_to(root()) if top != "idl" else p.relative_to(DOCS)
+        if p.is_dir() or any(part.startswith(".") or part == "__pycache__" for part in rel.parts):
+            continue
+        h.update(str(rel).encode() + b"\0" + p.read_bytes() + b"\0")
     return h.hexdigest()
 
 
 # ------------------------------------------------------------------ snippets
 
-def href(path, first=None, last=None):
-    if not REPO:
-        return path  # no repository set: the file next to the page
-    anchor = f"#L{first}" + (f"-L{last}" if last and last != first else "") if first else ""
-    return f"{REPO}/blob/{REF}/{path}{anchor}"
+def href(path, first=None, last=None, docs=False):
+    repo, ref = (DOCS_REPO, DOCS_REF) if docs else (REPO, REF)
+    anchor = (f"#L{first}" + (f"-L{last}" if last and last != first else "")) if first else ""
+    if not repo:  # no repository set: the file itself, next to the page
+        target = DOCS / path if docs else root() / path
+        return os.path.relpath(target, DOCS) + anchor
+    return f"{repo}/blob/{ref}/{path}{anchor}"
 
 
 def find(lines, pattern, start, path):
@@ -81,47 +110,80 @@ def block_end(lines, i, path):
     raise GenError(f"{path}: no end of the block that starts at line {i + 1}")
 
 
+<<<<<<< Updated upstream
 def cut(path, start=None, end=None, block=False, until=False, title=None):
     """A snippet of a file of this repository: all of it, the block that starts at `start`, or the
     lines from `start` to `end` (patterns; until=True stops before `end`)."""
     p = DOCS / path
+=======
+def cut(path, start=None, end=None, block=False, until=False, title=None, after=None, last=False, docs=False):
+    """A snippet of a file of zec_direct, or of this repository (docs=True): all of it, the block that starts
+    at `start`, or the lines from `start` to `end` (patterns; until=True stops before `end`), or to the end of
+    the file (last=True). `start` is looked for after the line that matches `after`, when given."""
+    p = (DOCS if docs else root()) / path
+>>>>>>> Stashed changes
     if not p.is_file():
-        raise GenError(f"missing file {path}")
+        raise GenError(f"missing file {path}" + ("" if docs else f" in {root()}"))
     lines = p.read_text().split("\n")
     if start is None:
         s, e = 0, len(lines) - 1
     else:
+<<<<<<< Updated upstream
         s = find(lines, start, 0, path)
         e = block_end(lines, s, path) if block else find(lines, end, s + 1, path) if end else s
+=======
+        s = find(lines, start, find(lines, after, 0, path) + 1 if after else 0, path)
+        e = (len(lines) - 1 if last else block_end(lines, s, path) if block
+             else find(lines, end, s + 1, path) if end else s)
+>>>>>>> Stashed changes
         if until:
             e -= 1
     while e > s and not lines[e].strip():
         e -= 1
     pad = min((len(l) - len(l.lstrip()) for l in lines[s:e + 1] if l.strip()), default=0)
-    return {"t": title or path, "p": path, "s": s + 1, "e": e + 1, "u": href(path, s + 1, e + 1),
+    return {"t": title or path, "p": path, "s": s + 1, "e": e + 1, "u": href(path, s + 1, e + 1, docs),
             "c": "\n".join(l[pad:] for l in lines[s:e + 1])}
 
 
-X = "idl/example/"
+X = "examples/idl/"   # in zec_direct
+Z = "tools/zidl/"     # in zec_direct
+O = "idl/out/"        # in zec_docs: what zidl wrote
+G = "idl/out/gen/"    # in zec_docs: what zidl generated for two_apps
+
+
+def out(path, **more):
+    return dict(path=path, docs=True, **more)
+
+
 SNIPPETS = {
     # the example, one file per owner
     "lua:quantities": dict(path=X + "idl/common/quantities.lua"),
     "lua:model": dict(path=X + "idl/perception/model.lua"),
-    "lua:model.pointcloud": dict(path=X + "idl/perception/model.lua", start=r'^record "Point" \{', end=r"^\}$",
-                                 title="idl/perception/model.lua: Point and PointCloud"),
+    "lua:model.pointcloud": dict(path=X + "idl/perception/model.lua", start=r'^model "Point" \{',
+                                 end=r'^model "LidarStatus"', until=True,
+                                 title="examples/idl/idl/perception/model.lua: Point and PointCloud"),
     "lua:repr": dict(path=X + "idl/perception/repr.lua"),
     "lua:repr.columns": dict(path=X + "idl/perception/repr.lua", start=r'^repr "PointCloud.columns"', block=True,
-                             title="idl/perception/repr.lua: PointCloud.columns"),
-    "lua:lidar": dict(path=X + "idl/perception/lidar.lua"),
+                             title="examples/idl/idl/perception/repr.lua: PointCloud.columns"),
     "lua:chassis": dict(path=X + "idl/chassis/chassis.lua"),
+<<<<<<< Updated upstream
     "lua:driver": dict(path=X + "apps/lidar_driver/profiles.lua"),
     "lua:filter": dict(path=X + "apps/ground_filter/profiles.lua"),
     "lua:tracker": dict(path=X + "apps/object_tracker/profiles.lua"),
     "lua:recorder": dict(path=X + "apps/recorder/profiles.lua"),
+=======
+    "lua:driver": dict(path=X + "apps/lidar_driver/io.lua"),
+    "lua:filter": dict(path=X + "apps/ground_filter/io.lua"),
+    "lua:tracker": dict(path=X + "apps/object_tracker/io.lua"),
+    "lua:recorder": dict(path=X + "apps/recorder/io.lua"),
+    "lua:gateway": dict(path=X + "apps/chassis_gateway/io.lua"),
+    "lua:transports": dict(path=X + "platform/transports.lua"),
+>>>>>>> Stashed changes
     "lua:two_apps": dict(path=X + "deploy/two_apps.lua"),
     "lua:vehicle": dict(path=X + "deploy/vehicle.lua"),
     "lua:l2": dict(path=X + "deploy/l2.lua"),
     "lua:l3": dict(path=X + "deploy/l3.lua"),
+<<<<<<< Updated upstream
     # the prototype's output
     "ir:point": dict(path="idl/out/ir.json", start=r'^  "perception.Point": \{', block=True,
                      title="IR: the record Point"),
@@ -150,6 +212,59 @@ SNIPPETS = {
     # how applications would use what is generated: hand-written
     "sketch:driver": dict(path="idl/sketch/lidar_driver.cpp", title="sketch: lidar_driver"),
     "sketch:filter": dict(path="idl/sketch/ground_filter.cpp", title="sketch: ground_filter"),
+=======
+    # the tool, and how a build runs it
+    "zidl:main": dict(path=Z + "zidl.lua", title="tools/zidl/zidl.lua: the whole command line"),
+    "zidl:sandbox": dict(path=Z + "dsl.lua", start=r"^  run_file = function\(file\)", end=r"^  end$",
+                         title="tools/zidl/dsl.lua: each file in a sandbox of its own"),
+    "zidl:cmake": dict(path="cmake/zidl.cmake", start=r"^function\(zc_idl_generate target\)", end=r"^endfunction\(\)",
+                       title="cmake/zidl.cmake: zc_idl_generate()"),
+    "cmake:two_apps": dict(path="CMakeLists.txt", start=r"zc_idl_generate\(idl_two_apps",
+                           end=r"set_tests_properties\(idl_two_apps", title="CMakeLists.txt: two_apps, its programs, their test"),
+    # what the tool wrote
+    "out:sizing_two_apps": out(O + "sizing_two_apps.out", title="sizing report: two_apps"),
+    "out:sizing_l2": out(O + "sizing_l2.out", title="sizing report: l2"),
+    "out:sizing_l3": out(O + "sizing_l3.out", title="sizing report: l3"),
+    "out:layout": out(O + "layout.out", title="layout report: PointCloud.columns"),
+    "out:cost": out(O + "cost.out", title="cost report: the readers of the points"),
+    "out:flow": out(O + "flow_l2.out", title="data flow report: lidar_driver/front/points in l2"),
+    "out:mistakes": out(O + "mistakes.out", title="what zidl says about mistakes"),
+    "out:mistake.seal": out(O + "mistakes.out", start=r"^== the ASIL B filter reads the QM driver in place",
+                            end=r"^ +apps/ground_filter/io\.lua:", title="the checker: in place without a seal"),
+    "out:changes": out(O + "changes.out", title="changes and their impact"),
+    "out:change.join": out(O + "changes.out", start=r"^== a lane detector joins",
+                           end=r"^== the integrator sends", until=True, title="changes: a subscriber joins in a free slot"),
+    "out:change.log": out(O + "changes.out", start=r"^== the integrator sends the vehicle's scans",
+                          end=r"^== the model gains", until=True, title="changes: a channel for the logger"),
+    "out:change.seal": out(O + "changes.out", start=r"^== the integrator seals the points channel", last=True,
+                           title="changes: the channel is sealed, then the filter reads in place"),
+    "gen:channels": out(G + "channels.hpp", title="generated: channels.hpp of two_apps"),
+    "gen:channel": out(G + "channels.hpp", start=r"^// lidar_driver/front/points:", end=r"^\};$",
+                       title="generated: LidarDriverFrontPoints"),
+    "gen:log": out(G + "channels.hpp", start=r"^// log:lidar_driver/front/points:", end=r"^\};$",
+                   title="generated: the placeholder channel to the data logger"),
+    "gen:reader": out(G + "ground_filter/io.hpp", start=r"^// How ground_input subscribes", end=r"^\};$",
+                      title="generated: GroundInputSetup, how ground_input takes and checks a scan"),
+    "gen:view.ground": out(G + "ground_filter/io.hpp", start=r"^// ground_input ·", end=r"^\};$",
+                           title="generated: GroundInput"),
+    "gen:view.writers": out(G + "lidar_driver/io.hpp", start=r"^// scan_writer ·", end=r"^\};$",
+                            title="generated: ScanWriter"),
+    "gen:io.driver": out(G + "lidar_driver/io.hpp", start=r"^// What lidar_driver publishes and subscribes to in",
+                         end=r"^\};$", title="generated: lidar_driver::Io"),
+    "gen:io.filter": out(G + "ground_filter/io.hpp", start=r"^// What ground_filter publishes and subscribes to in",
+                         end=r"^\};$", title="generated: ground_filter::Io"),
+    "gen:models": out(G + "models.hpp", title="generated: every model in plain C"),
+    "gen:model.status": out(G + "models.hpp", start=r"^struct LidarStatus \{",
+                            end=r"^ +offsetof\(LidarStatus, temperature\)", title="generated: LidarStatus in plain C"),
+    "gen:model.pointcloud": out(G + "models.hpp", start=r"^struct PointCloud \{",
+                                end=r"^ +offsetof\(PointCloud, stamp\)", title="generated: PointCloud in plain C"),
+    # the applications, which ctest builds and runs
+    "program:driver": dict(path=X + "apps/lidar_driver/lidar_driver.cpp"),
+    "program:filter": dict(path=X + "apps/ground_filter/ground_filter.cpp"),
+    "program:estimate": dict(path=X + "apps/ground_filter/ground_filter.cpp",
+                             start=r"^GroundEstimate estimate_ground", block=True,
+                             title="examples/idl/apps/ground_filter/ground_filter.cpp: estimate_ground()"),
+>>>>>>> Stashed changes
 }
 
 
@@ -165,7 +280,7 @@ def snippet(sid, cache={}):
 # ------------------------------------------------------------------ page
 
 def values():
-    return json.loads((HERE / "out" / "values.json").read_text())
+    return json.loads((HERE / "out" / "facts.json").read_text())
 
 
 def fill_values(text, vals, where):
@@ -241,8 +356,8 @@ def nav(body):
 def build():
     stamp = (HERE / "out" / "inputs.sha256").read_text().strip() if (HERE / "out" / "inputs.sha256").exists() else ""
     if stamp != inputs_hash():
-        raise GenError("idl/out is older than idl/example or idl/prototype: run idl/prototype/run.sh "
-                       "(it needs Lua 5.4), then this again")
+        raise GenError("idl/out is older than zec_direct's examples/idl or tools/zidl, or than the scripts "
+                       "that ran it: run idl/run.sh (it needs Lua 5.4), then this again")
     import diagram  # noqa: E402  (idl/diagram.py)
 
     vals, used = values(), set()
@@ -288,10 +403,18 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="do not write; exit 1 when idl.html is stale")
     ap.add_argument("--inputs-hash", action="store_true", help="print the hash run.sh records in idl/out")
+    ap.add_argument("--root", action="store_true", help="print the zec_direct checkout")
     args = ap.parse_args(argv)
-    if args.inputs_hash:
-        print(inputs_hash())
-        return 0
+    try:
+        if args.root:
+            print(root())
+            return 0
+        if args.inputs_hash:
+            print(inputs_hash())
+            return 0
+    except GenError as e:
+        print(f"gen.py: {e}", file=sys.stderr)
+        return 2
     try:
         page, n_snippets = build()
     except GenError as e:

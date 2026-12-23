@@ -1,19 +1,28 @@
 == the performance team stores intensity as f32
    changed  idl/perception/repr.lua
    impact of the change:
-     l2 /lidar_front/points:
-       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+     l2 lidar_driver/front/points:
+       layout id  bf519963791917c0 -> 1c2f0b13fbb29237
        Config     kBufferSize 1982976 -> 2245120
+<<<<<<< Updated upstream
        pool       27.8 MB -> 31.4 MB (a grant per slot)
+=======
+       pool       41.6 MB -> 47.1 MB
+>>>>>>> Stashed changes
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
-     l3 /lidar_front/points:
-       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+     l3 lidar_driver/front/points:
+       layout id  bf519963791917c0 -> 1c2f0b13fbb29237
        Config     kBufferSize 1982976 -> 2245120
+<<<<<<< Updated upstream
        pool       27.8 MB -> 31.4 MB (a grant per slot)
+=======
+       pool       41.6 MB -> 47.1 MB
+>>>>>>> Stashed changes
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
-     l3 /lidar_rear/points:
-       layout id  942f5abd2e4d08af -> 16cdbf541648b550
+     two_apps lidar_driver/front/points:
+       layout id  bf519963791917c0 -> 1c2f0b13fbb29237
        Config     kBufferSize 1982976 -> 2245120
+<<<<<<< Updated upstream
        pool       27.8 MB -> 31.4 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver, object_tracker, recorder
      two_apps /lidar_front/points:
@@ -67,3 +76,96 @@
        layout id  942f5abd2e4d08af -> 5b8ccf4f22942c00
        pool       7.9 MB -> 7.9 MB (a grant per slot)
        rebuild    ground_filter, lidar_driver
+=======
+       pool       5.9 MB -> 6.7 MB
+       rebuild    ground_filter, lidar_driver
+== a lane detector joins the vehicle deployments, in the slot kept free
+   apps/lane_detector/io.lua (new)
+     +-- apps/lane_detector/io.lua · owner: lane detection team
+     +app "lane_detector"
+     +
+     +subscriber "lane_input" {
+     +  channel = "lidar_driver/front/points",
+     +  read    = { "stamp", "points[].position", "points[].intensity", "points[].valid" },
+     +}
+   deploy/vehicle.lua
+     +    process "lane_detector"   { integrity = "QM", uid = 1205 },
+   impact of the change:
+     l2 lidar_driver/front/points:
+       joins      lane_detector (lane_input, uid 1205): 4 of 4 slots used
+       rebuild    lane_detector, lidar_driver for its slot table; the Config is unchanged
+     l3 lidar_driver/front/points:
+       joins      lane_detector (lane_input, uid 1205): 4 of 4 slots used
+       rebuild    lane_detector, lidar_driver for its slot table; the Config is unchanged
+== the integrator sends the vehicle's scans to the data logger too
+   deploy/vehicle.lua
+     +    channel "log:lidar_driver/front/points" { model = "PointCloud", repr = "protobuf", transport = "logger" },
+   impact of the change:
+     l2 log:lidar_driver/front/points:
+       new        PointCloud as protobuf on logger: a placeholder
+       rebuild    lidar_driver
+     l3 log:lidar_driver/front/points:
+       new        PointCloud as protobuf on logger: a placeholder
+       rebuild    lidar_driver
+== the model gains a field, the representation does not
+   idl/perception/model.lua
+     +  rain    = optional(q.Ratio),                                -- share of echoes from rain drops
+   idl/perception/repr.lua:6: perception.PointCloud.columns: rain has no encoding
+== ... then the representation follows
+   idl/perception/model.lua
+     +  rain    = optional(q.Ratio),                                -- share of echoes from rain drops
+   idl/perception/repr.lua
+     +    rain    = f32 { absent = "nan" },
+     -  cold   = { "blocked", "frame" },                            -- from the second line on
+     +  cold   = { "blocked", "frame", "rain" },                    -- from the second line on
+   impact of the change:
+     l2 lidar_driver/front/points:
+       type id    1b859bd6718621eb -> 355ec79f154e090f
+       layout id  bf519963791917c0 -> e1f0fd6f0c2b662f
+       pool       41.6 MB, unchanged
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     l3 lidar_driver/front/points:
+       type id    1b859bd6718621eb -> 355ec79f154e090f
+       layout id  bf519963791917c0 -> e1f0fd6f0c2b662f
+       pool       41.6 MB, unchanged
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     two_apps lidar_driver/front/points:
+       type id    1b859bd6718621eb -> 355ec79f154e090f
+       layout id  bf519963791917c0 -> e1f0fd6f0c2b662f
+       pool       5.9 MB, unchanged
+       rebuild    ground_filter, lidar_driver
+== the integrator seals the points channel in every deployment
+   deploy/two_apps.lua
+     -  channel "lidar_driver/front/points"     { model = "PointCloud", repr = "columns",  transport = "shm" },
+     +  channel "lidar_driver/front/points"     { model = "PointCloud", repr = "columns",  transport = "shm_sealed" },
+   deploy/vehicle.lua
+     -    channel "lidar_driver/front/points" { model = "PointCloud", repr = "columns", transport = "shm",
+     +    channel "lidar_driver/front/points" { model = "PointCloud", repr = "columns", transport = "shm_sealed",
+   impact of the change:
+     l2 lidar_driver/front/points:
+       Config     kBufferSize 1982976 -> 1986560, kSealPublished false -> true
+       pool       41.6 MB -> 41.7 MB
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     l3 lidar_driver/front/points:
+       Config     kBufferSize 1982976 -> 1986560, kSealPublished false -> true
+       pool       41.6 MB -> 41.7 MB
+       rebuild    ground_filter, lidar_driver, object_tracker, recorder
+     two_apps lidar_driver/front/points:
+       Config     kBufferSize 1982976 -> 1986560, kSealPublished false -> true
+       pool       5.9 MB -> 6.0 MB
+       rebuild    ground_filter, lidar_driver
+== ... then the ground filter team reads in place
+   apps/ground_filter/io.lua
+     -  wake       = true,                                          -- sleep until a scan comes
+     +  wake       = true, snapshot = false,                        -- sleep until a scan comes
+   impact of the change:
+     l2 lidar_driver/front/points:
+       reading    ground_filter partial snapshots -> in place
+       rebuild    ground_filter; the Config is unchanged
+     l3 lidar_driver/front/points:
+       reading    ground_filter partial snapshots -> in place
+       rebuild    ground_filter; the Config is unchanged
+     two_apps lidar_driver/front/points:
+       reading    ground_filter partial snapshots -> in place
+       rebuild    ground_filter; the Config is unchanged
+>>>>>>> Stashed changes

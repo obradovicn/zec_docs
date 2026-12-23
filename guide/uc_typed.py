@@ -1,152 +1,168 @@
-"""Use cases 6 to 8: typed samples (IDL types, variable-size parts, readers of higher integrity)."""
+"""Use cases 6 to 8: typed samples from the IDL (plain C structs, lists and texts, readers of higher integrity).
+
+Their programs and spec tree live in zec_direct: examples/mvp/{typed,variable_size,mixed_integrity}.cpp and
+examples/mvp/idl/, from which CMake generates each use case's deployment with zidl.
+"""
 from diagrams import arrow, block, group, lit, note, part, step
 
 GROUP = "Typed samples"
+SPEC = "examples/mvp/idl/"
 
 # ------------------------------------------------------------------ 6. typed
 
 typed_blocks = {
-    "w": 940, "h": 400,
+    "w": 940, "h": 410,
     "groups": [
         group("build", "build time", 4, 4, 932, 120, "build",
-              "Run once, when the IDL changes; ctest checks that the generated header is current."),
-        group("run", "run time: one process", 4, 140, 932, 256, "process", "Publisher and subscriber threads."),
+              "CMake runs zidl when a spec file changes: <code>zc_idl_generate()</code>, one target per deployment.",
+              ["doc:cmake.idl_mvps"]),
+        group("pw", "process: speed_writer (ASIL B)", 4, 140, 300, 266, "process", "A process of its own."),
+        group("shm", "shared", 330, 140, 280, 266, "memory", "The topic's objects."),
+        group("pr", "process: speed_reader (ASIL B)", 636, 140, 300, 266, "process", "A process of its own."),
     ],
     "blocks": [
-        block("zidl_src", "demo.zidl", 20, 36, 200, 70, "build",
-              "The types and topics, in zidl: plain structs of fixed-size fields, enums with an underlying type, "
-              "bounded sequences and strings; a topic names its type and its Config.", ["mvp:idl", "doc:zidl"],
-              sub="types · topics"),
-        block("zidl_gen", "tools/zidl/zidl.py", 320, 36, 200, 70, "build",
-              "Checks the IDL (no <code>bool</code>, no pointers, bounded everything) and computes the layout.",
-              ["doc:zidl.lang"], sub="checks · layout"),
-        block("zidl_hpp", "demo.zidl.hpp", 620, 36, 300, 70, "build",
-              "The struct with <code>static_assert</code>s on size, alignment and every offset; "
-              "<code>validate()</code>; the topic struct with name, type id and Config.",
-              ["doc:zidl.struct", "doc:zidl.topic"], sub="WheelSpeed · validate() · WheelSpeedTopic"),
-        block("tpub", "TypedPublisher<Topic>", 20, 170, 220, 90, "lib",
-              "Wraps a raw publisher: a typed loan is a <code>WheelSpeed{}</code> constructed in the loaned buffer.",
-              ["api:zd::TypedPublisher", "lib:typed.loan"], sub="WheelSpeed{} in the loan"),
-        block("rpub", "Publisher<Topic>", 20, 290, 220, 86, "lib",
-              "The raw publisher; the topic struct is its Config.", ["api:zd::Publisher"], sub="type id in the header"),
-        block("pool", "Pool", 360, 170, 220, 90, "pubmem", "One <code>WheelSpeed</code> at the start of each buffer.",
+        block("spec", "examples/mvp/idl", 20, 36, 220, 70, "build",
+              "The model <code>WheelSpeed</code> (<code>idl/demo.lua</code>), what each app publishes or subscribes "
+              "to (<code>apps/*/io.lua</code>), and deployment <code>typed</code> (<code>deploy/typed.lua</code>): one "
+              "channel on zec_direct, both processes developed to ASIL B.",
+              ["mvp:model", "mvp:writer_io", "mvp:reader_io", "mvp:deploy"], sub="model · io.lua · deployment"),
+        block("zidl", "zidl", 330, 36, 220, 70, "build",
+              "Checks the files together, and derives the channel's Config, its slot table and each subscriber's "
+              "setup.", ["doc:zidl.cli", "doc:zidl.cmake"], sub="check · generate"),
+        block("gen", "generated headers", 640, 36, 280, 70, "build",
+              "<code>models.hpp</code>: <code>WheelSpeed</code> in plain C, with <code>static_assert</code>s on its "
+              "size, alignment and every offset. <code>channels.hpp</code>: the channel's struct, which is the "
+              "Config, with the layout id and the slot table. <code>speed_writer/io.hpp</code> and "
+              "<code>speed_reader/io.hpp</code>: a class <code>Io</code> per app.", ["doc:cmake.idl_mvps"],
+              sub="models · channels · io.hpp"),
+        block("wio", "speed_writer::Io", 20, 176, 268, 70, "lib",
+              "Its member <code>speeds</code> is a <code>zc::idl::Writer</code>: a TopicServer, which admits the "
+              "deployment's uids, and its Publisher.", ["api:zi::Writer", "lib:idl.writer.allow"],
+              sub="speeds: Writer"),
+        block("wapp", "application", 20, 300, 268, 80, "app",
+              "Writes the fields of the loaned <code>WheelSpeed</code>, then publishes it.", ["mvp:write"],
+              sub="loan · write · publish"),
+        block("pool", "Pool", 346, 300, 248, 80, "pubmem",
+              "A <code>WheelSpeed</code> at the start of each buffer: 32 bytes of a 64-byte buffer.",
               ["api:zd::Layout::Pool"], sub="a WheelSpeed per buffer"),
-        block("pblock", "PublisherBlock", 360, 290, 220, 86, "pubmem",
-              "The header carries the type id, which subscribers check before they join.", ["lib:layout.objects"],
-              sub="header: type id"),
-        block("tsub", "TypedSubscriber<Topic>", 700, 170, 220, 90, "lib",
-              "Wraps a raw subscriber: checks size and <code>validate()</code> before it hands out a sample.",
-              ["api:zd::TypedSubscriber", "lib:typed.take"], sub="size · validate()"),
-        block("rsub", "Subscriber<Topic>", 700, 290, 220, 86, "lib",
-              "The raw subscriber expects the topic's type id.", ["api:zd::Subscriber"], sub="expects the type id"),
+        block("pblock", "PublisherBlock", 346, 176, 248, 70, "pubmem",
+              "The header carries the layout id as the type id, which the reader checks before it joins.",
+              ["lib:layout.objects"], sub="header: type id"),
+        block("rio", "speed_reader::Io", 652, 176, 268, 70, "lib",
+              "Its member <code>speed_in</code> is a <code>zc::idl::Reader</code>: a TopicClient, which asks for "
+              "slot 0, and its Subscriber. It checks every sample before the application sees it.",
+              ["api:zi::Reader", "lib:idl.reader.take"], sub="speed_in: Reader"),
+        block("rapp", "application", 652, 300, 268, 80, "app", "Reads the writer's <code>WheelSpeed</code> in place.",
+              ["mvp:read"], sub="const WheelSpeed&"),
     ],
     "arrows": [
-        arrow("f_in", "zidl_src", "zidl_gen", "flow", "input", "The generator reads the IDL.", ["doc:zidl.lang"]),
-        arrow("f_gen", "zidl_gen", "zidl_hpp", "flow", "generates", "And writes the header.", ["doc:zidl.struct"]),
-        arrow("f_pub", "zidl_hpp", "tpub", "flow", "Topic", "The topic struct is the template argument.",
-              ["mvp:aliases"], fs="b", fp=0.15, ts="t"),
-        arrow("f_sub", "zidl_hpp", "tsub", "flow", "Topic", "On both sides.", ["mvp:aliases"], fs="b", fp=0.8, ts="t"),
-        arrow("a_tcall", "tpub", "rpub", "call", "loan · publish", "The typed layer calls the raw one.",
-              ["lib:typed.publish"]),
-        arrow("a_twrite", "tpub", "pool", "write", "fields in place", "Fields are written through the loan.",
-              ["mvp:publish"]),
-        arrow("a_tid", "rpub", "pblock", "write", "type id", "Written into the header at start.",
+        arrow("f_in", "spec", "zidl", "flow", "reads", "zidl reads every <code>.lua</code> file under the root.",
+              ["doc:zidl.cli"]),
+        arrow("f_gen", "zidl", "gen", "flow", "generates", "Into the build tree, only the files that change.",
+              ["doc:zidl.cmake"]),
+        arrow("f_w", "gen", "wio", "flow", "", "<code>speed_writer/io.hpp</code>.", ["mvp:write"],
+              fs="b", fp=0.1, ts="t"),
+        arrow("f_r", "gen", "rio", "flow", "", "<code>speed_reader/io.hpp</code>.", ["mvp:read"],
+              fs="b", fp=0.9, ts="t"),
+        arrow("a_loan", "wapp", "wio", "call", "loan · publish", "The application calls its Writer.", ["mvp:write"]),
+        arrow("a_write", "wapp", "pool", "write", "fields in place", "Through <code>operator-&gt;</code>.",
+              ["mvp:write"]),
+        arrow("a_id", "wio", "pblock", "write", "type id", "The layout id, written when the publisher starts.",
               ["lib:publisher.ctor"]),
-        arrow("a_tcheck", "pblock", "rsub", "read", "type id checked", "Another type is refused.",
+        arrow("a_check", "pblock", "rio", "read", "type id checked", "Another layout or type is refused.",
               ["lib:subscription.meet"]),
-        arrow("a_tread", "pool", "tsub", "read", "const WheelSpeed&", "The publisher's struct, in place.",
-              ["mvp:take"]),
-        arrow("a_ttake", "tsub", "rsub", "call", "take()", "The typed take wraps the raw one.", ["lib:typed.take"]),
+        arrow("a_read", "pool", "rapp", "read", "const WheelSpeed&", "The writer's struct, in place.", ["mvp:read"]),
+        arrow("a_take", "rapp", "rio", "call", "wait_for()", "The application asks its Reader.", ["mvp:read"]),
     ],
 }
 
 TYPED = {
     "id": "typed", "group": GROUP, "title": "Typed samples from an IDL",
-    "lead": "Types and topics are described in zidl; the generated plain struct is constructed in the loaned buffer "
-            "and read in place.",
-    "when": "<p>Several programs exchange structured data and must agree on its layout, its name and its "
-            "configuration, checked by the compiler rather than by convention.</p>",
+    "lead": "A model, the apps that write and read it, and a deployment are described in Lua; zidl generates each "
+            "app's <code>Io</code>, and the reader reads the writer's struct in place.",
+    "when": "<p>Several programs exchange structured data and must agree on its layout, its name, its configuration "
+            "and on who may read it: checked by tools and by the compiler rather than by convention.</p>",
     "guarantees": [
-        "The sample is a plain struct read in place: no serialization, no copy.",
-        "Its layout is pinned: the generated header does not compile if a compiler lays the struct out differently.",
-        "A subscriber that expects another type is refused before it reads anything.",
-        "Every field type accepts every byte pattern (there is no <code>bool</code>; enums are checked by "
-        "<code>validate()</code>), so a sample from a faulty publisher can be wrong but never undefined behaviour.",
+        "The sample is the model's plain C struct, read in place: no serialization, no copy.",
+        "Its layout is pinned: <code>models.hpp</code> does not compile if a compiler lays the struct out "
+        "differently.",
+        "Writer and reader compile one Config and one layout id from one deployment; a reader of another layout or "
+        "type is refused before it reads anything.",
+        "Every sample passes the reader's checks before the application sees it: counts within their maximum and "
+        "bools 0 or 1 always, and here the model's ranges and enum codes (<code>validation.range</code>).",
+        "Only the uids the deployment names may join the channel.",
     ],
     "body": """
-<p>Types and topics are described in a small IDL and <code>tools/zidl/zidl.py</code> generates a header from it (see
-the section on zidl). A topic struct such as <code>WheelSpeedTopic</code> is at once the Config and the description of
-the samples: {{API:zd::make_local_domain|make_local_domain}}, {{API:zd::TypedPublisher}} and
-{{API:zd::TypedSubscriber}} take it as their template argument.</p>
-<p>The typed layer is thin. A typed loan constructs the struct in the loaned buffer; a typed sample casts the buffer
-back after checking its size and running the generated <code>validate()</code>. The raw {{API:zd::Publisher}} and
-{{API:zd::Subscriber}} underneath do everything else, so all that is said about them holds here.</p>""",
+<p>The model (<code>idl/demo.lua</code>) says what a <code>WheelSpeed</code> is. Each app's <code>io.lua</code> says what
+it publishes or subscribes to. The deployment (<code>deploy/typed.lua</code>) puts the channel on zec_direct and gives
+each process its integrity and uid. zidl checks them together, and generates per process <code>&lt;app&gt;/io.hpp</code>:
+a class <code>Io</code> whose members are a {{API:zi::Writer}} or a {{API:zi::Reader}}. The channel's struct in
+<code>channels.hpp</code> is the Config of both sides (see the section on the IDL).</p>
+<p>The layer is thin. A Writer is a TopicServer with its {{API:zd::Publisher}}; a loan is the model's struct in the
+loaned buffer, not cleared. A Reader is a TopicClient with its {{API:zd::Subscriber}}; it checks every sample before it
+hands it out. Everything said about the Publisher and the Subscriber holds here.</p>""",
     "mvp": "examples/mvp/typed.cpp",
     "snippets": {
-        "idl": {"path": "idl/demo.zidl", "start": lit("// Fixed size: 32 bytes, read in place."),
-                "end": lit("u32 counter;"), "plus": 1, "title": "idl/demo.zidl: WheelSpeed"},
-        "idl_topic": {"path": "idl/demo.zidl", "start": lit("topic WheelSpeedTopic : WheelSpeed {"), "block": True,
-                      "title": "idl/demo.zidl: WheelSpeedTopic"},
-        "validate": {"path": "idl/demo.zidl.hpp", "start": lit("inline bool validate(const WheelSpeed &v"),
-                     "block": True, "title": "generated: validate(WheelSpeed)"},
-        "aliases": {"start": lit("using Topic = demo::WheelSpeedTopic;"), "end": lit("using RawSub = zd::Subscriber<Topic>;"),
-                    "title": "the topic from the IDL"},
-        "setup": {"start": lit("zd::LocalDomain<Topic> domain = zd::make_local_domain<Topic>();"),
-                  "end": lit("zd::TypedSubscriber<Topic> sub(raw_sub);"), "title": "typed publisher and subscriber"},
-        "publish": {"start": lit("zd::TypedPublisher<Topic>::Loan loan = pub.loan();"),
-                    "end": lit("(void)pub.publish(std::move(loan));"), "title": "a typed loan"},
-        "take": {"start": lit("auto sample = sub.take();"), "end": lit("const demo::WheelSpeed &speed = **sample;"),
-                 "title": "a typed sample, in place"},
+        "model": {"path": SPEC + "idl/demo.lua", "start": lit("-- Fixed size: 32 bytes in plain C, read in place."),
+                  "end": lit("counter = integer { range = {0, 0xFFFFFFFF} },"), "plus": 1,
+                  "title": "idl/demo.lua: WheelSpeed"},
+        "writer_io": {"path": SPEC + "apps/speed_writer/io.lua", "start": None, "whole": True, "title": "apps/speed_writer/io.lua"},
+        "reader_io": {"path": SPEC + "apps/speed_reader/io.lua", "start": None, "whole": True, "title": "apps/speed_reader/io.lua"},
+        "deploy": {"path": SPEC + "deploy/typed.lua", "start": None, "whole": True, "title": "deploy/typed.lua"},
+        "write": {"start": lit("speed_writer::Io io(options);"),
+                  "end": lit("return io.speeds.publish(std::move(loan)) ? 0 : 1;"), "title": "the writer"},
+        "read": {"start": lit("speed_reader::Io io(options);"), "end": lit("return speed->counter == 1 ? 0 : 1;"),
+                 "title": "the reader"},
+        "fork": {"start": lit("zc::idl::Options options;"), "end": lit("std::exit(read_speed(options));"),
+                 "title": "two processes, one user"},
     },
     "blocks": typed_blocks,
     "seq": {
-        "parts": [part("idl", "zidl (build)"), part("tp", "TypedPublisher"), part("rp", "Publisher"),
-                  part("mem", "pool · block"), part("rs", "Subscriber"), part("ts", "TypedSubscriber")],
+        "parts": [part("zidl", "zidl (build)"), part("w", "speed_writer"), part("mem", "pool · block"),
+                  part("r", "speed_reader")],
         "steps": [
-            step("idl", "idl", "zidl.py demo.zidl",
-                 "Generates the plain struct with <code>static_assert</code>s pinning its size, alignment and every "
-                 "field offset; a <code>validate()</code> for enum values and variable parts; and "
-                 "<code>WheelSpeedTopic</code>: name, a type id derived from the type's canonical form, and the "
-                 "Config.", ["mvp:idl", "mvp:idl_topic", "doc:zidl.struct", "doc:zidl.topic"],
-                 ["zidl_src", "zidl_gen", "zidl_hpp", "f_in", "f_gen"]),
-            step("tp", "rp", "make_local_domain<Topic>()",
-                 "The domain takes the topic's name and type id. <code>TypedTopic</code> checks the topic's rules at "
-                 "compile time: trivially copyable, standard layout, fits the buffer, valid name, non-zero type id.",
-                 ["mvp:setup", "lib:typed.topic"], ["tpub", "rpub", "f_pub", "f_sub"]),
-            step("rp", "mem", "header.type_id = kTypeId", "The publisher writes the type id into its header.",
-                 ["lib:publisher.ctor"], ["rpub", "pblock", "a_tid"]),
-            step("rs", "mem", "meet: same type id?",
-                 "A subscriber that expects a type id (the domain's, by default) checks the header before it joins; "
-                 "another type is refused with <code>Refusal::kTypeMismatch</code>. Between processes the server "
-                 "compares the type ids in the handshake too, when both sides name one.", ["lib:subscription.meet"],
-                 ["rsub", "pblock", "a_tcheck"]),
-            step("tp", "rp", "loan()",
-                 "A typed loan is a raw loan with a <code>WheelSpeed{}</code> value-initialised in it (placement new), "
-                 "and an arena behind it for variable parts.", ["mvp:publish", "lib:typed.loan"],
-                 ["tpub", "rpub", "a_tcall"]),
-            step("tp", "mem", "loan->speed_mps[0] = 12.5f", "Fields are written in place, through "
-                 "<code>operator-&gt;</code>.", ["mvp:publish"], ["tpub", "pool", "a_twrite"]),
-            step("tp", "rp", "publish(loan): 32 bytes",
-                 "The size is what the arena used: here <code>sizeof(WheelSpeed)</code>.", ["lib:typed.publish"],
-                 ["tpub", "rpub", "a_tcall"]),
-            step("ts", "rs", "take()", "", ["mvp:take", "lib:typed.take"], ["tsub", "rsub", "a_ttake"]),
-            step("ts", "ts", "size ≥ 32? validate()?",
-                 "A sample smaller than the type, or one whose enum holds an unknown value, is given back at once and "
-                 "counted in <code>rejected()</code>; the application never sees it.", ["mvp:validate", "lib:typed.take"],
-                 ["tsub"]),
-            step("mem", "ts", "const WheelSpeed& in place", "<code>**sample</code> is the publisher's struct, in the pool.",
-                 ["mvp:take"], ["pool", "tsub", "a_tread"]),
+            step("zidl", "zidl", "generate typed",
+                 "zidl checks the spec tree and generates the deployment: <code>models.hpp</code> with "
+                 "<code>WheelSpeed</code> and <code>static_assert</code>s on its size, alignment and every offset; "
+                 "<code>channels.hpp</code> with the channel's struct, which is the Config, the layout id and the slot "
+                 "table; an <code>io.hpp</code> per process.", ["mvp:model", "mvp:deploy", "doc:zidl.cmake"],
+                 ["spec", "zidl", "gen", "f_in", "f_gen"]),
+            step("w", "mem", "Io(): topic, type id",
+                 "The Writer creates the topic's objects and its socket; its Publisher writes the layout id into the "
+                 "header as the type id.", ["mvp:write", "api:zi::Writer", "lib:publisher.ctor"],
+                 ["wio", "pblock", "a_id", "f_w"]),
+            step("r", "w", "Io(): hello, slot 0",
+                 "The Reader connects and asks for its slot. The Writer's allow callback admits the uids of the slot "
+                 "table; in the program both processes run as one user (<code>Options::same_user</code>).",
+                 ["mvp:fork", "lib:idl.reader.connect", "lib:idl.writer.allow"], ["rio", "wio", "f_r"]),
+            step("r", "mem", "meet: same type id?",
+                 "The subscriber reads the header before it joins: another layout or type is refused with "
+                 "<code>Refusal::kTypeMismatch</code>.", ["lib:subscription.meet"], ["rio", "pblock", "a_check"]),
+            step("w", "mem", "loan(): a WheelSpeed",
+                 "The loan is the model's struct in the loaned buffer, constructed without clearing it: the writer "
+                 "writes every field.", ["mvp:write", "lib:idl.loan.ctor", "lib:idl.write_handle"],
+                 ["wapp", "wio", "pool", "a_loan", "a_write"]),
+            step("w", "mem", "publish(loan): 32 bytes", "The size is always <code>sizeof(WheelSpeed)</code>.",
+                 ["lib:idl.writer.publish"], ["wio", "a_loan"]),
+            step("r", "r", "wait_for(2s): check()",
+                 "The Reader takes the sample and runs the generated check: here <code>health</code> must be one of "
+                 "its codes. A sample that fails is given back at once and counted in <code>rejected()</code>; the "
+                 "application never sees it.", ["mvp:read", "lib:idl.reader.take", "lib:idl.reader.judge"],
+                 ["rio", "a_take"]),
+            step("mem", "r", "const WheelSpeed& in place", "The writer's struct, in the pool.", ["mvp:read"],
+                 ["pool", "rapp", "a_read"]),
         ],
     },
-    "api": ["zd::TypedTopic", "zd::make_local_domain", "zd::TypedPublisher", "zd::TypedPublisher::Loan",
-            "zd::TypedSubscriber", "zd::TypedSubscriber::Sample", "zd::TypedSubscriber::rejected", "zd::Refusal"],
-    "tests": ["typed_a_fixed_size_sample_is_read_in_place", "typed_a_subscriber_of_another_type_is_refused",
-              "direct_a_subscriber_refuses_a_publisher_of_another_type",
-              "typed_malformed_samples_are_rejected_before_anyone_reads_them"],
+    "api": ["zi::Writer", "zi::Writer::Loan", "zi::Reader", "zi::Reader::Taken", "zi::Options", "zi::Verdict",
+            "zi::Rejected", "zd::Refusal"],
+    "tests": ["idl_plain_c_reads_in_place_and_as_snapshot", "direct_a_subscriber_refuses_a_publisher_of_another_type",
+              "idl_checks_reject_what_breaks_the_model", "idl_slot_table_refuses_other_uids"],
     "pitfalls": [
-        "Regenerate the header after changing the IDL; ctest checks that <code>idl/demo.zidl.hpp</code> is current "
-        "(<code>zidl_generated_header_is_current</code>).",
-        "The typed wrappers hold references to the raw publisher and subscriber: keep those alive.",
+        "<code>loan()</code> does not clear the buffer: write every field, or the reader gets what an earlier sample "
+        "left there.",
+        "<code>Options::same_user</code> admits every process of this user, to any slot: for tests and development. "
+        "In a vehicle the deployment's uids decide.",
+        "A <code>Taken</code> must not outlive its Reader.",
     ],
 }
 
@@ -155,136 +171,132 @@ back after checking its size and running the generated <code>validate()</code>. 
 var_blocks = {
     "w": 940, "h": 370,
     "groups": [
-        group("buf", "one loaned buffer: kBufferSize = 49 600 bytes", 4, 112, 932, 124, "memory",
-              "zidl sized the buffer for the fixed part plus every bound: 4096 points, 16 detections, 64 bytes of "
-              "text.", ["mvp:idl"], lb=True),
+        group("buf", "one loaned buffer: kBufferSize = 49 600 bytes, a PointCloud of 49 568", 4, 112, 932, 124,
+              "memory", "zidl sized it for the maximum: 4096 points, 16 detections, 64 characters. The fields are "
+              "in name order.", ["mvp:model"], lb=True),
     ],
     "blocks": [
-        block("tpub", "TypedPublisher::Loan", 20, 14, 230, 70, "lib",
-              "Constructs <code>PointCloud{}</code> at the start of the buffer.", ["lib:typed.loan"],
-              sub="the fixed part"),
-        block("arena", "Arena", 300, 14, 300, 70, "lib",
-              "A bump allocator over the loaned buffer: it places variable parts behind the fixed part and sets the "
-              "fields that describe them. It never allocates memory and never frees.",
-              ["api:zd::Arena", "lib:arena.allocate"], sub="allocate() · assign() · used()"),
-        block("fixed", "PointCloud: 48 B", 20, 142, 230, 76, "pubmem",
-              "The fixed part. <code>points</code> and <code>source</code> are <code>{offset, count}</code> pairs, "
-              "relative to the start of the sample: never pointers.", ["mvp:idl", "lib:arena.seq"],
-              sub="points{48, 1000} · source{12048, 10}"),
-        block("points", "points: 1000 × Vec3", 262, 142, 330, 76, "pubmem", "12 000 bytes, aligned for Vec3.",
-              ["mvp:fill"], sub="offset 48"),
-        block("source", "source", 604, 142, 110, 76, "pubmem", "Ten bytes of UTF-8, no terminator.",
-              ["mvp:fill"], sub="10 B"),
-        block("free", "not published", 726, 142, 194, 76, "spare",
-              "The rest of the buffer. The sample's size is <code>arena().used()</code>, so this is not part of it.",
-              ["lib:typed.publish"], sub="size = used() = 12 058"),
-        block("tsub", "TypedSubscriber", 20, 284, 230, 66, "lib",
-              "<code>validate()</code> has checked every field before the application sees the sample.",
-              ["lib:typed.take", "mvp:validate"], sub="validated sample"),
-        block("view", "SampleView", 300, 284, 300, 66, "lib",
-              "Checked access: every <code>view()</code> reads the field once and checks offset, alignment and count "
-              "against the sample's size.", ["api:zd::SampleView", "lib:arena.view"], sub="view() · text()"),
+        block("loan", "Writer::Loan", 20, 14, 230, 70, "lib",
+              "The model's struct in the loaned buffer, not cleared.", ["lib:idl.loan.ctor"], sub="a PointCloud"),
+        block("list", "List<T, N> · Text<N>", 640, 14, 280, 70, "lib",
+              "A count and room for the maximum. <code>resize()</code> and <code>assign()</code> refuse what does not "
+              "fit; <code>view()</code> reads the count once and bounds it.", ["api:zi::List", "lib:idl.list"],
+              sub="resize() · assign() · view()"),
+        block("det", "detections: 0 of 16", 20, 142, 180, 76, "pubmem",
+              "A <code>List&lt;Detection, 16&gt;</code>: the count, then room for 16.", ["mvp:fill"],
+              sub="324 B at 0"),
+        block("origin", "origin", 210, 142, 80, 76, "pubmem", "A <code>Vec3</code>.", ["mvp:fill"], sub="12 B"),
+        block("points", "points: 1000 of 4096", 300, 142, 330, 76, "pubmem",
+              "A <code>List&lt;Vec3, 4096&gt;</code>: the count, then room for 4096 points of 12 bytes. Not a "
+              "pointer and not an offset: it means the same in every mapping.", ["mvp:fill"],
+              sub="49 156 B at 336"),
+        block("source", "source", 640, 142, 140, 76, "pubmem",
+              "A <code>Text&lt;64&gt;</code>: the length, then the characters, without a terminator.", ["mvp:fill"],
+              sub="68 B at 49 492"),
+        block("stamp", "stamp", 790, 142, 130, 76, "pubmem", "A time in ns.", ["mvp:fill"], sub="8 B at 49 560"),
+        block("rsub", "Reader::Taken", 20, 284, 230, 66, "lib",
+              "Checked before the application sees it: every count within its maximum.", ["lib:idl.reader.take"],
+              sub="a checked sample"),
+        block("view", "view()", 300, 284, 300, 66, "lib",
+              "Reads the count once and bounds it by the maximum: a <code>Span</code> of the items, a "
+              "<code>std::string_view</code> of the text.", ["api:zi::List::view", "api:zi::Text::view"],
+              sub="Span<Vec3> · string_view"),
     ],
     "arrows": [
-        arrow("a_fixed", "tpub", "fixed", "write", "fields", "Plain fields are written directly.", ["mvp:fill"]),
-        arrow("a_alloc", "arena", "points", "write", "allocate(points, 1000)",
-              "Sets <code>points = {48, 1000}</code> and returns where to write them.", ["lib:arena.allocate"],
-              fs="b", fp=0.4, ts="t"),
-        arrow("a_assign", "arena", "source", "write", "assign(source, …)", "Allocates and copies the text.",
-              ["mvp:fill"], fs="b", fp=0.92, ts="t"),
-        arrow("a_view", "tsub", "view", "call", "view(…)", "The application asks the view for a field.", ["mvp:read"]),
-        arrow("a_vp", "points", "view", "read", "Span<Vec3>", "Or <code>nullopt</code> when the field is malformed.",
-              ["lib:arena.view"], fs="b", fp=0.78, ts="t", tp=0.62),
-        arrow("a_vs", "source", "view", "read", "string_view", "Or <code>nullopt</code>.", ["mvp:read"],
+        arrow("a_resize", "loan", "points", "write", "resize(1000) · items[i]",
+              "Sets the count, then writes the items in place.", ["mvp:fill"], fs="b", fp=0.7, ts="t", tp=0.2),
+        arrow("a_assign", "loan", "source", "write", "assign(…)", "Copies the characters and sets the length.",
+              ["mvp:fill"], fs="r", fp=0.5, ts="t", tp=0.4),
+        arrow("a_view", "rsub", "view", "call", "view()", "The application asks for the items.", ["mvp:read"]),
+        arrow("a_vp", "points", "view", "read", "Span<Vec3>", "At most 4096 items, whatever the count says.",
+              ["lib:idl.list"], fs="b", fp=0.5, ts="t", tp=0.6),
+        arrow("a_vs", "source", "view", "read", "string_view", "At most 64 characters.", ["lib:idl.text"],
               fs="b", fp=0.3, ts="t", tp=0.92),
     ],
 }
 
 VARIABLE_SIZE = {
     "id": "variable_size", "group": GROUP, "title": "Variable-size samples",
-    "lead": "Sequences and strings follow the fixed part inside the same buffer, described by offsets; the "
-            "subscriber reaches them only through checked views.",
+    "lead": "A list keeps its count and room for its maximum, a text its length and its characters: one struct of "
+            "fixed size, without pointers; a reader reads each count once and never past the maximum.",
     "when": "<p>Samples vary in size, such as point clouds, object lists and names, but must still be read in place "
-            "and must not let a faulty publisher make a reader step outside the buffer.</p>",
+            "and must not let a faulty writer make a reader step outside the buffer.</p>",
     "guarantees": [
-        "Variable parts are offsets and counts relative to the sample, never pointers: a sample means the same in "
-        "every process's mapping.",
-        "A reader never steps outside the sample. Every access goes through <code>SampleView</code>, which reads the "
-        "field once per call and checks its offset, alignment and count against the sample, so even a field that a "
-        "faulty publisher changes after validation cannot lead outside.",
-        "The arena allocates no memory: it lays parts out inside the loaned buffer, and fails cleanly when they do "
-        "not fit.",
-        "Only the used part of the buffer is published.",
+        "A sample is one struct of fixed size: lists, texts and maps hold a count and room for their maximum. There "
+        "are no pointers and no offsets, so a sample means the same in every process's mapping.",
+        "A reader never steps outside a list or a text: <code>view()</code> reads the count once and never returns "
+        "more than the maximum, so a count that a faulty writer changes later cannot lead outside.",
+        "A sample with a count above its maximum is given back before the application sees it "
+        "(<code>Verdict::kMalformed</code>).",
+        "<code>resize()</code>, <code>assign()</code> and <code>insert()</code> refuse what does not fit, and then "
+        "change nothing.",
     ],
     "body": """
-<p>A sample type may contain {{API:zd::Seq|Seq&lt;T&gt;}} and {{API:zd::Str|Str}} fields: an offset and a count,
-relative to the start of the sample. In the IDL they are <code>sequence&lt;T, N&gt;</code> and
-<code>string&lt;N&gt;</code> with a bound <code>N</code>, and zidl sizes the topic's buffer for the fixed part plus
-every bound.</p>
-<p>The publisher fills them through the loan's {{API:zd::Arena}}, a bump allocator over the loaned buffer. The
-subscriber reaches them through the sample's {{API:zd::SampleView}}, which hands out a {{API:zd::Span}} or a
-<code>std::string_view</code> only after it has checked the field against the sample.</p>""",
+<p>In plain C, the representation every model has, <code>list(T) { max = N }</code> is a {{API:zi::List|List&lt;T, N&gt;}}:
+a count and room for <code>N</code> items. A text is a {{API:zi::Text|Text&lt;N&gt;}}, a map a {{API:zi::Map|Map}}, an
+optional an {{API:zi::Optional|Optional}}. The sample stays one struct of fixed size, and zidl sizes the buffer for
+the maximum.</p>
+<p>The writer sets the counts. The reader reaches the items through <code>view()</code>, which reads the count once and
+bounds it by the maximum. The generated check rejects a sample whose count is above its maximum before the
+application sees it. The price is room: the buffer holds the maximum, used or not. A large list can have a
+representation of its own instead, laid out in columns for the code that reads it (see the section on the IDL).</p>""",
     "mvp": "examples/mvp/variable_size.cpp",
     "snippets": {
-        "idl": {"path": "idl/demo.zidl", "start": lit("// Variable size: the points and the source name follow"),
-                "end": lit("string<64> source;"), "plus": 1, "title": "idl/demo.zidl: PointCloud"},
-        "validate": {"path": "idl/demo.zidl.hpp", "start": lit("inline bool validate(const PointCloud &v"),
-                     "block": True, "title": "generated: validate(PointCloud)"},
-        "fill": {"start": lit("auto loan = pub.loan();"), "end": lit("(void)pub.publish(std::move(loan));"),
-                 "title": "filling the variable parts"},
-        "read": {"start": lit("auto cloud = sub.take();"), "end": lit("if (!points || points->empty() || !source)"),
-                 "title": "reading them through checked views"},
+        "model": {"path": SPEC + "idl/demo.lua", "start": lit("-- Up to 4096 points, 16 detections"),
+                  "end": lit('source     = text { charset = "ascii", max = 64 },'), "plus": 1,
+                  "title": "idl/demo.lua: PointCloud"},
+        "fill": {"start": lit("auto loan    = io.clouds.loan();"),
+                 "end": lit("return io.clouds.publish(std::move(loan)) ? 0 : 1;"), "title": "setting the counts"},
+        "read": {"start": lit("auto             cloud = io.cloud_in.wait_for(2s);"),
+                 "end": lit('return points.size() == 1000 && source == "roof lidar" ? 0 : 1;'),
+                 "title": "reading through view()"},
     },
     "blocks": var_blocks,
     "seq": {
-        "parts": [part("app", "publisher app"), part("loan", "Loan · Arena"), part("buf", "buffer"),
-                  part("tsub", "TypedSubscriber"), part("view", "SampleView")],
+        "parts": [part("app", "writer app"), part("loan", "Loan"), part("buf", "buffer"), part("r", "Reader"),
+                  part("view", "view()")],
         "steps": [
-            step("app", "loan", "pub.loan()",
-                 "<code>PointCloud{}</code> is constructed at the start of the buffer; the arena starts right behind "
-                 "it, at <code>sizeof(PointCloud)</code> = 48.", ["mvp:fill", "lib:typed.loan"],
-                 ["tpub", "fixed", "a_fixed"]),
-            step("app", "loan", "arena().allocate(points, 1000)",
-                 "Rounds up to the alignment of <code>Vec3</code>, checks that 1000 elements fit, sets "
-                 "<code>points = {48, 1000}</code> and returns where to write them. If they do not fit it returns "
-                 "<code>nullptr</code> and leaves the field untouched.", ["mvp:fill", "lib:arena.allocate"],
-                 ["arena", "points", "fixed", "a_alloc"]),
-            step("app", "buf", "write 1000 points", "", ["mvp:fill"], ["points"]),
-            step("app", "loan", "assign(source, \"roof lidar\")",
-                 "Allocates 10 bytes and copies the text: a <code>Str</code> is UTF-8 bytes with a count, not "
-                 "NUL-terminated.", ["mvp:fill", "lib:arena.seq"], ["arena", "source", "fixed", "a_assign"]),
+            step("app", "loan", "io.clouds.loan()",
+                 "The <code>PointCloud</code> in the loaned buffer, not cleared: every count still holds what an "
+                 "earlier sample left there.", ["mvp:fill", "lib:idl.loan.ctor"], ["loan"]),
+            step("app", "buf", "points.resize(1000)",
+                 "Sets the count; above 4096 it returns <code>false</code> and changes nothing.",
+                 ["mvp:fill", "lib:idl.list"], ["loan", "list", "points", "a_resize"]),
+            step("app", "buf", "points.items[i] = …", "The items are written in place.", ["mvp:fill"], ["points"]),
+            step("app", "buf", "detections.resize(0)", "Every count is set, since <code>loan()</code> does not clear.",
+                 ["mvp:fill"], ["det"]),
+            step("app", "buf", "source.assign(\"roof lidar\")",
+                 "Copies 10 characters and sets the length; above 64 it returns <code>false</code>.",
+                 ["mvp:fill", "lib:idl.text"], ["source", "a_assign"]),
             step("app", "loan", "publish(loan)",
-                 "The sample's size is <code>arena().used()</code>: the fixed part plus what the arena placed. The "
-                 "rest of the buffer is not part of the sample.", ["lib:typed.publish"], ["tpub", "free"]),
-            step("tsub", "tsub", "take(): validate()",
-                 "The generated <code>validate()</code> checks every sequence and string against the sample's size and "
-                 "the field's bound, and validates the elements that have checks of their own (the enum in "
-                 "<code>Detection</code>). A malformed sample is given back and counted.",
-                 ["mvp:validate", "lib:typed.take"], ["tsub"]),
-            step("tsub", "view", "view(points, 4096)",
-                 "Reads the field once (<code>load_once</code>), since the publisher could still change it, then "
-                 "checks offset, alignment and count against the sample. Returns a <code>Span&lt;Vec3&gt;</code>, or "
-                 "<code>nullopt</code>.", ["mvp:read", "lib:arena.view"], ["tsub", "view", "a_view", "a_vp"]),
-            step("tsub", "view", "text(source, 64)", "The same for the string: a <code>std::string_view</code> into "
-                 "the sample, or <code>nullopt</code>.", ["mvp:read"], ["view", "a_vs"]),
-            note(["tsub", "view"], "the views point into the pool",
-                 "No copy: the span and the string view point into the publisher's buffer, valid while the sample is "
-                 "held.", [], ["points", "source"]),
+                 "Always <code>sizeof(PointCloud)</code>, 49 568 bytes: the sample has a fixed size.",
+                 ["lib:idl.writer.publish"], ["loan"]),
+            step("r", "r", "wait_for(): check()",
+                 "The generated check reads each count once. Above its maximum, the sample is given back and counted "
+                 "as malformed.", ["mvp:read", "lib:idl.reader.take"], ["rsub"]),
+            step("r", "view", "points.view()",
+                 "Reads the count once and bounds it by 4096: a <code>Span&lt;Vec3&gt;</code> of the items.",
+                 ["mvp:read", "lib:idl.list"], ["rsub", "view", "a_view", "a_vp"]),
+            step("r", "view", "source.view()",
+                 "The same for the text: a <code>std::string_view</code> of at most 64 characters.",
+                 ["mvp:read", "lib:idl.text"], ["view", "a_vs"]),
+            note(["r", "view"], "the views point into the pool",
+                 "No copy: the span and the string view point into the writer's buffer. They are valid while the "
+                 "sample is held.", [], ["points", "source"]),
         ],
     },
-    "api": ["zd::Seq", "zd::Str", "zd::Span", "zd::Arena", "zd::Arena::allocate", "zd::Arena::assign",
-            "zd::SampleView", "zd::SampleView::view", "zd::SampleView::text", "zd::TypedPublisher::Loan::arena",
-            "zd::TypedSubscriber::Sample::view"],
-    "tests": ["typed_variable_parts_round_trip_through_the_arena", "typed_the_arena_refuses_what_does_not_fit",
-              "typed_malformed_samples_are_rejected_before_anyone_reads_them",
-              ("typed_a_view_never_leaves_the_sample_even_if_the_field_changes_later",
-               "checks fields that point past the end, wrap around, are misaligned or exceed the reader's bound; that "
-               "a field changed after validation is checked again rests on <code>view()</code> reading it on every "
-               "call, which no test changes a field to show")],
+    "api": ["zi::List", "zi::List::view", "zi::List::resize", "zi::Text", "zi::Text::assign", "zi::Map",
+            "zi::Optional", "zi::Span"],
+    "tests": ["idl_plain_c_reads_in_place_and_as_snapshot", "idl_checks_reject_what_breaks_the_model",
+              ("idl_crc32c_and_views_keep_their_bounds",
+               "shows, for a column, that a count above the capacity reads as the capacity; <code>List::view()</code> "
+               "bounds a count the same way, which no test shows for a list")],
     "pitfalls": [
-        "Pass the field's bound as <code>max_count</code>, as the MVP does: a count above the bound is then refused "
-        "too.",
-        "Keep the <code>Sample</code> alive while you use a span or string view taken from it.",
+        "Set every count: <code>loan()</code> does not clear the buffer, so a list you do not resize keeps the count "
+        "of an earlier sample.",
+        "The buffer holds the maximum, used or not. For a large list that few readers read, a representation of "
+        "columns lets each reader copy or touch only what it reads.",
+        "Keep the <code>Taken</code> alive while you use a span or a string view taken from it.",
     ],
 }
 
@@ -293,37 +305,37 @@ subscriber reaches them through the sample's {{API:zd::SampleView}}, which hands
 mixed_blocks = {
     "w": 940, "h": 360,
     "groups": [
-        group("gp", "publisher: developed to B", 4, 4, 300, 352, "thread",
-              "In the MVP one process; in practice usually separate processes."),
+        group("gp", "speed_writer: developed to B", 4, 4, 300, 352, "process", "A process of its own."),
         group("gm", "shared", 330, 4, 280, 352, "memory", "The topic's objects."),
-        group("gs", "subscriber: requires D", 636, 4, 300, 352, "thread",
-              "A reader developed to a higher integrity than its publisher."),
+        group("gs", "speed_reader: developed to D", 636, 4, 300, 352, "process",
+              "The same app as in the use case typed, in another deployment."),
     ],
     "blocks": [
-        block("pub", "Publisher<Topic>", 20, 40, 268, 80, "lib",
-              "<code>kIntegrity</code> comes from the topic (<code>integrity = B</code> in the IDL).",
-              ["lib:publisher.ctor", "mvp:integrity"], sub="kIntegrity = kB"),
-        block("papp", "application", 20, 160, 268, 70, "app", "Writes samples as usual.", sub="publishes"),
+        block("pub", "Writer", 20, 40, 268, 80, "lib",
+              "The channel's <code>kIntegrity</code> is the writer's level from the deployment.",
+              ["mvp:deploy", "lib:publisher.ctor"], sub="kIntegrity = kB"),
+        block("papp", "application", 20, 160, 268, 70, "app", "Writes samples as in the use case typed.",
+              sub="publishes"),
         block("pblock", "PublisherBlock", 346, 40, 248, 80, "pubmem", "The header carries the integrity.",
               ["api:zd::Layout::Header"], sub="header.integrity = B"),
         block("pool", "Pool", 346, 160, 248, 80, "pubmem",
-              "The sample. The publisher could still change it while a reader checks it: in place, a check would "
+              "The sample. The writer could still change it while a reader checks it: in place, a check would "
               "prove nothing.", ["api:zd::Layout::Pool"], sub="may change at any time"),
-        block("sub", "Subscriber<Topic>", 652, 40, 268, 80, "lib",
-              "Requires D for zero copy; <code>zero_copy_allowed()</code> is false.", ["mvp:options"],
-              sub="zero_copy_integrity = kD"),
-        block("snap", "Snapshot", 652, 160, 268, 70, "private",
-              "The subscriber's own memory: once copied, the sample can no longer change.",
-              ["lib:typed.snapshot"], sub="copied, then checked"),
-        block("sapp", "application", 652, 268, 268, 70, "app", "Reads the checked copy.", ["mvp:read"],
-              sub="uses copy.value()"),
+        block("sub", "Reader", 652, 40, 268, 80, "lib",
+              "Its setup, generated from the deployment, says <code>kTake = kSnapshot</code> and "
+              "<code>kZeroCopyIntegrity = kD</code>.", ["mvp:setup", "api:zi::Take"], sub="snapshots"),
+        block("snap", "private copy", 652, 160, 268, 70, "private",
+              "The Reader's own memory: once copied, the sample can no longer change.", ["lib:idl.reader.take"],
+              sub="copied, then checked"),
+        block("sapp", "application", 652, 268, 268, 70, "app", "Reads the checked copy: the same code as in place.",
+              ["mvp:read"], sub="wait_for(2s)"),
     ],
     "arrows": [
         arrow("a_int", "pub", "pblock", "write", "integrity B", "Written when the publisher starts.",
               ["lib:publisher.ctor"]),
-        arrow("a_gate", "pblock", "sub", "read", "B < D", "No zero copy from this publisher.",
+        arrow("a_gate", "pblock", "sub", "read", "B < D", "No zero copy from this writer.",
               ["lib:subscription.meet"]),
-        arrow("a_sample", "papp", "pool", "write", "sample", "A WheelSpeed.", ["mvp:read"]),
+        arrow("a_sample", "papp", "pool", "write", "sample", "A <code>WheelSpeed</code>.", ["mvp:read"]),
         arrow("a_copy", "pool", "snap", "read", "memcpy", "<code>take_copy()</code> copies, then gives the buffer "
               "back at once.", ["lib:subscriber.take_copy"]),
         arrow("a_use", "snap", "sapp", "read", "checked copy", "The application reads the copy.", ["mvp:read"]),
@@ -332,80 +344,83 @@ mixed_blocks = {
 
 MIXED_INTEGRITY = {
     "id": "mixed_integrity", "group": GROUP, "title": "A reader of higher integrity",
-    "lead": "A subscriber that requires more integrity than its publisher has is refused zero copy and reads "
-            "checked private copies instead.",
+    "lead": "The deployment says that the reader is developed to a higher integrity than its writer; zidl gives it "
+            "snapshots, checked private copies. Its code does not change.",
     "when": "<p>A safety-relevant consumer (say ASIL D) uses data from a producer developed to a lower level (say "
             "ASIL B) and must not depend on the producer behaving between the consumer's check and its use.</p>",
     "guarantees": [
-        "A subscriber never reads in place from a publisher of lower integrity than it requires: <code>take()</code> "
-        "is refused as misuse (<code>Misuse::kZeroCopyForbidden</code>).",
-        "A snapshot is checked after it was copied into memory the publisher cannot reach: there is no gap between "
-        "the check and the use.",
-        "A snapshot is reused across takes: no allocation.",
+        "A reader never reads in place from a writer of lower integrity: zidl sets its "
+        "<code>zero_copy_integrity</code> to its own level, and the library refuses a zero-copy <code>take()</code> "
+        "as misuse (<code>Misuse::kZeroCopyForbidden</code>).",
+        "A snapshot is checked after it was copied into memory the writer cannot reach: there is no gap between the "
+        "check and the use.",
+        "The reader's code is the code that reads in place: the deployment decides, and the generated setup carries "
+        "the decision.",
+        "With a representation of columns and <code>read</code>, a snapshot copies only the header and the columns "
+        "the reader reads.",
     ],
     "body": """
-<p>When a high-integrity reader consumes data from a lower-integrity producer, reading in place is unsafe even through
-a read-only mapping: the producer may change the bytes between the reader's check and its use. The subscriber
-declares the integrity it requires for zero copy, {{API:zd::Subscriber::Options|Options::zero_copy_integrity}}; the
-publisher declares its own in the topic ({{API:zd::Traits::kIntegrity|kIntegrity}}, or <code>integrity</code> in
-the IDL).</p>
-<p>If the publisher's level is lower, the subscriber reads through
-{{API:zd::TypedSubscriber::take_snapshot|take_snapshot()}}: a copy into its own memory, then the check. That costs
-one copy of the sample; slots, grant and isolation are unchanged.</p>""",
+<p>The two apps are those of the use case typed; only the deployment differs (<code>deploy/mixed_integrity.lua</code>):
+<code>speed_reader</code> is developed to ASIL D, <code>speed_writer</code> to B. zidl derives the reader's setup:
+{{API:zi::Take|Take::kSnapshot}}, and <code>zero_copy_integrity</code> D for its {{API:zd::Subscriber::Options|Subscriber}}.
+The library then refuses zero copy from the B writer, and the Reader copies each sample into its own memory with
+{{API:zd::Subscriber::take_copy|take_copy()}} before it checks it.</p>
+<p>A copy costs one <code>memcpy</code> of the sample per take; slots, grant and isolation are unchanged. When the
+channel has a representation of columns and the reader states <code>read</code>, the copy is partial: the header and
+the columns it reads (<code>Take::kPartialSnapshot</code>; see the section on the IDL). A reader may read a writer of
+lower integrity in place only on a transport that seals the published buffers, and only when it states
+<code>snapshot = false</code>.</p>""",
     "mvp": "examples/mvp/mixed_integrity.cpp",
     "snippets": {
-        "integrity": {"path": "idl/demo.zidl", "start": lit("topic WheelSpeedTopic : WheelSpeed {"), "block": True,
-                      "title": "idl/demo.zidl: the publisher's integrity"},
-        "options": {"start": lit("zd::Subscriber<Topic>::Options options;"),
-                    "end": lit("zd::Subscriber<Topic> raw_sub = domain.subscribe(0, options);"),
-                    "title": "a subscriber that requires D"},
-        "report": {"start": lit("const char *const level[]"), "end": lit('raw_sub.zero_copy_allowed() ? "yes" : "no");'),
-                   "title": "what the subscriber learned"},
-        "read": {"start": lit("float speed = 0.f;"), "end": lit("speed = copy.value().speed_mps[0];"), "plus": 1,
-                 "title": "in place if allowed, else a checked snapshot"},
+        "deploy": {"path": SPEC + "deploy/mixed_integrity.lua", "start": None, "whole": True, "title": "deploy/mixed_integrity.lua"},
+        "setup": {"start": lit("static_assert(speed_reader::SpeedInSetup::kTake == zc::idl::Take::kSnapshot,"),
+                  "end": lit('"D reads B as snapshots");'), "title": "what zidl derived"},
+        "read": {"start": lit("auto speed = io.speed_in.wait_for(2s);"),
+                 "end": lit("return speed && speed->speed.fl == 27.8f"), "title": "the same call as in place"},
     },
     "blocks": mixed_blocks,
     "seq": {
-        "parts": [part("papp", "publisher app (B)"), part("pub", "Publisher"), part("mem", "shared"),
-                  part("sub", "Subscriber (D)"), part("sapp", "subscriber app (D)")],
+        "parts": [part("papp", "writer app (B)"), part("pub", "Writer"), part("mem", "shared"),
+                  part("sub", "Reader (D)"), part("sapp", "reader app (D)")],
         "steps": [
             step("pub", "mem", "header.integrity = B",
-                 "<code>WheelSpeedTopic</code> declares <code>integrity = B</code>; the publisher writes it into its "
-                 "header when it starts.", ["mvp:integrity", "lib:publisher.ctor"], ["pub", "pblock", "a_int"]),
-            step("sapp", "sub", "zero_copy_integrity = D",
-                 "This subscriber may read in place only from publishers developed to D.", ["mvp:options"],
+                 "The channel's struct carries <code>kIntegrity = kB</code>, the writer's level in the deployment; "
+                 "the publisher writes it into its header when it starts.", ["mvp:deploy", "lib:publisher.ctor"],
+                 ["pub", "pblock", "a_int"]),
+            step("sapp", "sub", "setup: kSnapshot, D",
+                 "zidl compared the levels: D is above B, and the reader states no <code>snapshot</code>, so it takes "
+                 "snapshots, and may read in place only from writers developed to D.", ["mvp:setup", "api:zi::Take"],
                  ["sapp", "sub"]),
             step("sub", "mem", "meet: B < D",
                  "When it meets the publisher, the subscriber reads the integrity once and compares: "
-                 "<code>zero_copy_allowed()</code> is now false.", ["lib:subscription.meet", "mvp:report"],
+                 "<code>zero_copy_allowed()</code> is false.", ["lib:subscription.meet", "mvp:read"],
                  ["sub", "pblock", "a_gate"]),
             step("papp", "mem", "publish a WheelSpeed", "", ["mvp:read"], ["papp", "pool", "a_sample"]),
-            note(["sub", "sapp"], "zero copy not allowed: snapshots",
-                 "The program checks <code>zero_copy_allowed()</code> and reads through a snapshot. A zero-copy "
-                 "<code>take()</code> here would be refused as misuse (<code>Misuse::kZeroCopyForbidden</code>): with "
-                 "<code>OnMisuse::kCount</code> it returns nothing and counts it; with <code>kTrap</code>, the "
-                 "default in debug builds, it aborts. Reading in place would let a lower-integrity publisher change "
-                 "the data between the check and the use.",
-                 ["mvp:read", "lib:subscriber.take", "lib:misuse.enums"], ["sub"]),
-            step("sapp", "sub", "take_snapshot(copy)", "The only way in for this subscriber.",
-                 ["mvp:read", "lib:typed.take_snapshot"], ["sapp", "sub"]),
-            step("mem", "sub", "memcpy; give back",
-                 "<code>take_copy()</code> copies the sample into the subscriber's private memory and returns the "
-                 "buffer at once.", ["lib:subscriber.take_copy"], ["pool", "snap", "a_copy"]),
-            step("sub", "sub", "validate(copy)",
-                 "The copy is checked; the publisher can no longer change it, so the check still holds when the "
-                 "application reads it.", ["lib:typed.take_snapshot"], ["snap"]),
-            step("sub", "sapp", "copy.value()", "", ["mvp:read"], ["snap", "sapp", "a_use"]),
+            step("sapp", "sub", "wait_for(2s)", "The same call as in place.", ["mvp:read", "lib:idl.reader.take"],
+                 ["sapp", "sub"]),
+            step("mem", "sub", "take_copy(); give back",
+                 "The Reader copies the sample into its private memory and returns the buffer at once.",
+                 ["lib:subscriber.take_copy"], ["pool", "snap", "a_copy"]),
+            step("sub", "sub", "check(copy)",
+                 "The copy is checked; the writer can no longer change it, so the check still holds when the "
+                 "application reads it.", ["lib:idl.reader.judge"], ["snap"]),
+            note(["sub", "sapp"], "zero copy refused",
+                 "A zero-copy <code>take()</code> from this subscriber would be refused as misuse "
+                 "(<code>Misuse::kZeroCopyForbidden</code>): with <code>OnMisuse::kCount</code> it returns nothing "
+                 "and counts it; with <code>kTrap</code>, the default in debug builds, it aborts. The Reader never "
+                 "calls it here.", ["lib:subscriber.take", "lib:misuse.enums"], ["sub"]),
+            step("sub", "sapp", "the checked copy", "", ["mvp:read"], ["snap", "sapp", "a_use"]),
         ],
     },
-    "api": ["zd::Integrity", "zd::Subscriber::Options", "zd::Subscriber::publisher_integrity",
-            "zd::Subscriber::zero_copy_allowed", "zd::Subscriber::take_copy", "zd::TypedSubscriber::take_snapshot",
-            "zd::TypedSubscriber::Snapshot", "zd::Misuse"],
-    "tests": ["typed_a_strict_subscriber_reads_a_lower_integrity_publisher_only_through_snapshots"],
+    "api": ["zd::Integrity", "zi::Take", "zd::Subscriber::Options", "zd::Subscriber::publisher_integrity",
+            "zd::Subscriber::zero_copy_allowed", "zd::Subscriber::take_copy", "zi::Reader::take", "zd::Misuse"],
+    "tests": ["idl_plain_c_reads_in_place_and_as_snapshot", "idl_columns_read_in_place_and_as_partial_snapshot",
+              "idl_hold_limits_what_a_subscriber_keeps"],
     "pitfalls": [
-        "The integrity a publisher declares is a claim of its developers; it decides only whether zero copy is "
-        "allowed. It is not a security boundary.",
-        "A <code>Snapshot</code> holds a whole buffer (<code>kBufferSize</code> bytes): create it once and reuse it.",
+        "The integrity a process is developed to is a claim of its developers, written in the deployment; it decides "
+        "only whether zero copy is allowed. It is not a security boundary.",
+        "Each snapshot buffer holds a whole buffer (<code>kBufferSize</code> bytes): the Reader allocates "
+        "<code>hold</code> of them once.",
     ],
 }
 

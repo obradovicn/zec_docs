@@ -43,7 +43,16 @@ With any-slot subscribers, a publisher process cannot learn who got which slot: 
 - **Generate the slot table.** A service description declares the consumers, and the generator assigns their slots.
   Collisions then fail the build instead of the run.
 
+<<<<<<< Updated upstream
 A separate shared-memory object per channel would make the index unnecessary. It would cost up to 32 more objects
+=======
+The IDL layer does the second: zidl gives each subscriber of a channel its slot (`kSlot`), and the generated Writer
+admits only the uids of the slot table. It cannot stop an admitted uid from asking for another slot, because
+`TopicServer`'s `allow` callback does not see the slot asked for
+([writers and readers](../typed/writers-and-readers.md)).
+
+A separate shared-memory object per slot would make the index unnecessary. It would cost up to 32 more objects
+>>>>>>> Stashed changes
 per topic and would hide little, because every subscriber maps the whole pool anyway.
 
 ## Evidence
@@ -58,4 +67,4 @@ per topic and would hide little, because every subscriber maps the whole pool an
 ## Links
 - child_of → [Architecture](README.md)
 - related → [Rendezvous](rendezvous.md)
-- extends → [Open issues](../open-issues.md) (items 8 and 9)
+- extends → [Open issues](../open-issues.md) (items 8, 9 and 13)

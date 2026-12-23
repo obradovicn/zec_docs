@@ -1,60 +1,80 @@
 <section id="idl">
 <h2>IDL: zidl</h2>
-<p>Sample types and topics are described in <code>.zidl</code> files, a small IDL made for shared memory that a
-faulty party may write: every field type is one for which every byte pattern is a valid value, every size is
-bounded, and the generated layout is pinned by the compiler. <code>tools/zidl/zidl.py</code> (Python 3, no
-dependencies) turns a file into one C++ header.</p>
-{{CODE:doc:zidl.lang}}
+<p>How applications communicate is described in a tree of Lua files. Each kind of file is written by whoever knows
+what is in it:</p>
+<table class="compact">
+<tr><th>Files</th><th>What they say</th><th>Written by</th></tr>
+<tr><td><code>idl/**/*.lua</code></td><td>models: what the data means (kinds, units, ranges, maxima); and representations:
+how a model is laid out when plain C is not the layout wanted, such as columns</td><td>interface owners; the
+performance team</td></tr>
+<tr><td><code>platform/transports.lua</code></td><td>how channels travel: zec_direct (zero copy), and SOME/IP, gRPC and
+UDP, which are placeholders</td><td>the platform team</td></tr>
+<tr><td><code>apps/&lt;app&gt;/io.lua</code></td><td>what an app publishes and subscribes to; per subscriber its delivery,
+<code>hold</code>, the fields it reads and its checks</td><td>the app's team</td></tr>
+<tr><td><code>deploy/*.lua</code></td><td>a vehicle variant: its channels (model, representation, transport, room,
+history, CRC) and its processes (integrity, uid)</td><td>system integration</td></tr>
+</table>
+<p><code>tools/zidl</code> (Lua 5.4) runs every file in a sandbox, checks them together, and names the line to change
+for every mistake. From a deployment it generates the code of each process, and it writes the reports a reviewer
+reads. From the example in <code>examples/idl</code>, a lidar driver (QM) and a ground filter (ASIL B):</p>
+{{CODE:doc:zidl.model}}
+{{CODE:doc:zidl.io}}
+{{CODE:doc:zidl.deploy}}
 
 <h3>Generating</h3>
-<pre class="code plain">python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp           # write
-python3 tools/zidl/zidl.py idl/demo.zidl -o idl/demo.zidl.hpp --check   # exit 1 when stale</pre>
-<p>ctest runs the <code>--check</code> form (<code>zidl_generated_header_is_current</code>) and the generator's own
-tests (<code>zidl_tests</code>).</p>
+<p>CMake runs zidl when a spec file changes. <code>zc_idl_generate()</code> makes one target per deployment, an
+interface library with the generated headers; a program links the deployment it is built for:</p>
+{{CODE:doc:zidl.cmake}}
+{{CODE:doc:cmake.idl}}
+<p>zidl needs Lua 5.4. CMake finds one (<code>-DZC_LUA=&lt;path&gt;</code> names it), or downloads Lua's sources from
+lua.org, checks their hash and builds it (<code>ZC_FETCH_LUA</code>, on in a top-level build). Without Lua the library
+builds as before, and the IDL's tests and examples are skipped. On the command line:</p>
+{{CODE:doc:zidl.cli}}
 
 <h3>What it generates</h3>
-<p>From the example interface:</p>
-{{CODE:doc:zidl}}
-<p>each struct becomes a plain C++ struct, with <code>static_assert</code>s on its size, alignment and every field
-offset, so that no compiler can lay it out differently without failing the build:</p>
-{{CODE:doc:zidl.struct}}
-<p>a <code>validate()</code> function for every struct with something to check, directly or in a nested struct: an
-enum, a sequence or a string. The typed subscriber runs it before the application sees a sample. It checks enum
-values, and every sequence and string against the sample's size and the field's bound:</p>
-{{CODE:doc:zidl.validate}}
-<p>and per topic a struct that is at once the topic's description and its Config. The type id is a 64-bit FNV-1a hash
-of the type's canonical description: package, type and field names, field types, bounds and enum values. Two programs
-agree on it when they were built from the same definition; a renamed field gives another id, even though the layout
-stays the same:</p>
-{{CODE:doc:zidl.topic}}
-
-<h3>Types</h3>
 <table class="compact">
-<tr><th>zidl</th><th>C++</th><th>Notes</th></tr>
-<tr><td><code>u8 u16 u32 u64</code>, <code>i8 i16 i32 i64</code></td><td><code>std::uint8_t</code> … <code>std::int64_t</code></td><td>aligned to their size</td></tr>
-<tr><td><code>f32 f64</code>, <code>char</code></td><td><code>float</code>, <code>double</code>, <code>char</code></td><td></td></tr>
-<tr><td><code>enum E : u8 { … }</code></td><td><code>enum class E : std::uint8_t</code></td><td>unknown values are rejected by <code>validate()</code></td></tr>
-<tr><td><code>struct S { … }</code></td><td>a plain struct</td><td>trivially copyable, standard layout</td></tr>
-<tr><td><code>T name[N]</code></td><td><code>T name[N]</code></td><td>fixed array</td></tr>
-<tr><td><code>sequence&lt;T, N&gt;</code></td><td>{{API:zd::Seq|zc::direct::Seq&lt;T&gt;}}</td><td>at most N elements, behind the fixed part</td></tr>
-<tr><td><code>string&lt;N&gt;</code></td><td>{{API:zd::Str|zc::direct::Str}}</td><td>at most N bytes of UTF-8, no terminator</td></tr>
+<tr><th>File</th><th>Contents</th></tr>
+<tr><td><code>models.hpp</code></td><td>every model in plain C, the representation every model has: the fields in name
+order, a list as a {{API:zi::List|List}}, a text as a {{API:zi::Text|Text}}, a map as a {{API:zi::Map|Map}}, an
+optional as an {{API:zi::Optional|Optional}}, an enum as an <code>enum class</code> in the struct; and
+<code>static_assert</code>s on the size, alignment and offset of every field</td></tr>
+<tr><td><code>channels.hpp</code></td><td>per channel of the deployment a struct that is the channel's Config, with the
+topic, the layout id as the type id, the sample's size, history, CRC and the slot table of uids; a placeholder channel
+gets its name only</td></tr>
+<tr><td><code>&lt;app&gt;/io.hpp</code></td><td>per process: a view per end whose channel has a representation of its
+own, a setup per subscriber (slot, delivery, <code>hold</code>, how it takes a sample, its checks), and a class
+<code>Io</code> with a {{API:zi::Writer}} or a {{API:zi::Reader}} per end</td></tr>
 </table>
-<p>Not allowed: <code>bool</code> (not every byte is a valid bool; use <code>u8</code>), pointers, unbounded
-sequences, and sequences or arrays of sequences or strings (wrap them in a struct).</p>
+<p>An app's code names its app, not the deployment: <code>ground_filter::Io</code> is the same type, with other
+contents, in every deployment the app is built for. An end whose channel a deployment does not declare is still a
+member, an {{API:zi::UnconnectedWriter}} or {{API:zi::UnconnectedReader}} that does nothing, so one source builds for
+every deployment. The ground filter's code:</p>
+{{CODE:doc:zidl.program}}
 
-<h3>Topic properties</h3>
+<h3>What the layer adds to zc::direct</h3>
+<p><code>zc::idl</code> uses the public API of <code>zc::direct</code> only; the library knows nothing of the IDL.</p>
 <table class="compact">
-<tr><th>Property</th><th>Meaning</th><th>Default</th></tr>
-<tr><td><code>name</code></td><td>the topic name: a path such as <code>/chassis/wheel_speed</code> (naming rules: {{API:zd::check_topic_name|check_topic_name()}})</td><td>required</td></tr>
-<tr><td><code>subscribers</code>, <code>grant</code>, <code>working</code></td><td><code>kSubscribers</code>, <code>kGrant</code>, <code>kWorking</code> of the Config</td><td>required</td></tr>
-<tr><td><code>ring</code></td><td><code>kRing</code>, a power of two not below the grant</td><td>the smallest such</td></tr>
-<tr><td><code>pool</code></td><td><code>kPool</code>; zidl refuses less than the isolation minimum</td><td>the isolation minimum</td></tr>
-<tr><td><code>integrity</code></td><td><code>kIntegrity</code>: <code>QM</code>, <code>A</code>, <code>B</code>, <code>C</code> or <code>D</code></td><td><code>QM</code></td></tr>
-<tr><td><code>seal</code></td><td><code>kSealPublished</code></td><td><code>false</code></td></tr>
+<tr><th>The deployment says</th><th>The layer does</th></tr>
+<tr><td>the processes' uids</td><td>The Writer's allow callback admits only the uids of the channel's slot table; each
+Reader asks for its own slot. The callback cannot see the slot a client asks for, so code not generated by zidl, under
+an admitted uid, could take another admitted slot.</td></tr>
+<tr><td><code>history = N</code></td><td>The Writer keeps copies of the last N samples in its own memory and publishes
+them to a subscriber that joins later. One working loan more; the pool does not grow.</td></tr>
+<tr><td><code>crc = true</code></td><td>A CRC-32C after each sample; a subscriber with <code>validation.crc</code> checks
+it.</td></tr>
+<tr><td>the integrity of each process</td><td>A subscriber above its publisher takes snapshots: checked private copies.
+In a representation of columns, a subscriber that states <code>read</code> copies only the header and the columns it
+reads (a partial snapshot).</td></tr>
+<tr><td><code>validation</code></td><td>Before the application sees a sample, the Reader checks its structure (always),
+its age (<code>max_age</code>) and the ranges of the fields it reads (<code>range</code>); it gives back what fails and
+counts it.</td></tr>
 </table>
-<p>The buffer size is computed: the fixed part plus every sequence and string at its bound, rounded up to the cache
-line (or the page, with <code>seal</code>).</p>
+<p>Not done in the layer: a grant per slot. With latest delivery the library replaces offers inside a slot, and the
+layer cannot tell a pending offer from a taken sample; a grant per slot needs a change in the library. Protobuf and
+SOME/IP are representations every model has, and gRPC, SOME/IP and UDP are transports zidl checks, but it generates
+no code that encodes or sends them yet.</p>
 
+<<<<<<< Updated upstream
 <h3>Next: the IDL chain</h3>
 <p>A next step for zidl is drafted on a page of its own, <a href="idl.html">From model to deployment</a>. A topic is
 described by five kinds of files, each written by whoever knows what is in it: the model (what the data means), its
@@ -62,4 +82,9 @@ representation (how it is laid out), the interface (what a provider offers), acc
 touches) and the deployment (which processes run where). A tool checks them together and derives the Configs, a view
 per profile, and reports. The page walks through two applications, a QM lidar driver and an ASIL B ground filter,
 showing what is configured when.</p>
+=======
+<h3>From model to deployment</h3>
+<p>The page <a href="idl.html">From model to deployment</a> walks through the example: what each file says, what zidl
+reports and generates, and what is configured when, from the model to the running processes.</p>
+>>>>>>> Stashed changes
 </section>

@@ -1,11 +1,20 @@
+<<<<<<< Updated upstream
 deploy l2: 3 topics, 5 processes; pools 27.8 MB with a grant per slot (43.6 MB with one grant for all slots)
 
 /chassis/wheel_speeds  WheelSpeeds (natural), 64 B per buffer; event
   publisher  chassis_gateway (B): wheel_writer; working 1
   slot 0  object_tracker  QM  queue hold 1 backlog 10     grant 11  in place
-  Config     kSubscribers 1, kGrant 11, kRing 16, kWorking 1, kBufferSize 64, kIntegrity kB
-  pool       12 buffers, 768 B with one grant for all slots; 12 buffers, 768 B with a grant per slot
+=======
+deploy l2: 4 channels, 5 processes; pools 41.6 MB
 
+chassis_gateway/wheels/speeds  WheelSpeeds as plain C, 64 B per buffer, a CRC after it; on shm, topic /chassis_gateway/wheels/speeds
+  publisher  chassis_gateway (B): wheel_writer at 100Hz; working 1
+  slot 0  object_tracker  QM  queue hold 1 backlog 10     grant 11  in place; checks max_age 30ms, crc
+>>>>>>> Stashed changes
+  Config     kSubscribers 1, kGrant 11, kRing 16, kWorking 1, kBufferSize 64, kIntegrity kB
+  pool       12 buffers, 768 B
+
+<<<<<<< Updated upstream
 /lidar_front/points  PointCloud.columns, 1 982 976 B per buffer; event
   publisher  lidar_driver (QM): scan_writer, then health_writer; working 2
   slot 0  ground_filter   B   latest hold 1               grant 2   snapshot of 3 fields: 540 800 B per take (27%), 5.4 MB/s at 10Hz
@@ -17,6 +26,27 @@ deploy l2: 3 topics, 5 processes; pools 27.8 MB with a grant per slot (43.6 MB w
 
 /lidar_front/status  LidarStatus (natural), 64 B per buffer; field: the newest value is kept for late joiners
   publisher  lidar_driver (QM): status_writer; working 1
+=======
+lidar_driver/front/points  PointCloud as columns, 1 982 976 B per buffer; on shm, topic /lidar_driver/front/points
+  publisher  lidar_driver (QM): scan_writer at 10Hz; working 1
+  slot 0  ground_filter   B   latest hold 1               grant 2   partial snapshot of 2 columns: at most 540 800 B per take (27%), 5.4 MB/s at 10Hz; checks max_age 150ms, range
+  slot 1  object_tracker  QM  latest hold 2               grant 3   in place; checks max_age 150ms
+  slot 2  recorder        QM  queue hold 1 backlog 4      grant 5   in place
+  slot 3  free                                            grant 5   for a later subscriber: in place up to QM, else snapshots
+  room       stated on the channel: slots = 4 (needed: 3)
+  Config     kSubscribers 4, kGrant 5, kRing 8, kWorking 1, kBufferSize 1982976, kIntegrity kQM
+  pool       21 buffers, 41.6 MB
+
+lidar_driver/front/status  LidarStatus as plain C, 64 B per buffer; on shm, topic /lidar_driver/front/status
+  publisher  lidar_driver (QM): status_writer; working 1; keeps the last 1 for later subscribers, one loan more
+>>>>>>> Stashed changes
   slot 0  object_tracker  QM  latest hold 1               grant 2   in place
-  Config     kSubscribers 1, kGrant 2, kRing 2, kWorking 1, kBufferSize 64, kIntegrity kQM
-  pool       4 buffers, 256 B with one grant for all slots; 4 buffers, 256 B with a grant per slot
+  Config     kSubscribers 1, kGrant 2, kRing 2, kWorking 2, kBufferSize 64, kIntegrity kQM
+  pool       4 buffers, 256 B
+
+someip:chassis_gateway/wheels/speeds  WheelSpeeds as someip; on someip (someip): a placeholder, zidl generates no code for it yet
+  publisher  chassis_gateway (B): wheel_writer at 100Hz; the sample it writes for chassis_gateway/wheels/speeds
+  subscribers outside l2
+
+not connected: l2 declares no channel of that name
+  publisher scan_writer of lidar_driver: log:lidar_driver/front/points

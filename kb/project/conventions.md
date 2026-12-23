@@ -18,15 +18,17 @@ tags: [project, conventions]
 - A component returns a result; the facade decides what happens.
 
 ## Tests
-- Names are sentences that state the behaviour, prefixed by area: `direct_`, `threads_`, `posix_`, `typed_`,
-  `ring_`, `ledger_`, `membership_`, `latest_`.
+- Names are sentences that state the behaviour, prefixed by area: `direct_`, `threads_`, `posix_`, `ring_`,
+  `ledger_`, `membership_`, `latest_`, and `idl_` for the IDL layer. zidl's tests in `test_zidl.lua` name a
+  report or a mistake, for example `mistake: a typo in a channel name`.
 - Add a few focused cases that would fail without the change; a concurrency fix gets a test that races.
 - The layout test pins the shared-memory layout. Changing it means changing the wire format: bump `kLayoutVersion`.
 
 ## Commits and documentation
 - One concern per commit. Commits made with an AI agent carry a `Co-authored-by: Copilot` trailer.
-- After a change to code that the documentation shows, run both generators in zec_docs ([how](docs-generators.md))
-  and commit the regenerated pages there.
+- After a change to code that the documentation shows, run the three generators in zec_docs
+  ([how](docs-generators.md)) and commit the regenerated pages there. A change to zidl or to `examples/idl` can
+  change the IDL page.
 - The documentation and this knowledge base describe the current design only: no version history.
 
 ## Benchmarks

@@ -1,21 +1,21 @@
 <header>
   <h1>zc::direct — zero-copy publish/subscribe without a broker, free from interference</h1>
-  <p>The design of zec_direct: the library <code>include/zc/direct/</code>, the IDL tool <code>tools/zidl</code>, their tests, examples and benchmarks.</p>
+  <p>The design of zec_direct: the library <code>include/zc/direct/</code>, its tests, examples and benchmarks, and how the IDL layer above it (<code>include/zc/idl/</code>, <code>tools/zidl/</code>) uses it.</p>
   <p>Every claim names the test, example or benchmark behind it.</p>
 </header>
 <nav>
- <a href="#summary">Summary</a><a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#bookkeeping">Bookkeeping</a><a href="#slow">Slow subscribers</a><a href="#api">API</a><a href="#typed">Typed samples</a><a href="#idl">IDL &amp; naming</a><a href="#ffi">Interference</a><a href="#performance">Performance</a><a href="#files">Files</a>
+ <a href="#summary">Summary</a><a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#bookkeeping">Bookkeeping</a><a href="#slow">Slow subscribers</a><a href="#api">API</a><a href="#integrity">Integrity &amp; names</a><a href="#idl">IDL layer</a><a href="#ffi">Interference</a><a href="#performance">Performance</a><a href="#files">Files</a>
 </nav>
 <main>
 <section id="summary">
 <h2>1 · Summary</h2>
-<p>One publisher and up to 32 subscribers share a topic. The publisher writes each sample into a buffer of its own pool, and every subscriber reads that very buffer in place. There is no broker on the data path, no copy, no lock and no system call. All of that holds when a subscriber is faulty too: when it crashes, hangs, scribbles over its own memory or misuses the API. Slow subscribers can choose <b>latest delivery</b>, and <b>typed samples</b> are generated from an IDL.</p>
+<p>One publisher and up to 32 subscribers share a topic. The publisher writes each sample into a buffer of its own pool, and every subscriber reads that very buffer in place. There is no broker on the data path, no copy, no lock and no system call. All of that holds when a subscriber is faulty too: when it crashes, hangs, scribbles over its own memory or misuses the API. Slow subscribers can choose <b>latest delivery</b>. Above the library, an <b>IDL layer</b> generates the typed publishers and subscribers of each application.</p>
 <div class="grid g3k">
  <div class="kpi"><b>{{FFI_COUNT}}</b>interference hazards, each handled and covered by tests. <a href="#ffi">Traceability</a></div>
  <div class="kpi"><b>{{PP_ZC}} ns</b>request/response between two processes, half round trip: {{ICE_X}}× faster than iceoryx2 ({{PP_ICE}} ns) on the same cores, {{FLOOR_X}}× the cost of moving one cache line between them. <a href="#iceoryx2">Comparison</a></div>
  <div class="kpi"><b>{{LATEST_AGE}}</b>age of the sample a slow subscriber takes with latest delivery. With a queue: {{QUEUE_AGE}}. <a href="#slow">Slow subscribers</a></div>
  <div class="kpi"><b>{{SAT}} M/s</b>64-byte samples received between two processes at saturation. <a href="#performance">Performance</a></div>
- <div class="kpi"><b>{{DIRECT_TESTS}} tests</b>for direct communication, plus 3 example programs that check themselves and {{ZIDL_TESTS}} IDL tool tests. The full suite is clean under ASan and TSan.</div>
+ <div class="kpi"><b>{{DIRECT_TESTS}} tests</b>for direct communication, plus {{IDL_TESTS}} for the IDL layer, {{ZIDL_TESTS}} for zidl, and example programs that check themselves. The full suite is clean under ASan and TSan.</div>
  <div class="kpi"><b>0</b>copies, locks or system calls on the data path. Latest delivery adds one atomic exchange per sample.</div>
 </div>
 <h3>Rating</h3>
@@ -24,7 +24,7 @@
 <tr><th>Criterion</th><th class="num">Score</th><th>Why</th></tr>
 <tr><td>Design</td><td class="num score">9</td><td>One writer per shared word; the mailbox word is the only exception, and both sides only exchange it. Membership runs on epochs, every incarnation gets fresh objects, and a slot is recovered only on proof of death. A faulty subscriber can harm only itself, and every interference hazard on this path is handled by construction (<a href="#ffi">table</a>). Not 10: the process rendezvous trusts a socket name that nobody owns, and accepts connections before it checks them (<a href="#limits">limits</a>).</td></tr>
 <tr><td>Freedom from interference</td><td class="num score">6</td><td>The data path holds: a subscriber process can write nothing that another party reads, and a faulty one is cut off alone. The process rendezvous does not hold yet. When the publisher is not running, any local process can take its topic name and feed returning subscribers forged samples. Connections a process never uses stall <code>loan()</code> for milliseconds (<a href="#limits">limits</a>). Fixing these three points would bring this to 9.</td></tr>
-<tr><td>Usability</td><td class="num score">9</td><td>RAII loans and samples; misuse is refused and counted instead of being undefined behaviour; states and refusals are explicit. Two rendezvous cover threads and processes, typed topics come from IDL with checked views, and three example programs check their own claims. Not 10, for two reasons: a publisher that publishes rarely must call <code>collect()</code> now and then to serve joins and leaves, and the process rendezvous is Linux-only (memfd, seals, pidfd, SCM_RIGHTS).</td></tr>
+<tr><td>Usability</td><td class="num score">9</td><td>RAII loans and samples; misuse is refused and counted instead of being undefined behaviour; states and refusals are explicit. Two rendezvous cover threads and processes, an IDL layer generates typed publishers and subscribers with checked views, and the example programs check their own claims. Not 10, for two reasons: a publisher that publishes rarely must call <code>collect()</code> now and then to serve joins and leaves, and the process rendezvous is Linux-only (memfd, seals, pidfd, SCM_RIGHTS).</td></tr>
 <tr><td>Performance</td><td class="num score">9</td><td>Request/response is {{ICE_X}}× faster than iceoryx2 on the same machine, at {{FLOOR_X}}× the cost of moving one cache line between the two cores. The payload size makes no difference, and latest delivery gives slow subscribers sub-microsecond freshness. Not 10: freedom from interference costs CPU time. Loan, publish, take and release take {{COST_Q}} ns on one core ({{COST_L}} ns with latest delivery), which pays for sample numbering, RAII samples and the checks of every descriptor. Between cores this hides behind the cache transfers. <a href="#performance">Details</a></td></tr>
 <tr class="hl"><td><b>Overall</b></td><td class="num score">8</td><td>Held back by the first of the <a href="#limits">limits</a>: three open points in the process rendezvous, found by probing it from another local process. The data path is not affected, and none of the other limits weakens freedom from interference.</td></tr>
 </table>
@@ -36,7 +36,7 @@
  <div class="card"><b>Misuse is refused, never executed.</b> Loans and samples are move-only RAII types. A stale, foreign or double use is refused and counted, or trapped in debug builds.</div>
  <div class="card"><b>Loss is visible.</b> Every sample carries its number on the channel. <code>Sample::skipped()</code> and shared counters tell a subscriber exactly what it missed.</div>
  <div class="card"><b>Queue or latest, per subscriber.</b> Queue delivery gives every sample in order. Latest delivery gives a slow subscriber the newest sample at every take, still zero copy, and the publisher never waits.</div>
- <div class="card"><b>Typed samples from an IDL.</b> <code>zidl</code> generates the types, proofs of their layout, validators and topic descriptions. An arena lays out variable parts; checked views read them.</div>
+ <div class="card"><b>An IDL layer on top.</b> zidl generates the types with proofs of their layout, a Config for each channel, and for each application a class with a Writer or a Reader for each end. <code>zc::idl</code> builds them on the public API of the library.</div>
  <div class="card"><b>Integrity gate.</b> A publisher declares the integrity level it is developed to. A subscriber that needs more reads only checked private copies.</div>
  <div class="card"><b>Fast where it matters.</b> Sample numbers ride in the descriptor's tag, a channel's lifecycle is one word, and returns are collected one cache line at a time.</div>
 </div>
@@ -59,8 +59,13 @@
 <h3>Trust model</h3>
 <table>
 <tr><th>Party</th><th>May fail by</th><th>Effect on the others</th><th>Why</th></tr>
+<<<<<<< Updated upstream
 <tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own channel.</td></tr>
 <tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Views check every offset, sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout.</td></tr>
+=======
+<tr><td>Subscriber</td><td>crashing, hanging, holding samples forever, writing garbage into its own block or mailbox, misusing the API</td><td class="good">none</td><td>It writes nothing another party reads unchecked. Its grant is reserved in the pool, a crash is detected through its pidfd, and garbage faults only its own slot.</td></tr>
+<tr><td>Publisher of lower integrity than a subscriber needs</td><td>writing wrong data, or changing a sample while it is read</td><td class="meh">wrong data, never undefined behaviour</td><td>Such subscribers read only checked private copies. Sizes and descriptors are validated, seals prevent SIGBUS, and <code>wait_for()</code> has a timeout. Above the library, the views of <code>zc::idl</code> read each count once and bound it by its capacity.</td></tr>
+>>>>>>> Stashed changes
 <tr><td>Publisher of sufficient integrity</td><td>—</td><td>—</td><td>It is the arbiter of its topic: a topic needs a trusted owner of its buffers. Its bookkeeping is private, and <code>check_invariants()</code> verifies it in every test.</td></tr>
 </table>
 <h3 id="isolation">The isolation rule</h3>
