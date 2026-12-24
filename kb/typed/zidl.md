@@ -45,7 +45,10 @@ tags: [typed, idl, tooling]
   name, lower-cased, with each run of characters other than `[a-z0-9_]` replaced by `/`. The topic must pass the
   library's rules, and no two channels may get the same topic or the same C++ name.
 - **Representations.** A representation encodes every field of its model, in an encoding that holds the field's
-  range and meets its precision, with a capacity of at least the field's maximum.
+  range and meets its precision, with a capacity of at least the field's maximum. A list of records takes `columns`,
+  whose `order` names each column once; a map takes `sorted_columns`; a list of plain values cannot be laid out yet.
+  `hot` and `cold` name each field once. Step by step:
+  [How to write a representation](../../idl.html#repr-howto).
 - **Channels.** A transport carries only what its kind carries. A `zec_direct` channel carries plain C or a
   representation of its own. A channel has one publishing process.
 - **Ends.** A publisher end writes at most one `zec_direct` channel. A subscriber that reads in place below its
@@ -80,7 +83,7 @@ tags: [typed, idl, tooling]
 - [`tools/zidl/`](https://github.com/obradovicn/zc/tree/master/tools/zidl): `zidl.lua` (the commands), `dsl.lua`
   (the sandboxes), `check.lua`, `report.lua`, `cpp.lua`, `util.lua`;
   [`cmake/zidl.cmake`](https://github.com/obradovicn/zc/blob/master/cmake/zidl.cmake).
-- Tests: [`tools/zidl/test_zidl.lua`](https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.lua), 34
+- Tests: [`tools/zidl/test_zidl.lua`](https://github.com/obradovicn/zc/blob/master/tools/zidl/test_zidl.lua), 38
   tests (ctest `zidl_tests`): the example's numbers, the generated code, impact, and a catalogue of mistakes that
   zidl must name at the line to change.
 

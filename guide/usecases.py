@@ -169,6 +169,8 @@ DOC_SNIPPETS = {
                            title="cmake/zidl.cmake: zc_idl_generate()"),
     "doc:zidl.model": dict(path="examples/idl/idl/perception/model.lua", whole=True,
                            title="examples/idl/idl/perception/model.lua"),
+    "doc:zidl.repr": dict(path="examples/idl/idl/perception/repr.lua", whole=True,
+                          title="examples/idl/idl/perception/repr.lua"),
     "doc:zidl.io": dict(path="examples/idl/apps/ground_filter/io.lua", whole=True,
                         title="examples/idl/apps/ground_filter/io.lua"),
     "doc:zidl.deploy": dict(path="examples/idl/deploy/two_apps.lua", whole=True,

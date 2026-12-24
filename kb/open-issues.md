@@ -64,19 +64,22 @@ tags: [index, backlog]
 17. **The layout report says "-0% more" when plain C is smaller.** `report.lua` prints `plain C instead: … B per
     buffer, N% more` with `pct(plain / total - 1)`, also when that is negative. For the MVPs' `PointCloud.columns`
     (49 664 B) and its plain C (49 600 B) it prints "-0% more". → [zidl](typed/zidl.md)
+18. **A list of plain values cannot be laid out in columns.** `list(real) { max = 8 }` has no column syntax: a
+    representation of its own cannot hold it, and zidl says so. Its element must be a model of one field, which
+    changes the model. → [representations](typed/representations.md)
 
 ## Documentation
-18. The comment at the top of `memory/words.hpp` says the two parties only swap the mailbox word; the publisher stores
+19. The comment at the top of `memory/words.hpp` says the two parties only swap the mailbox word; the publisher stores
     new offers with a plain release store.
-19. Use case 1 (threads), step "next descriptor", shows `take_raw` and `buffer_of` but not `RxRing::take`.
-20. [`guide/site.json`](../guide/site.json), and the code links of this knowledge base, point to
+20. Use case 1 (threads), step "next descriptor", shows `take_raw` and `buffer_of` but not `RxRing::take`.
+21. [`guide/site.json`](../guide/site.json), and the code links of this knowledge base, point to
     <https://github.com/obradovicn/zc>, which is not public: readers without access get a 404 from every source link.
-21. Nothing checks the pages against new zec_direct commits: ctest does not run the generators. A CI job in zec_docs
+22. Nothing checks the pages against new zec_direct commits: ctest does not run the generators. A CI job in zec_docs
     that checks out both repositories and runs the three generators with `--check` would; for the IDL page it would
     first run `idl/run.sh`, with Lua 5.4.
 
 ## Project
-22. No license file. Version 0.1.0; the API may still change. Not assessed against any safety standard.
+23. No license file. Version 0.1.0; the API may still change. Not assessed against any safety standard.
 
 ## Links
 - child_of → [Knowledge base](README.md)

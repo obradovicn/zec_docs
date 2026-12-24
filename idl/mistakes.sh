@@ -21,6 +21,10 @@ try() { # try <title> <file> <sed expression>
 try "intensity stored in 8 bits" idl/perception/repr.lua 's/intensity = unorm16,/intensity = unorm8, /'
 try "the model raises its maximum, the representation does not follow" idl/perception/model.lua \
   's/max = 128 \* 1024 }/max = 256 * 1024 }/'
+try "a column left out of order" idl/perception/repr.lua 's/"intensity", "ring", "valid" }/"intensity", "ring" }/'
+try "columns for a map" idl/perception/repr.lua 's/blocked = sorted_columns {/blocked = columns {/'
+try "a field left out of hot and cold" idl/perception/repr.lua 's/cold   = { "blocked", "frame" }/cold   = { "blocked" }/'
+try "columns to the data logger" deploy/two_apps.lua 's/repr = "protobuf", transport = "logger"/repr = "columns",  transport = "logger"/'
 try "a typo in a read path" apps/object_tracker/io.lua 's/"points\[\].position",/"points[].postion",/'
 try "a typo in a channel name" apps/ground_filter/io.lua 's|"lidar_driver/front/points"|"lidar_driver/front/pionts"|'
 try "two channel names that become the same topic" deploy/two_apps.lua \

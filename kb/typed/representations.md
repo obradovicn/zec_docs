@@ -39,6 +39,9 @@ tags: [typed, idl, variable-size, layout]
   of their own. After the header, every column starts on a cache line of its own.
 - The header holds the scalar fields, the texts, and the count of each list and map. It holds no column offsets:
   the layout fixes every position, and the layout id guards it.
+- `order` names each column of a list once, by its path, and is the order of the columns in memory. A list of plain
+  values (`list(real)`) cannot be laid out yet: its element must be a model. zidl names a layout that does not fit
+  its field: columns for a list of records, sorted columns for a map.
 - A field of a nested model goes into the header by its path: `["origin.x"] = f32`, named so in `hot` or `cold` too.
   Its accessor is `origin_x()`, as a column `position.x` gives `position_x()`; an enum there has the type that the
   nested model declares. zidl reports two fields whose accessors would have one name.
@@ -46,6 +49,9 @@ tags: [typed, idl, variable-size, layout]
   `Column<const E>` reads and spans the count read once. `SortedMap` does the same for a map.
 - Why columns: the ground filter of `examples/idl` reads `position.z` and `valid`. Per 1024 points it loads 66 cache
   lines in columns, 128 in chunks of 16 points, and 256 in packed structs (`zidl cost PointCloud.columns points`).
+
+- Step by step, with the rules and zidl's messages: [How to write a representation](../../idl.html#repr-howto). The
+  guide shows a representation in use case 15 and in its IDL section.
 
 ## Ids
 - The type id is FNV-1a 64 over the model: fields, kinds, units and limits.

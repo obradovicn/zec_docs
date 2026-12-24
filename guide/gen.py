@@ -582,6 +582,20 @@ def check_diagram(uc, A):
         st["code"] = [resolve_code(r, uc, A) for r in st.get("code", [])]
 
 
+def uc_text(uc, text):
+    """A use case's text, where {{CODE:mvp:name}} shows a snippet of its own in place, and {{CODE:lib:...}} or
+    {{CODE:doc:...}} one of the library or of the documentation."""
+
+    def one(m):
+        kind, _, name = m.group(1).partition(":")
+        sid = f"uc:{uc['id']}:{name}" if kind == "mvp" else m.group(1)
+        if sid not in SNIPPETS:
+            raise GenError(f"use case {uc['id']}: its text shows the unknown snippet {m.group(1)}")
+        return f'<div class="codeblock" data-snip="{esc(sid)}"></div>'
+
+    return re.sub(r"\{\{CODE:([^}]+)\}\}", one, text)
+
+
 def plain(html_text):
     """The text of an HTML fragment, without its tags: for places that show text only."""
     return html.unescape(re.sub(r"<[^>]+>", "", html_text))
@@ -637,7 +651,7 @@ def render_usecases(A):
             + "".join(f"<li>{g}</li>" for g in uc["guarantees"])
             + "</ul></div></div>"
         )
-        out.append(f'<div class="uc-body">{uc["body"]}</div>')
+        out.append(f'<div class="uc-body">{uc_text(uc, uc["body"])}</div>')
         out.append(
             f'<div class="diagram-pair" data-uc="{uc["id"]}">'
             f'<figure class="diagram block"><figcaption>Block diagram <span class="hint">click a block or an arrow</span></figcaption><div class="svg-host"></div></figure>'

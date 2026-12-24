@@ -31,7 +31,8 @@ tags: [project, documentation, tooling, decision]
   - a link to an unknown symbol, or one to an overloaded free function without `#match`;
   - a link to a use case that does not exist, or that shows another use case's number.
 - **Code references in diagrams:** `mvp:`, `lib:`, `api:`, `test:`, `doc:`. Text links: an `API:` placeholder in
-  double braces, `API:qualified::name` or `API:qualified::name|label`.
+  double braces, `API:qualified::name` or `API:qualified::name|label`. A use case's text can show a snippet in place:
+  a `CODE:mvp:name` placeholder in double braces, or `CODE:lib:...` and `CODE:doc:...`.
 - In `usecases.FILES`, a path that starts with `docs/` is a file of zec_docs; every other path is one of zec_direct.
 
 ## `zc_direct.html` ← `src/gen.py`
@@ -54,8 +55,9 @@ tags: [project, documentation, tooling, decision]
   zec_direct checkout it uses.
 - zidl lives only in zec_direct: zec_docs has no copy of it, and no example of its own.
 - **It fails on:** an `idl/out/` older than the example, zidl or the scripts that ran it; a snippet whose pattern no
-  longer matches; an unknown snippet, value or placeholder; a snippet defined but not used; and a diagram element or
-  step that names something unknown.
+  longer matches; an unknown snippet, value or placeholder; a snippet defined but not used; a diagram element or
+  step that names something unknown; and a how-to that does not name exactly the encodings and layouts of zidl
+  (`tools/zidl/dsl.lua`), each marked by an `ENC:` placeholder in double braces.
 
 ## Rules
 - In zec_docs, run `python3 src/gen.py` and `python3 idl/gen.py` first, then `python3 guide/gen.py`: the main page

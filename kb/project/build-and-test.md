@@ -21,7 +21,7 @@ tags: [project, build, tests]
 
 ## The ctest entries (27)
 - `zc_tests`: all unit and process tests of the library, in one binary.
-- `zidl_tests`: zidl's 34 tests, `tools/zidl/test_zidl.lua`.
+- `zidl_tests`: zidl's 38 tests, `tools/zidl/test_zidl.lua`.
 - `zc_idl_tests`: the 9 tests of `zc::idl`, with the code that zidl generates from `tests/idl/spec`.
 - `zc_overcommit_refused`: a configuration below the isolation minimum must not compile.
 - `thread_direct_pubsub`, `ipc_direct_pubsub`: the examples.

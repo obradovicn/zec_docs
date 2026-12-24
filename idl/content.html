@@ -191,6 +191,7 @@ subscriber.</li>
 <li>Every choice is checked: capacities against maxima, encodings against ranges and precision.</li>
 <li>It gives the layout id, which includes the type id: the one number that zero-copy partners must share.</li>
 </ul>
+<p>How to write one, step by step: <a href="#repr-howto">How to write a representation</a>.</p>
 
 <h3 id="transport">Transport: how it is carried</h3>
 <p>The platform team states how channels are carried, and each channel names one transport. The kind of a transport
@@ -349,6 +350,108 @@ copy</td><td>not detected; needs a <a href="#library">generation check</a> in th
 <p>In place, a view reads each count once, when the sample is taken, and bounds it by the capacity; the algorithm
 must still read each value once, as {{SNIP:program:estimate|estimate_ground()}} does. Whether the remaining risk is
 acceptable is a decision for the safety case, not for the tool.</p>
+</section>
+
+<section id="repr-howto">
+<h2>How to write a representation</h2>
+<p>Plain C is the representation that every model has, and for most models it is the right one: the chassis file
+above needs nothing more. Write a representation of your own only when the plain C layout costs too much in shared
+memory. The steps use the point cloud of the example, and every rule in them is one that zidl checks.</p>
+
+<h3 id="howto-need">1. Make sure that you need one</h3>
+<ul class="tight">
+<li>Its readers read only some fields of a large sample. In plain C a reader of the heights loads every point; in
+columns it loads only the heights ({{SNIP:out:cost|the cost report}}).</li>
+<li>Plain C stores a field wider than its range and precision need: an intensity in 0..1 to 1e-4 takes 32 bits in
+plain C, and 16 as <code>unorm16</code>.</li>
+<li>A reader of higher integrity must read a copy. With a representation of its own and a stated <code>read</code>, it
+copies only what it reads: a <a href="#lower-integrity">partial snapshot</a>.</li>
+</ul>
+<p>Otherwise keep plain C: a representation is one more file to own, and each change to it changes the layout.</p>
+
+<h3 id="howto-name">2. Name it after its model</h3>
+<p>Put it in a <code>.lua</code> file under <code>idl/</code>, in the namespace of its model, and name it
+<code>&lt;Model&gt;.&lt;name&gt;</code>. A channel selects it by <code>&lt;name&gt;</code>. The names <code>c</code>,
+<code>protobuf</code> and <code>someip</code> are taken: every model has these representations. The team that knows how
+the data is read owns the file.</p>
+{{CODE:lua:repr.head}}
+
+<h3 id="howto-fields">3. Give each field an encoding</h3>
+<p><code>fields</code> encodes each field of the model, and nothing else. zidl checks each encoding against the
+model:</p>
+<table class="compact">
+<tr><th>The field in the model</th><th>Encodings</th><th>zidl checks</th></tr>
+<tr><td><code>integer { range }</code></td><td>{{ENC:u8}} {{ENC:u16}} {{ENC:u32}} {{ENC:u64}} {{ENC:i8}}
+{{ENC:i16}} {{ENC:i32}} {{ENC:i64}}</td><td>that the encoding holds the range</td></tr>
+<tr><td><code>real { range, precision }</code></td><td>{{ENC:f32}} {{ENC:f64}}</td><td>that its step at the largest
+value of the range is at most the precision</td></tr>
+<tr><td><code>real</code> in 0..1</td><td>{{ENC:unorm8}} {{ENC:unorm16}}</td><td>that its step, 1/255 or 1/65535, is
+at most the precision</td></tr>
+<tr><td><code>time</code></td><td><code>u64</code></td><td>that it is <code>u64</code></td></tr>
+<tr><td><code>enum</code></td><td><code>u8</code>, <code>u16</code>, <code>u32</code></td><td>that it holds the
+largest code</td></tr>
+<tr><td><code>bool</code></td><td>{{ENC:bit}} in a column, 8 to a byte; <code>u8</code> for a field of its own</td>
+<td>that a bit is in a column</td></tr>
+<tr><td><code>text { max }</code></td><td>{{ENC:inline_text(n)}}: a length byte, then n characters</td><td>that n is
+at least the maximum, and at most 255</td></tr>
+<tr><td><code>optional(real)</code></td><td><code>f32 { absent = "nan" }</code>, or <code>f64</code> the same</td>
+<td>that the encoding says how absence is stored</td></tr>
+<tr><td>a field of a nested model</td><td>the encoding of its kind, by its path: <code>["origin.x"] = f32</code></td>
+<td>as for its kind; the view's method is <code>origin_x()</code></td></tr>
+</table>
+{{CODE:lua:mvp.origin}}
+
+<h3 id="howto-lists">4. Lay out the lists and the maps</h3>
+<ul class="tight">
+<li>A list of records takes {{ENC:columns}}: a <code>capacity</code> of at least the model's maximum; in
+<code>fields</code>, an encoding for each field of the element, a nested model as a table; and an <code>order</code>
+that names each column once, by its path. The order is the order of the columns in memory.</li>
+<li>A map takes {{ENC:sorted_columns}}: a <code>capacity</code>, and an encoding for the <code>key</code> and for the
+<code>value</code>. The writer inserts the keys in ascending order, and a reader finds a key by binary search.</li>
+<li>A list of plain values, such as <code>list(real)</code>, cannot be laid out yet: make its element a model.</li>
+</ul>
+{{CODE:lua:repr.points}}
+{{CODE:lua:repr.blocked}}
+
+<h3 id="howto-hot">5. Choose what is hot</h3>
+<p><code>hot</code> and <code>cold</code> together name each field once, a field of a nested model by its path. The
+header holds the scalar fields, the texts, and a count for each list and map: first the hot ones, then the cold ones
+from a new cache line. After the header, each column starts on a cache line of its own, in the order of
+<code>hot</code>, <code>cold</code> and <code>order</code>. Make hot what every reader needs, such as the stamp and the
+counts.</p>
+{{CODE:lua:repr.groups}}
+
+<h3 id="howto-check">6. Check it, and measure it</h3>
+<p><code>zidl &lt;root&gt; check</code> names each mistake at the line to change:</p>
+{{CODE:out:mistakes.repr}}
+<ul class="tight">
+<li><code>zidl &lt;root&gt; layout PointCloud.columns</code> shows where each byte goes, and how much plain C would
+need ({{SNIP:out:layout|the layout report}}).</li>
+<li><code>zidl &lt;root&gt; cost PointCloud.columns points</code> counts the cache lines that each subscriber loads per
+1024 elements: for columns, for chunks of 16 elements and for packed structs ({{SNIP:out:cost|the cost
+report}}).</li>
+</ul>
+
+<h3 id="howto-select">7. Select it in a deployment</h3>
+<p>A channel names the representation by its short name. Only a zec_direct transport carries a representation of its
+own: gRPC carries protobuf, SOME/IP carries someip, and UDP carries either. The layout id comes from the model and the
+representation, and is the channel's <code>kTypeId</code>: a partner built for another layout is refused when it
+joins.</p>
+{{CODE:lua:two_apps.points}}
+
+<h3 id="howto-code">8. Use it in the code</h3>
+<p>zidl generates a view for each end of the channel, so the code never handles an offset. A writer's view has a
+method for each field, such as <code>stamp()</code> and <code>origin_x()</code>, and a class for each list, with
+<code>size()</code>, <code>resize()</code> and a <code>Column</code> for each column
+({{SNIP:gen:view.writers|ScanWriter}}). A reader's view has only the fields that its subscriber states in
+<code>read</code>, and reads each count once ({{SNIP:gen:view.ground|GroundInput}}). The guide's use case
+<a href="index.html#uc-partial_snapshot">Copy only what you read</a> runs a writer and a reader of such views.</p>
+
+<h3 id="howto-change">9. Change it with care</h3>
+<p>Each change gives a new layout id, so the writer and every reader of the channel must be built again; a partner
+built for the old layout is refused when it joins. <code>zidl impact</code> lists the programs to build again, and a
+change of the model is refused until the representation encodes it (<a href="#changes">changes as pull
+requests</a>).</p>
 </section>
 
 <section id="tool">

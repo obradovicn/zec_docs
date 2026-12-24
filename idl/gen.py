@@ -153,6 +153,16 @@ SNIPPETS = {
     "lua:repr": dict(path=X + "idl/perception/repr.lua"),
     "lua:repr.columns": dict(path=X + "idl/perception/repr.lua", start=r'^repr "PointCloud.columns"', block=True,
                              title="examples/idl/idl/perception/repr.lua: PointCloud.columns"),
+    "lua:repr.head": dict(path=X + "idl/perception/repr.lua", start=r"^-- idl/perception/repr.lua",
+                          end=r'^repr "PointCloud.columns" \{', title="examples/idl/idl/perception/repr.lua: its name"),
+    "lua:repr.points": dict(path=X + "idl/perception/repr.lua", start=r"^    points  = columns \{", block=True,
+                            title="examples/idl/idl/perception/repr.lua: a list of records as columns"),
+    "lua:repr.blocked": dict(path=X + "idl/perception/repr.lua", start=r"^    blocked = sorted_columns",
+                             title="examples/idl/idl/perception/repr.lua: a map as sorted columns"),
+    "lua:repr.groups": dict(path=X + "idl/perception/repr.lua", start=r"^  hot ", end=r"^  cold ",
+                            title="examples/idl/idl/perception/repr.lua: what is hot"),
+    "lua:mvp.origin": dict(path="examples/mvp/idl/idl/demo_columns.lua", start=r'^    \["origin\.x"\]',
+                           title="examples/mvp/idl/idl/demo_columns.lua: the fields of a nested Vec3"),
     "lua:chassis": dict(path=X + "idl/chassis/chassis.lua"),
     "lua:driver": dict(path=X + "apps/lidar_driver/io.lua"),
     "lua:filter": dict(path=X + "apps/ground_filter/io.lua"),
@@ -161,6 +171,8 @@ SNIPPETS = {
     "lua:gateway": dict(path=X + "apps/chassis_gateway/io.lua"),
     "lua:transports": dict(path=X + "platform/transports.lua"),
     "lua:two_apps": dict(path=X + "deploy/two_apps.lua"),
+    "lua:two_apps.points": dict(path=X + "deploy/two_apps.lua", start=r'^  channel "lidar_driver/front/points" ',
+                                title="examples/idl/deploy/two_apps.lua: the channel selects the representation"),
     "lua:vehicle": dict(path=X + "deploy/vehicle.lua"),
     "lua:l2": dict(path=X + "deploy/l2.lua"),
     "lua:l3": dict(path=X + "deploy/l3.lua"),
@@ -180,6 +192,8 @@ SNIPPETS = {
     "out:cost": out(O + "cost.out", title="cost report: the readers of the points"),
     "out:flow": out(O + "flow_l2.out", title="data flow report: lidar_driver/front/points in l2"),
     "out:mistakes": out(O + "mistakes.out", title="what zidl says about mistakes"),
+    "out:mistakes.repr": out(O + "mistakes.out", start=r"^== intensity stored in 8 bits", end=r"^== a typo in a read path",
+                             until=True, title="what zidl says about mistakes in a representation"),
     "out:mistake.seal": out(O + "mistakes.out", start=r"^== the ASIL B filter reads the QM driver in place",
                             end=r"^ +apps/ground_filter/io\.lua:", title="the checker: in place without a seal"),
     "out:changes": out(O + "changes.out", title="changes and their impact"),
@@ -216,6 +230,16 @@ SNIPPETS = {
                              start=r"^GroundEstimate estimate_ground", block=True,
                              title="examples/idl/apps/ground_filter/ground_filter.cpp: estimate_ground()"),
 }
+
+
+def zidl_vocabulary():
+    """The encodings and layouts that a representation can name: zidl's own list, in tools/zidl/dsl.lua."""
+    text = (root() / Z / "dsl.lua").read_text()
+    enc = re.search(r"for _, e in ipairs \{([^}]*)\} do\s*V\[e\] = enc\(e\)", text)
+    lay = re.search(r"for _, l in ipairs \{([^}]*)\} do\s*V\[l\] = function", text)
+    if not enc or not lay or "V.inline_text = function" not in text:
+        raise GenError("tools/zidl/dsl.lua: cannot find the encodings and layouts of a representation")
+    return set(re.findall(r'"(\w+)"', enc.group(1) + lay.group(1))) | {"inline_text"}
 
 
 def snippet(sid, cache={}):
@@ -310,7 +334,7 @@ def build():
                        "that ran it: run idl/run.sh (it needs Lua 5.4), then this again")
     import diagram  # noqa: E402  (idl/diagram.py)
 
-    vals, used = values(), set()
+    vals, used, named = values(), set(), set()
     check_diagram("two_apps", diagram.TWO_APPS, vals, used)
 
     def placeholder(m):
@@ -329,6 +353,9 @@ def build():
             if arg not in vals:
                 raise GenError(f"content.html: unknown value {arg}")
             return esc(vals[arg])
+        if kind == "ENC":
+            named.add(re.match(r"\w+", arg).group(0))
+            return f"<code>{esc(arg)}</code>"
         if kind == "DIAGRAM":
             return diagram_html(arg)
         if kind == "LEGEND":
@@ -336,6 +363,11 @@ def build():
         raise GenError(f"content.html: unknown placeholder {m.group(0)}")
 
     body = re.sub(r"\{\{([A-Z]+(?::[^}]*)?)\}\}", placeholder, (HERE / "content.html").read_text())
+    # The how-to names each encoding and layout that zidl has, and no other: {{ENC:...}} marks them.
+    vocabulary = zidl_vocabulary()
+    if named != vocabulary:
+        raise GenError(f"content.html: the how-to names {sorted(named - vocabulary)}, which zidl does not have, "
+                       f"and leaves out {sorted(vocabulary - named)}")
     unused = sorted(set(SNIPPETS) - used)
     if unused:
         raise GenError(f"snippets defined but not used: {unused}")

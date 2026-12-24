@@ -505,7 +505,9 @@ PARTIAL_SNAPSHOT = {
 <p>The deployment puts the channel on zec_direct in a representation of its own, <code>PointCloud.columns</code>
 (<code>idl/demo_columns.lua</code>). The header holds the scalar fields, the fields of the nested <code>origin</code> by
 their path, and the count of each list. Then each field of a point has a column. The checker's <code>io.lua</code> states
-what it reads: <code>stamp</code> and <code>points[].z</code>.</p>
+what it reads: <code>stamp</code> and <code>points[].z</code>. How to write such a file:
+<a href="idl.html#repr-howto">How to write a representation</a>.</p>
+{{CODE:mvp:repr}}
 <p>The checker is developed to ASIL B and the writer to QM, so the checker reads a copy. It states <code>read</code> and
 checks no CRC, so zidl makes the copy partial: {{API:zi::Take|Take::kPartialSnapshot}}, with the size of the header
 and a {{API:zi::Region|Region}} for each column that it reads. The Reader takes the buffer in place, copies the header,
@@ -540,8 +542,8 @@ the application sees only the checked copy.</p>""",
             step("wapp", "buf", "write the header and the columns",
                  "Through the view <code>Clouds</code>: <code>stamp()</code>, <code>origin_x()</code> (the field x of "
                  "the nested origin), <code>points().resize(1000)</code>, the columns <code>x()</code>, "
-                 "<code>y()</code> and <code>z()</code>, no detections, and the source.",
-                 ["mvp:write"], ["wapp", "gm", "a_write"]),
+                 "<code>y()</code> and <code>z()</code>, no detections, and the source. zidl made the view from the "
+                 "representation.", ["mvp:write", "mvp:repr"], ["wapp", "gm", "a_write"]),
             step("wio", "buf", "publish(loan): 49 664 bytes", "The sample is the whole buffer.",
                  ["lib:idl.writer.publish"], ["wio", "a_call"]),
             step("rio", "buf", "take() in place",

@@ -1,5 +1,7 @@
 <section id="idl">
 <h2>IDL: zidl</h2>
+<p>This section is a summary. The IDL has a page of its own, <a href="idl.html">The IDL chain, from model to
+deployment</a>, with <a href="idl.html#repr-howto">How to write a representation</a>.</p>
 <p>How applications communicate is described in a tree of Lua files. Each kind of file is written by whoever knows
 what is in it:</p>
 <table class="compact">
@@ -16,10 +18,14 @@ history, CRC) and its processes (integrity, uid)</td><td>system integration</td>
 </table>
 <p><code>tools/zidl</code> (Lua 5.4) runs every file in a sandbox, checks them together, and names the line to change
 for every mistake. From a deployment it generates the code of each process, and it writes the reports a reviewer
-reads. From the example in <code>examples/idl</code>, a lidar driver (QM) and a ground filter (ASIL B):</p>
+reads. From the example in <code>examples/idl</code>, a lidar driver (QM) and a ground filter (ASIL B): the model of a
+point cloud, its representation in columns, what the ground filter reads, and the deployment:</p>
 {{CODE:doc:zidl.model}}
+{{CODE:doc:zidl.repr}}
 {{CODE:doc:zidl.io}}
 {{CODE:doc:zidl.deploy}}
+<p>A model needs no representation file: plain C is its default. Write one only where plain C is not the layout
+wanted, as for this point cloud: <a href="idl.html#repr-howto">How to write a representation</a>.</p>
 
 <h3>Generating</h3>
 <p>CMake runs zidl when a spec file changes. <code>zc_idl_generate()</code> makes one target per deployment, an
